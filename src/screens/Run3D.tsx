@@ -10,6 +10,18 @@ import { IconClose } from "../ui/icons";
  * daarom toont dit scherm de 3D-weergave van de web-app (ingebed, zonder zoekbalk en paneel).
  * Werkt alleen met internet.
  */
+const FORWARD_ERRORS = `
+  (function () {
+    var send = function (m) { try { window.ReactNativeWebView.postMessage(String(m).slice(0, 500)); } catch (e) {} };
+    window.addEventListener("error", function (e) { send("fout: " + e.message); });
+    window.addEventListener("unhandledrejection", function (e) { send("promise: " + (e.reason && e.reason.message || e.reason)); });
+    var ce = console.error; console.error = function () { send("console: " + Array.prototype.join.call(arguments, " ")); ce.apply(console, arguments); };
+    var cw = console.warn; console.warn = function () { send("warn: " + Array.prototype.join.call(arguments, " ")); cw.apply(console, arguments); };
+    send("geladen: " + location.href + " webgl=" + !!document.createElement("canvas").getContext("webgl2"));
+  })();
+  true;
+`;
+
 export function Run3D({ areaId, group, title, fly, onClose }: { areaId: string; group: string; title: string; fly: boolean; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
@@ -27,6 +39,11 @@ export function Run3D({ areaId, group, title, fly, onClose }: { areaId: string; 
           javaScriptEnabled
           domStorageEnabled
           allowsInlineMediaPlayback
+          webviewDebuggingEnabled
+          // Fouten uit de webweergave in de app-log (voor het opsporen van problemen).
+          injectedJavaScriptBeforeContentLoaded={FORWARD_ERRORS}
+          onMessage={(e) => console.log("[3D]", e.nativeEvent.data)}
+          onContentProcessDidTerminate={() => setFailed(true)}
         />
         <View style={[styles.top, { top: insets.top + 8 }]}>
           <Text style={styles.title} numberOfLines={1}>

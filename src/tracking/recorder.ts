@@ -109,11 +109,10 @@ export async function isTracking(): Promise<boolean> {
 
 export type StartResult = "ok" | "no-permission" | "foreground-only";
 
-export async function startTracking(areaId: string | null): Promise<StartResult> {
+export async function startTracking(areaId: string | null, { askNotifications = true } = {}): Promise<StartResult> {
   const fg = await Location.requestForegroundPermissionsAsync();
   if (fg.status !== "granted") return "no-permission";
   const bg = await Location.requestBackgroundPermissionsAsync().catch(() => ({ status: "denied" as const }));
-  await Notifications.requestPermissionsAsync().catch(() => {});
   await writeJson("tracking.json", { areaId, startedAt: Date.now() });
   await Location.startLocationUpdatesAsync(TRACK_TASK, {
     accuracy: Location.Accuracy.BestForNavigation,
@@ -123,6 +122,8 @@ export async function startTracking(areaId: string | null): Promise<StartResult>
     pausesUpdatesAutomatically: false,
     showsBackgroundLocationIndicator: true,
   });
+  // Meldingen (nieuws van de familie) pas vragen als het opnemen loopt.
+  if (askNotifications) void Notifications.requestPermissionsAsync().catch(() => {});
   return bg.status === "granted" ? "ok" : "foreground-only";
 }
 

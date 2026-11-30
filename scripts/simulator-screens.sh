@@ -53,6 +53,7 @@ xcrun simctl location "$DEVICE" clear || true
 
 # 3D-vlucht over piste 1 (via de ingebedde web-weergave).
 screen 7b-vlucht "gebied/7c2f2690d339/vlucht/1" 50
+xcrun simctl spawn "$DEVICE" log show --last 2m --predicate 'process == "Skikaart"' --style compact 2>/dev/null | grep -i "\[3D\]" | tail -n 40 > "$OUT/3d-log.txt" || true
 
 # Offline bewaren van Gerlos, daarna het gebied openen: het kaartje moet "Offline bewaard" tonen.
 screen 8-bewaren "gebied/5372192bd888/bewaar" 90

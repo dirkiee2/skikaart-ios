@@ -253,7 +253,7 @@ function useDeepLinks() {
       const day = /skidag(\/start)?/.exec(url);
       if (day) {
         // skikaart://skidag opent "Mijn skidag"; /start begint meteen met opnemen (voor de test).
-        if (day[1]) startTracking(null).catch(() => {});
+        if (day[1]) startTracking(null, { askNotifications: false }).catch(() => {});
         a.setTrackOpen(true);
         return;
       }
