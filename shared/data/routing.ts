@@ -1,7 +1,8 @@
 // Gekopieerd uit Ski-app/src/data/routing.ts — niet hier aanpassen, maar daar en opnieuw syncen.
 import type { Position } from "geojson";
 import { distanceMeters } from "./elevation";
-import type { AreaData, Difficulty, LiftProps, RunProps } from "../types";
+import type { RunGroup } from "./groups";
+import type { AreaData, Difficulty, LiftFeature, LiftProps, RunProps } from "../types";
 
 /**
  * Routeplanner over pistes en liften. Pistes zijn eenrichtingsverkeer naar beneden, liften
@@ -136,6 +137,39 @@ export interface RouteResult {
 
 /** Hoogte van begin en eind van een lijn (voor de richting). */
 export type EndHeights = (coords: Position[]) => { start: number; end: number };
+
+/** Pistesoorten waar de routeplanner over mag (geen langlauf, toertochten of rodelbanen). */
+export const ROUTABLE_PISTE_TYPES = new Set(["downhill", "connection", "snow_park"]);
+
+/**
+ * Meet de hoogte van begin en eind van elke piste en lift (voor de rijrichting in de graaf).
+ * Lukt een meting niet, dan gaan pistes bergaf en liften bergop in tekenrichting.
+ */
+export async function sampleEndHeights(data: AreaData, elevation: (lon: number, lat: number) => Promise<number>): Promise<EndHeights> {
+  const ends = new Map<Position[], { start: number; end: number }>();
+  const runs = data.runs.features.filter(
+    (f) => f.geometry.type === "LineString" && !f.properties.outside && ROUTABLE_PISTE_TYPES.has(f.properties.pisteType),
+  );
+  const lifts = data.lifts.features.filter((f) => !f.properties.outside && f.geometry.coordinates.length >= 2);
+  const jobs: { coords: Position[]; fallback: { start: number; end: number } }[] = [
+    ...runs.map((f) => ({ coords: f.geometry.coordinates as Position[], fallback: { start: 1, end: 0 } })),
+    ...lifts.map((f) => ({ coords: f.geometry.coordinates as Position[], fallback: { start: 0, end: 1 } })),
+  ];
+  await Promise.allSettled(
+    jobs.map(async ({ coords, fallback }) => {
+      try {
+        const [start, end] = await Promise.all([
+          elevation(coords[0][0], coords[0][1]),
+          elevation(coords[coords.length - 1][0], coords[coords.length - 1][1]),
+        ]);
+        ends.set(coords, { start, end });
+      } catch {
+        ends.set(coords, fallback);
+      }
+    }),
+  );
+  return (c) => ends.get(c) ?? { start: 0, end: 0 };
+}
 
 /** Bouwt het netwerk. `heights` geeft per lijn de hoogte van begin- en eindpunt. */
 export function buildGraph(data: AreaData, heights: EndHeights, max: MaxDifficulty = "all"): Graph {
@@ -442,4 +476,47 @@ export function summarizeRoute(steps: RouteStep[]): RouteLeg[] {
   }
   // Een skie-stap van een paar tientallen meters (instappen bij een lift) is geen stap waard.
   return legs.filter((l) => l.kind !== "ski" || l.meters >= 100 || legs.length === 1);
+}
+
+type Elevation = (lon: number, lat: number) => Promise<number>;
+
+/** Beginpunt van een piste: het hoogste uiteinde van haar lijnstukken (bovenaan instappen). */
+export async function runStartEndpoint(g: RunGroup, elevation: Elevation): Promise<Endpoint | null> {
+  let best: { p: Position; h: number } | null = null;
+  let fallback: Position | null = null;
+  for (const f of g.features) {
+    if (f.geometry.type !== "LineString" || !f.geometry.coordinates.length) continue;
+    const c = f.geometry.coordinates;
+    fallback ??= c[0];
+    for (const p of [c[0], c[c.length - 1]]) {
+      try {
+        const h = await elevation(p[0], p[1]);
+        if (!best || h > best.h) best = { p, h };
+      } catch {
+        /* hoogtetegel ontbreekt offline: gebruik eerste coördinaat */
+      }
+    }
+  }
+  if (!best && !fallback) {
+    const poly = g.features.find((f) => f.geometry.type === "Polygon");
+    if (poly?.geometry.type === "Polygon") fallback = poly.geometry.coordinates[0]?.[0] ?? null;
+  }
+  const pt = best?.p ?? fallback;
+  const base = g.props.name || (g.props.ref ? `Piste ${g.props.ref}` : "Piste");
+  return pt ? { label: `Begin van ${base}`, lon: pt[0], lat: pt[1] } : null;
+}
+
+/** Instappunt van een lift: het laagste uiteinde (het dalstation). */
+export async function liftBottomEndpoint(l: LiftFeature, elevation: Elevation): Promise<Endpoint | null> {
+  const c = l.geometry.coordinates;
+  if (!c.length) return null;
+  let p = c[0];
+  try {
+    const [h0, h1] = await Promise.all([elevation(c[0][0], c[0][1]), elevation(c[c.length - 1][0], c[c.length - 1][1])]);
+    p = h0 <= h1 ? c[0] : c[c.length - 1];
+  } catch {
+    /* hoogtetegel ontbreekt offline: gebruik eerste coördinaat */
+  }
+  const base = l.properties.label || "Lift";
+  return { label: `Dalstation ${base}`, lon: p[0], lat: p[1] };
 }

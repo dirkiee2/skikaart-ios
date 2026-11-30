@@ -6,7 +6,8 @@ import { searchAreas } from "../../shared/data/skiAreas";
 import { areaPlace } from "../../shared/ui/labels";
 import { useApp } from "../state";
 import { C, shadow } from "../theme";
-import { LiftRow, RunRow } from "../screens/Area";
+import { LiftRow, PoiRow, RunRow } from "../screens/Area";
+import { searchPois } from "../../shared/data/pois";
 import { AreaRow } from "../screens/Welcome";
 import { IconClose, IconSearch } from "./icons";
 import { SectionTitle } from "./kit";
@@ -25,9 +26,10 @@ export function SearchBar() {
     return {
       runs: inArea ? filterRuns(s.loaded!.runs, query, s.area!.rc).slice(0, 8) : [],
       lifts: inArea ? filterLifts(s.loaded!.lifts, query).slice(0, 6) : [],
+      places: inArea && s.places?.status === "ready" ? searchPois(s.places.list, query, 8, (s.userPos as [number, number] | null) ?? null) : [],
       areas: searchAreas(s.index.searchable, query, inArea ? 5 : 20),
     };
-  }, [q, s.index, s.loaded, s.area, inArea]);
+  }, [q, s.index, s.loaded, s.area, s.places, s.userPos, inArea]);
 
   const done = () => {
     setQ("");
@@ -36,7 +38,7 @@ export function SearchBar() {
   };
 
   const open = focus && results;
-  const nothing = results && !results.runs.length && !results.lifts.length && !results.areas.length;
+  const nothing = results && !results.runs.length && !results.lifts.length && !results.places.length && !results.areas.length;
 
   return (
     <View style={[styles.wrap, { top: insets.top + 8 }]} pointerEvents="box-none">
@@ -47,7 +49,7 @@ export function SearchBar() {
           value={q}
           onChangeText={setQ}
           onFocus={() => setFocus(true)}
-          placeholder={inArea ? `Zoek piste, lift of gebied` : "Zoek skigebied of dorp"}
+          placeholder={inArea ? "Zoek piste, lift, hut of gebied" : "Zoek skigebied of dorp"}
           placeholderTextColor={C.ink3}
           style={styles.input}
           autoCorrect={false}
@@ -84,6 +86,17 @@ export function SearchBar() {
                 onPress={() => {
                   done();
                   a.select({ kind: "lift", id: l.properties.id });
+                }}
+              />
+            ))}
+            {results.places.length ? <SectionTitle>Plekken</SectionTitle> : null}
+            {results.places.map((p) => (
+              <PoiRow
+                key={p.id}
+                p={p}
+                onPress={() => {
+                  done();
+                  a.select({ kind: "poi", poi: p });
                 }}
               />
             ))}

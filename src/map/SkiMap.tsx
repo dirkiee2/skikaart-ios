@@ -3,6 +3,10 @@ import type { FeatureCollection, Point, Position } from "geojson";
 import { forwardRef, memo, useMemo } from "react";
 import { StyleSheet } from "react-native";
 import type { AreaData, SkiArea } from "../../shared/types";
+import { POI_KINDS, type Poi } from "../../shared/data/pois";
+
+const SHOWN_PLACES = new Set(["restaurant", "hut", "cafe", "bar", "viewpoint", "peak", "toilets", "medical"]);
+const PLACE_COLORS: Record<string, string> = { restaurant: "#b5541d", hut: "#b5541d", cafe: "#b5541d", bar: "#7a3e9d", viewpoint: "#2c4a70", peak: "#5b6b7c", toilets: "#1a66d1", medical: "#d8283a" };
 import { isLabelLayer, nativeBaseStyle, skiLayersBySource, worldLayers } from "./nativeStyle";
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -14,6 +18,7 @@ export type MapPick =
   | { kind: "run"; area: string; group: string }
   | { kind: "lift"; area: string; id: string }
   | { kind: "area"; id: string }
+  | { kind: "poi"; id: string }
   | { kind: "cluster"; at: Position };
 
 interface Props {
@@ -25,7 +30,14 @@ interface Props {
   selectedKey: string | null;
   cursor: Position | null;
   showUser: boolean;
+  /** Berekende route: lijnen per stuk (met kleur) en de twee eindpunten. */
+  route: { lines: FeatureCollection; points: FeatureCollection } | null;
+  /** Familieleden (stippen met naam) en het ontmoetingspunt. */
+  family: FeatureCollection | null;
+  places: Poi[] | null;
   onPick: (pick: MapPick) => void;
+  /** Tik op de kaart zelf (niet op een piste of lift), bijv. voor "Kies op de kaart". */
+  onMapPress?: (at: Position) => void;
 }
 
 function withSelection(layer: LayerSpecification, selected: string | null): LayerSpecification {
@@ -36,7 +48,7 @@ function withSelection(layer: LayerSpecification, selected: string | null): Laye
 }
 
 export const SkiMap = memo(
-  forwardRef<CameraRef, Props>(function SkiMap({ areas, data, rc, hiddenArea, selectedKey, cursor, showUser, onPick }, cameraRef) {
+  forwardRef<CameraRef, Props>(function SkiMap({ areas, data, rc, hiddenArea, selectedKey, cursor, showUser, route, family, places, onPick, onMapPress }, cameraRef) {
     const bySource = useMemo(() => skiLayersBySource(rc), [rc]);
     const world = useMemo<FeatureCollection<Point>>(
       () => ({
@@ -46,6 +58,19 @@ export const SkiMap = memo(
           .map((a) => ({ type: "Feature", geometry: { type: "Point", coordinates: a.p }, properties: { id: a.id, name: a.n, km: a.km } })),
       }),
       [areas, hiddenArea],
+    );
+    const placeData = useMemo<FeatureCollection>(
+      () => ({
+        type: "FeatureCollection",
+        features: (places ?? [])
+          .filter((p) => SHOWN_PLACES.has(p.kind))
+          .map((p) => ({
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [p.lon, p.lat] },
+            properties: { id: p.id, name: p.name !== POI_KINDS[p.kind].label ? p.name : "", color: PLACE_COLORS[p.kind] ?? "#526478", food: ["restaurant", "hut", "cafe", "bar"].includes(p.kind) },
+          })),
+      }),
+      [places],
     );
     const cursorData = useMemo<FeatureCollection>(
       () => (cursor ? { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Point", coordinates: cursor }, properties: {} }] } : EMPTY),
@@ -67,6 +92,7 @@ export const SkiMap = memo(
         compassHiddenFacingNorth
         attributionPosition={{ bottom: 8, left: 8 }}
         touchPitch
+        onPress={(e) => onMapPress?.(e.nativeEvent.lngLat)}
       >
         <Camera ref={cameraRef} initialViewState={{ center: [10.5, 46.6], zoom: 5.2 }} maxZoom={17.5} />
         <Images images={{ "lift-arrow": require("../../assets/lift-arrow.png") }} />
@@ -112,6 +138,61 @@ export const SkiMap = memo(
         </GeoJSONSource>
         <GeoJSONSource id="stations" data={data?.stations ?? EMPTY}>
           {layersFor("stations")}
+        </GeoJSONSource>
+
+        <GeoJSONSource
+          id="places"
+          data={placeData}
+          onPress={(e) => {
+            const f = e.nativeEvent.features[0];
+            if (f?.properties?.id) onPick({ kind: "poi", id: String(f.properties.id) });
+          }}
+        >
+          <Layer id="places-dots" type="circle" minzoom={12.5} paint={{ "circle-radius": ["case", ["get", "food"], 6, 5], "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 }} />
+          <Layer
+            id="places-labels"
+            type="symbol"
+            minzoom={14}
+            layout={{ "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 11, "text-offset": [0, 1], "text-anchor": "top", "text-max-width": 8, "text-optional": true }}
+            paint={{ "text-color": "#3e4a59", "text-halo-color": "#ffffff", "text-halo-width": 1.5 }}
+          />
+        </GeoJSONSource>
+
+        <GeoJSONSource id="route-lines" data={route?.lines ?? EMPTY}>
+          <Layer id="route-casing" type="line" layout={{ "line-cap": "round", "line-join": "round" }} paint={{ "line-color": "#ffffff", "line-width": 10, "line-opacity": 0.95 }} />
+          <Layer
+            id="route-line"
+            type="line"
+            filter={["!=", ["get", "kind"], "walk"]}
+            layout={{ "line-cap": "round", "line-join": "round" }}
+            paint={{ "line-color": ["get", "color"], "line-width": ["case", ["get", "active"], 7, 5] }}
+          />
+          <Layer
+            id="route-walk"
+            type="line"
+            filter={["==", ["get", "kind"], "walk"]}
+            layout={{ "line-cap": "round", "line-join": "round" }}
+            paint={{ "line-color": "#526478", "line-width": 4, "line-dasharray": [1, 1.6] }}
+          />
+        </GeoJSONSource>
+        <GeoJSONSource id="route-points" data={route?.points ?? EMPTY}>
+          <Layer id="route-points" type="circle" paint={{ "circle-radius": 8, "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 }} />
+        </GeoJSONSource>
+
+        <GeoJSONSource id="family" data={family ?? EMPTY}>
+          <Layer
+            id="family-dots"
+            type="circle"
+            filter={["!", ["has", "meet"]]}
+            paint={{ "circle-radius": 9, "circle-color": ["get", "color"], "circle-opacity": ["case", ["get", "stale"], 0.45, 1], "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 }}
+          />
+          <Layer id="family-meet" type="circle" filter={["has", "meet"]} paint={{ "circle-radius": 10, "circle-color": "#d8283a", "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 }} />
+          <Layer
+            id="family-labels"
+            type="symbol"
+            layout={{ "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 13, "text-offset": [0, 1.4], "text-anchor": "top", "text-allow-overlap": true }}
+            paint={{ "text-color": "#1d3550", "text-halo-color": "#ffffff", "text-halo-width": 2 }}
+          />
         </GeoJSONSource>
 
         <GeoJSONSource id="profile-cursor" data={cursorData}>

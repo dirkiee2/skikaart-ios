@@ -76,6 +76,7 @@ jobs:
           set -o pipefail
           xcodebuild -workspace ios/Skikaart.xcworkspace -scheme Skikaart -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
             build | tail -n 60
       - name: Simulator starten en schermafdrukken maken
         run: bash scripts/simulator-screens.sh build/Build/Products/Release-iphonesimulator/Skikaart.app shots

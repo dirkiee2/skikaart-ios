@@ -7,11 +7,14 @@ import { liftTypeLabel } from "../../shared/lifts";
 import { areaPlace, composition, runKind } from "../../shared/ui/labels";
 import * as fmt from "../../shared/ui/format";
 import type { LiftFeature } from "../../shared/types";
+import { POI_KINDS, type Poi, type PoiKind } from "../../shared/data/pois";
 import { useApp } from "../state";
 import { C } from "../theme";
 import { IconClose } from "../ui/icons";
-import { Chip, Fine, LiftBadge, Notice, PisteBadge, Row, SectionTitle, Title } from "../ui/kit";
+import { Button, Chip, Fine, LiftBadge, Notice, PisteBadge, Row, SectionTitle, Title } from "../ui/kit";
+import { IconRoute } from "../ui/icons";
 import { MixBar } from "./Welcome";
+import { WhereButton } from "./Where";
 
 export function CloseButton({ onPress, label }: { onPress: () => void; label: string }) {
   return (
@@ -55,7 +58,7 @@ export function LiftRow({ l, onPress }: { l: LiftFeature; onPress: () => void })
 export function AreaBody() {
   const { s, a } = useApp();
   const area = s.area!;
-  const [tab, setTab] = useState<"runs" | "lifts">("runs");
+  const [tab, setTab] = useState<"runs" | "lifts" | "places">("runs");
   const [color, setColor] = useState<PisteColor | null>(null);
   const comp = composition(area);
   const near = useMemo(() => (s.index ? nearbyAreas(s.index.areas, area, 6) : []), [s.index, area]);
@@ -67,6 +70,10 @@ export function AreaBody() {
 
   return (
     <View>
+      <View style={{ flexDirection: "row", gap: 8, marginBottom: 14 }}>
+        <Button label="Route" icon={<IconRoute />} onPress={() => a.openRoute()} disabled={!s.loaded} style={{ flex: 1 }} testID="route-open" />
+        <WhereButton />
+      </View>
       <MixBar area={area} height={8} />
       <View style={styles.legend}>
         {comp.map((c) => (
@@ -90,10 +97,10 @@ export function AreaBody() {
       ) : null}
 
       <View style={styles.tabs}>
-        {(["runs", "lifts"] as const).map((t) => (
+        {(["runs", "lifts", "places"] as const).map((t) => (
           <Pressable key={t} onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabActive]} testID={`tab-${t}`}>
             <Text style={[styles.tabText, tab === t && { color: C.ink }]}>
-              {t === "runs" ? `Pistes${s.loaded ? ` (${s.loaded.runs.length})` : ""}` : `Liften${s.loaded ? ` (${s.loaded.lifts.length})` : ""}`}
+              {t === "runs" ? `Pistes${s.loaded ? ` ${s.loaded.runs.length}` : ""}` : t === "lifts" ? `Liften${s.loaded ? ` ${s.loaded.lifts.length}` : ""}` : "Plekken"}
             </Text>
           </Pressable>
         ))}
@@ -119,6 +126,7 @@ export function AreaBody() {
       {s.loaded && tab === "lifts"
         ? s.loaded.lifts.map((l) => <LiftRow key={l.properties.id} l={l} onPress={() => a.select({ kind: "lift", id: l.properties.id })} />)
         : null}
+      {s.loaded && tab === "places" ? <PlacesList /> : null}
       {s.loaded?.fromCache ? <Fine>Geen verbinding: dit zijn de bewaarde gegevens op je toestel.</Fine> : null}
       <Fine>Pistes en liften © OpenStreetMap-bijdragers via OpenSkiMap.org.</Fine>
     </View>
@@ -135,4 +143,48 @@ const styles = StyleSheet.create({
   tab: { flex: 1, height: 38, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   tabActive: { backgroundColor: C.paper, shadowColor: "#12263c", shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
   tabText: { fontSize: 15, fontWeight: "700", color: C.ink3 },
+  poiDot: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "#fff" },
+  poiDotText: { color: "#fff", fontSize: 12, fontWeight: "800" },
 });
+
+const PLACE_ORDER: PoiKind[] = ["hut", "restaurant", "cafe", "bar", "viewpoint", "peak", "toilets", "medical", "shop", "station", "bus", "parking", "lodging", "atm", "info", "shelter"];
+
+export function PoiRow({ p, onPress }: { p: Poi; onPress: () => void }) {
+  const where = p.near ? `bij ${p.near}` : p.onSlope ? "op de berg" : "";
+  return <Row left={<PoiDot kind={p.kind} />} title={p.name} sub={[POI_KINDS[p.kind].label, where].filter(Boolean).join(" · ")} onPress={onPress} />;
+}
+
+function PoiDot({ kind }: { kind: PoiKind }) {
+  const food = ["restaurant", "hut", "cafe", "bar"].includes(kind);
+  return (
+    <View style={[styles.poiDot, { backgroundColor: food ? "#b5541d" : kind === "viewpoint" || kind === "peak" ? "#2c4a70" : "#526478" }]}>
+      <Text style={styles.poiDotText}>{food ? "🍴" : kind === "viewpoint" ? "👁" : kind === "peak" ? "▲" : kind === "toilets" ? "WC" : "•"}</Text>
+    </View>
+  );
+}
+
+function PlacesList() {
+  const { s, a } = useApp();
+  const [kind, setKind] = useState<"food" | "view" | "all">("food");
+  const pl = s.places;
+  if (!pl || pl.status === "loading") return <Notice busy>Plekken zoeken in de kaart…</Notice>;
+  if (pl.status === "error") return <Notice>Plekken laden lukt nu niet. Met internet werkt het wel; daarna ook offline.</Notice>;
+  const sets = { food: ["restaurant", "hut", "cafe", "bar"], view: ["viewpoint", "peak"], all: PLACE_ORDER };
+  const list = pl.list
+    .filter((p) => (sets[kind] as string[]).includes(p.kind))
+    .sort((x, y) => Number(!!y.onSlope) - Number(!!x.onSlope) || PLACE_ORDER.indexOf(x.kind) - PLACE_ORDER.indexOf(y.kind) || x.name.localeCompare(y.name))
+    .slice(0, 80);
+  return (
+    <View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 8 }}>
+        <Chip label="Eten & hutten" active={kind === "food"} onPress={() => setKind("food")} />
+        <Chip label="Uitzicht & toppen" active={kind === "view"} onPress={() => setKind("view")} />
+        <Chip label="Alles" active={kind === "all"} onPress={() => setKind("all")} />
+      </ScrollView>
+      {list.map((p) => (
+        <PoiRow key={p.id} p={p} onPress={() => a.select({ kind: "poi", poi: p })} />
+      ))}
+      {!list.length ? <Notice>Geen plekken van deze soort gevonden.</Notice> : null}
+    </View>
+  );
+}

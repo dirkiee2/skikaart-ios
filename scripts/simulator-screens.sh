@@ -27,14 +27,23 @@ shot() {
   echo "Schermafdruk: $1"
 }
 
-xcrun simctl launch "$DEVICE" "$BUNDLE"
-shot 1-start 25
-xcrun simctl openurl "$DEVICE" "skikaart://gebied/7c2f2690d339"
-shot 2-ischgl 25
-xcrun simctl openurl "$DEVICE" "skikaart://gebied/7c2f2690d339/piste/26"
-shot 3-piste 25
-xcrun simctl openurl "$DEVICE" "skikaart://gebied/0e7ba1fd10a2"
-shot 4-mayrhofen 25
+# Elk scherm: de app opnieuw starten met een startlink (een gewone link geeft een iOS-vraag "Openen?").
+screen() {
+  local name="$1" start="$2" wait="$3"
+  if [ -n "$start" ]; then
+    xcrun simctl launch --terminate-running-process "$DEVICE" "$BUNDLE" -skikaartStart "$start"
+  else
+    xcrun simctl launch --terminate-running-process "$DEVICE" "$BUNDLE" -skikaartStart ""
+  fi
+  shot "$name" "$wait"
+}
+
+screen 1-start "" 25
+screen 2-ischgl "gebied/7c2f2690d339" 25
+screen 3-piste "gebied/7c2f2690d339/piste/26" 25
+screen 4-route "gebied/7c2f2690d339/route/26-14" 35
+screen 5-familie "familie/ABC-123" 15
+screen 6-mayrhofen "gebied/0e7ba1fd10a2" 25
 
 # Loopt de app nog? (Een crash zie je hier en in de systeemlog.)
 if xcrun simctl spawn "$DEVICE" launchctl list | grep -q "$BUNDLE"; then echo "App draait nog."; else echo "LET OP: app draait niet meer"; xcrun simctl spawn "$DEVICE" log show --last 2m --predicate 'process == "Skikaart"' --style compact | tail -n 80 > "$OUT/log.txt" || true; fi

@@ -1,7 +1,8 @@
 import type { Position } from "geojson";
 import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { profileStats, type ProfileStats } from "../../shared/data/elevation";
+import { distanceMeters, profileStats, type ProfileStats } from "../../shared/data/elevation";
+import { POI_KINDS } from "../../shared/data/pois";
 import { liftTypeLabel } from "../../shared/lifts";
 import { runKind } from "../../shared/ui/labels";
 import * as fmt from "../../shared/ui/format";
@@ -9,8 +10,13 @@ import { elevationSampler } from "../data/dem";
 import { useApp } from "../state";
 import { C } from "../theme";
 import { ProfileChart } from "../ui/ProfileChart";
-import { Card, Fine, LiftBadge, Metric, PisteBadge, Title } from "../ui/kit";
+import { Button, Card, Fine, LiftBadge, Metric, PisteBadge, Title } from "../ui/kit";
+import { IconRoute } from "../ui/icons";
+import { liftBottomEndpoint, runStartEndpoint } from "../../shared/data/routing";
+
+const elevate = (lon: number, lat: number) => elevationSampler.elevation(lon, lat);
 import { CloseButton } from "./Area";
+import { PlaceActions, type Place } from "./PlaceActions";
 
 type Stats = ProfileStats | null | "error";
 
@@ -82,6 +88,11 @@ export function RunBody() {
     [g],
   );
   const stats = useStats(lines, true);
+  const [runPlace, setRunPlace] = useState<Place | null>(null);
+  useEffect(() => {
+    setRunPlace(null);
+    if (g) runStartEndpoint(g, elevate).then((ep) => ep && setRunPlace({ name: g.props.name || (g.props.ref ? `Piste ${g.props.ref}` : "Piste"), lon: ep.lon, lat: ep.lat, kind: "run" }));
+  }, [g]);
   useEffect(() => {
     if (lines) a.fit(boundsOf(lines));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -92,6 +103,8 @@ export function RunBody() {
   const p = g.props;
   return (
     <View>
+      <Button label="Route naar begin van piste" icon={<IconRoute />} onPress={() => runStartEndpoint(g, elevate).then((ep) => ep && a.openRoute(ep))} style={{ marginBottom: 8 }} />
+      <PlaceActions place={runPlace} />
       <Card style={styles.hero}>
         <Metric label="Lengte" value={g.length ? fmt.distance(g.length) : "–"} />
         <Metric label="Hoogteverschil" value={v((x) => `${fmt.meters(x.vertical)} ↓`)} />
@@ -157,6 +170,11 @@ export function LiftBody() {
   const l = useLift();
   const lines = useMemo(() => (l ? [l.geometry.coordinates] : null), [l]);
   const stats = useStats(lines, false);
+  const [liftPlace, setLiftPlace] = useState<Place | null>(null);
+  useEffect(() => {
+    setLiftPlace(null);
+    if (l) liftBottomEndpoint(l, elevate).then((ep) => ep && setLiftPlace({ name: `Dalstation ${l.properties.label || "lift"}`, lon: ep.lon, lat: ep.lat, kind: "lift" }));
+  }, [l]);
   useEffect(() => {
     if (lines) a.fit(boundsOf(lines));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -168,6 +186,8 @@ export function LiftBody() {
   const extras = [p.detachable ? "Ontkoppelbaar (rustig instappen)" : "", p.bubble ? "Met kap" : "", p.heating ? "Verwarmde stoelen" : ""].filter(Boolean);
   return (
     <View>
+      <Button label="Route naar dalstation" icon={<IconRoute />} onPress={() => liftBottomEndpoint(l, elevate).then((ep) => ep && a.openRoute(ep))} style={{ marginBottom: 8 }} />
+      <PlaceActions place={liftPlace} />
       <Card style={styles.hero}>
         {p.duration ? <Metric label="Ritduur" value={fmt.minutes(p.duration)} /> : <Metric label="Lengte" value={v((x) => fmt.distance(x.length))} />}
         <Metric label="Omhoog" value={v((x) => `${fmt.meters(Math.abs(x.end - x.start))} ↑`)} />
@@ -208,3 +228,44 @@ const styles = StyleSheet.create({
   statValue: { marginTop: 2, fontSize: 20, fontWeight: "800", color: C.ink, fontVariant: ["tabular-nums"] },
   pending: { color: C.ink3, fontSize: 14 },
 });
+
+// ---------- Plek (hut, restaurant, uitzichtpunt) ----------
+
+export function PoiHead() {
+  const { s, a } = useApp();
+  const p = s.selection?.kind === "poi" ? s.selection.poi : null;
+  if (!p || !s.area) return null;
+  const where = p.near ? `bij ${p.near}` : p.onSlope ? "op de berg" : p.onSlope === false ? "buiten de pistes" : s.area.n;
+  return (
+    <View style={styles.headRow}>
+      <Title sub={`${POI_KINDS[p.kind].label} · ${where}`}>{p.name}</Title>
+      <CloseButton onPress={() => a.select(null)} label={`Terug naar ${s.area.n}`} />
+    </View>
+  );
+}
+
+export function PoiBody() {
+  const { s, a } = useApp();
+  const p = s.selection?.kind === "poi" ? s.selection.poi : null;
+  const [ele, setEle] = useState<number | null>(null);
+  useEffect(() => {
+    if (!p) return;
+    setEle(p.ele ?? null);
+    a.flyTo([p.lon, p.lat], 15.5);
+    if (p.ele == null) elevationSampler.elevation(p.lon, p.lat).then((h) => setEle(Math.round(h)), () => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p]);
+  if (!p) return null;
+  const km = s.userPos ? distanceMeters(s.userPos, [p.lon, p.lat]) : null;
+  return (
+    <View>
+      <Button label="Route hierheen" icon={<IconRoute />} onPress={() => a.openRoute({ label: p.name, lon: p.lon, lat: p.lat })} style={{ marginBottom: 8 }} />
+      <PlaceActions place={{ name: p.name, lon: p.lon, lat: p.lat, kind: p.kind }} />
+      <Card style={styles.hero}>
+        <Metric label="Hoogte" value={ele !== null ? fmt.meters(ele) : null} />
+        <Metric label={km !== null ? "Afstand tot jou" : "Ligging"} value={km !== null ? fmt.distance(km) : p.onSlope === false ? "Buiten pistes" : "In het gebied"} />
+      </Card>
+      <Fine>Uit OpenStreetMap. Openingstijden staan hier niet bij; check die ter plekke.</Fine>
+    </View>
+  );
+}

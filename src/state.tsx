@@ -6,8 +6,24 @@ import type { SearchableArea } from "../shared/data/skiAreas";
 import type { AreaData, SkiArea } from "../shared/types";
 import { loadArea, loadIndex, type LoadedArea } from "./data/areas";
 import type { Snap } from "./ui/Sheet";
+import type { Endpoint, MaxDifficulty } from "../shared/data/routing";
+import type { RouteOutcome } from "./data/route";
+import type { Poi } from "../shared/data/pois";
+import { loadPlaces } from "./data/places";
 
-export type Selection = { kind: "run"; group: string } | { kind: "lift"; id: string } | null;
+export type Selection = { kind: "run"; group: string } | { kind: "lift"; id: string } | { kind: "poi"; poi: Poi } | null;
+
+export interface RouteState {
+  from: Endpoint | null;
+  to: Endpoint | null;
+  max: MaxDifficulty;
+  /** Welk veld je nu kiest (lijst open), of op de kaart tikt. */
+  picking: "from" | "to" | null;
+  mapPick: boolean;
+  status: "idle" | "busy" | "ready" | "error";
+  outcome?: RouteOutcome;
+  activeLeg: number | null;
+}
 
 export interface AppState {
   index: { areas: SkiArea[]; byId: Map<string, SkiArea>; searchable: SearchableArea[] } | null;
@@ -21,6 +37,8 @@ export interface AppState {
   userPos: Position | null;
   sheetVisible: number;
   snap: Snap;
+  route: RouteState | null;
+  places: { areaId: string; status: "loading" | "ready" | "error"; list: Poi[] } | null;
 }
 
 interface Actions {
@@ -34,6 +52,9 @@ interface Actions {
   fit(bounds: [number, number, number, number]): void;
   flyTo(center: Position, zoom: number): void;
   retryIndex(): void;
+  openRoute(to?: Endpoint | null, from?: Endpoint | null): void;
+  closeRoute(): void;
+  updateRoute(patch: Partial<RouteState>): void;
 }
 
 const Ctx = createContext<{ s: AppState; a: Actions; mapData: AreaData | null } | null>(null);
@@ -65,6 +86,8 @@ export function AppProvider({
     userPos: null,
     sheetVisible: 300,
     snap: "half",
+    route: null,
+    places: null,
   });
   const areaToken = useRef(0);
   const state = useRef(s);
@@ -85,11 +108,18 @@ export function AppProvider({
     () => ({
       openArea(area) {
         const token = ++areaToken.current;
-        set((p) => ({ ...p, area, loaded: null, loading: true, areaError: null, selection: null, cursor: null }));
+        set((p) => ({ ...p, area, loaded: null, loading: true, areaError: null, selection: null, cursor: null, route: null, places: null }));
         camera.current?.fitBounds(area.b, { padding: padding(), duration: 900 });
         snapSheet("half");
         loadArea(area).then(
-          (loaded) => token === areaToken.current && set((p) => ({ ...p, loaded, loading: false })),
+          (loaded) => {
+            if (token !== areaToken.current) return;
+            set((p) => ({ ...p, loaded, loading: false, places: { areaId: area.id, status: "loading", list: [] } }));
+            loadPlaces(area, loaded.data).then(
+              (list) => token === areaToken.current && set((p) => ({ ...p, places: { areaId: area.id, status: "ready", list } })),
+              () => token === areaToken.current && set((p) => ({ ...p, places: { areaId: area.id, status: "error", list: [] } })),
+            );
+          },
           () =>
             token === areaToken.current &&
             set((p) => ({ ...p, loading: false, areaError: "Pistes en liften laden lukt niet. Heb je internet? Eerder geopende gebieden werken ook offline." })),
@@ -97,7 +127,7 @@ export function AppProvider({
       },
       closeArea() {
         areaToken.current++;
-        set((p) => ({ ...p, area: null, loaded: null, loading: false, areaError: null, selection: null, cursor: null }));
+        set((p) => ({ ...p, area: null, loaded: null, loading: false, areaError: null, selection: null, cursor: null, route: null, places: null }));
         snapSheet("half");
       },
       select(selection) {
@@ -120,6 +150,30 @@ export function AppProvider({
         camera.current?.flyTo({ center: [center[0], center[1]], zoom, duration: 900 });
       },
       retryIndex: fetchIndex,
+      openRoute(to, from) {
+        const me = state.current.userPos;
+        set((p) => ({
+          ...p,
+          selection: null,
+          cursor: null,
+          route: {
+            from: from ?? (me ? { label: "Mijn locatie", lon: me[0], lat: me[1] } : null),
+            to: to ?? null,
+            max: p.route?.max ?? "all",
+            picking: to ? null : "to",
+            mapPick: false,
+            status: "idle",
+            activeLeg: null,
+          },
+        }));
+        snapSheet("half");
+      },
+      closeRoute() {
+        set((p) => ({ ...p, route: null }));
+      },
+      updateRoute(patch) {
+        set((p) => (p.route ? { ...p, route: { ...p.route, ...patch } } : p));
+      },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [camera, snapSheet, fetchIndex],

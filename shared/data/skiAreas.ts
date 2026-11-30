@@ -57,12 +57,24 @@ const regionNames = (() => {
   }
 })();
 
+/** Landen met skigebieden, voor als de browser of iOS-app geen Intl.DisplayNames heeft. */
+const COUNTRY_NL: Record<string, string> = {
+  AT: "Oostenrijk", CH: "Zwitserland", FR: "Frankrijk", IT: "Italië", DE: "Duitsland", AD: "Andorra", ES: "Spanje",
+  SI: "Slovenië", SK: "Slowakije", CZ: "Tsjechië", PL: "Polen", NO: "Noorwegen", SE: "Zweden", FI: "Finland",
+  BG: "Bulgarije", RO: "Roemenië", BA: "Bosnië en Herzegovina", RS: "Servië", GR: "Griekenland", TR: "Turkije",
+  GE: "Georgië", RU: "Rusland", UA: "Oekraïne", US: "Verenigde Staten", CA: "Canada", JP: "Japan", KR: "Zuid-Korea",
+  CN: "China", NZ: "Nieuw-Zeeland", AU: "Australië", AR: "Argentinië", CL: "Chili", LI: "Liechtenstein", BE: "België",
+  NL: "Nederland", GB: "Verenigd Koninkrijk", IS: "IJsland", HR: "Kroatië", MK: "Noord-Macedonië", ME: "Montenegro",
+  AL: "Albanië", LB: "Libanon", IR: "Iran", IN: "India", KZ: "Kazachstan", HU: "Hongarije", LT: "Litouwen", LV: "Letland",
+  EE: "Estland", BY: "Wit-Rusland", AM: "Armenië", AZ: "Azerbeidzjan", MA: "Marokko", ZA: "Zuid-Afrika",
+};
+
 export function countryName(code: string): string {
   if (!code) return "";
   try {
-    return regionNames?.of(code) ?? code;
+    return regionNames?.of(code) ?? COUNTRY_NL[code] ?? code;
   } catch {
-    return code;
+    return COUNTRY_NL[code] ?? code;
   }
 }
 
