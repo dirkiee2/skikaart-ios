@@ -29,7 +29,8 @@ const SPRING = { damping: 26, stiffness: 260, mass: 0.9 };
 export const Sheet = forwardRef<SheetRef, Props>(function Sheet({ head, children, peekHeight, onSnap }, ref) {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const sheetHeight = height - insets.top - 12;
+  // Vol scherm laat de zoekbalk bovenin vrij.
+  const sheetHeight = height - insets.top - 66;
   const points = useMemo(
     () => ({ full: 0, half: Math.max(0, sheetHeight - height * 0.52), peek: Math.max(0, sheetHeight - peekHeight - insets.bottom) }),
     [sheetHeight, height, peekHeight, insets.bottom],
@@ -84,7 +85,7 @@ export const Sheet = forwardRef<SheetRef, Props>(function Sheet({ head, children
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
 
   return (
-    <Animated.View style={[styles.sheet, shadow, { height: sheetHeight, top: insets.top + 12 }, style]}>
+    <Animated.View style={[styles.sheet, shadow, { height: sheetHeight, top: insets.top + 66 }, style]}>
       <GestureDetector gesture={pan}>
         <View style={styles.headWrap}>
           <View style={styles.grip} />

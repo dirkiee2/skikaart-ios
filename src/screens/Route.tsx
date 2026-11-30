@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { DIFFICULTY_ORDER, PISTE_COLORS, difficultyHex, difficultyStyle } from "../../shared/difficulty";
 import { filterLifts, filterRuns } from "../../shared/data/groups";
@@ -166,6 +166,17 @@ export function RouteBody() {
 
   const o = r.outcome;
   const legs = o?.ok ? o.legs : [];
+
+  // Route klaar: hele route in beeld.
+  useEffect(() => {
+    if (r.status !== "ready" || !o?.ok) return;
+    const pts = o.result.lines.flatMap((l) => l.coords);
+    if (!pts.length) return;
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    a.fit([Math.min(...xs) - 0.002, Math.min(...ys) - 0.0013, Math.max(...xs) + 0.002, Math.max(...ys) + 0.0013]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r.status, o]);
   const over = legs.filter((l) => l.kind === "ski" && l.hardest !== "unknown" && exceeds(l.hardest, r.max)) as Extract<RouteLeg, { kind: "ski" }>[];
   const hardest = over.length ? over.map((l) => l.hardest as Difficulty).reduce((x, y) => (DIFFICULTY_ORDER.indexOf(y) > DIFFICULTY_ORDER.indexOf(x) ? y : x)) : null;
 
@@ -181,17 +192,15 @@ export function RouteBody() {
         <Picker />
       ) : (
         <>
-          <View style={styles.prefs}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 8 }}>
             {maxOptions(rc).map((opt) => (
               <Pressable key={opt.max} onPress={() => a.updateRoute({ max: opt.max, activeLeg: null })} style={[styles.pref, r.max === opt.max && styles.prefActive]}>
                 <View style={[styles.prefDot, { backgroundColor: opt.dot }]} />
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.prefLabel, r.max === opt.max && { color: "#fff" }]}>{opt.label}</Text>
-                  <Text style={[styles.prefNote, r.max === opt.max && { color: "rgba(255,255,255,0.8)" }]}>{opt.note}</Text>
-                </View>
+                <Text style={[styles.prefLabel, r.max === opt.max && { color: "#fff" }]}>{opt.label}</Text>
               </Pressable>
             ))}
-          </View>
+          </ScrollView>
+          <Text style={styles.prefNote}>{maxOptions(rc).find((x) => x.max === r.max)?.note}</Text>
           {r.status === "busy" ? <Notice busy>Route berekenen…</Notice> : null}
           {o && !o.ok ? <Notice>{o.message}</Notice> : null}
           {o?.ok && r.status === "ready" ? (
@@ -256,12 +265,11 @@ const styles = StyleSheet.create({
   fieldValue: { fontSize: 16, color: C.ink, fontWeight: "600" },
   input: { height: 46, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 12, fontSize: 16, color: C.ink },
   quick: { flexDirection: "row", gap: 8, marginTop: 8 },
-  prefs: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
-  pref: { width: "48.5%", flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 12, backgroundColor: C.track },
+  pref: { flexDirection: "row", alignItems: "center", gap: 8, height: 38, paddingHorizontal: 12, borderRadius: 19, backgroundColor: C.track },
   prefActive: { backgroundColor: C.ink },
   prefDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: "#fff" },
   prefLabel: { fontSize: 14, fontWeight: "700", color: C.ink },
-  prefNote: { fontSize: 11, color: C.ink3 },
+  prefNote: { fontSize: 13, color: C.ink3, marginBottom: 4 },
   summary: { flexDirection: "row", alignItems: "baseline", gap: 10, marginVertical: 8 },
   time: { fontSize: 30, fontWeight: "800", color: C.ink },
   timeSub: { fontSize: 14, color: C.ink3 },
