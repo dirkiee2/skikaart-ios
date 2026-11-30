@@ -1,0 +1,40 @@
+import type { LayerSpecification, StyleSpecification } from "@maplibre/maplibre-gl-style-spec";
+import { DEM_TILE_URL } from "../../shared/data/elevation";
+import { baseStyle } from "../../shared/map/style";
+import { skiLayers, worldAreaLayers } from "../../shared/map/skiLayers";
+import type { RunConvention } from "../../shared/types";
+
+/**
+ * De winterondergrond van de web-app. Hoogtelijnen tekent de web-app met een eigen
+ * tegelgenerator in de browser; die bestaat niet op iOS, dus die laag laten we hier weg.
+ */
+export function nativeBaseStyle(): StyleSpecification {
+  const style = baseStyle("", DEM_TILE_URL);
+  const sources = { ...style.sources };
+  delete sources.contours;
+  return {
+    ...style,
+    sources,
+    layers: style.layers.filter((l) => !("source" in l) || l.source !== "contours"),
+  };
+}
+
+type WithSource = LayerSpecification & { source?: string };
+
+/** Lagen per bron (runs, lifts, stations), zonder de `source`-sleutel: die geeft de bron zelf. */
+export function skiLayersBySource(rc: RunConvention): Record<string, LayerSpecification[]> {
+  const out: Record<string, LayerSpecification[]> = {};
+  for (const layer of skiLayers(rc) as WithSource[]) {
+    const src = layer.source ?? "runs";
+    const { source: _s, ...rest } = layer;
+    (out[src] ??= []).push(rest as LayerSpecification);
+  }
+  return out;
+}
+
+export function worldLayers(): LayerSpecification[] {
+  return (worldAreaLayers() as WithSource[]).map(({ source: _s, ...rest }) => rest as LayerSpecification);
+}
+
+/** Lijnen en vlakken onder de plaatsnamen van de ondergrond; labels erboven. */
+export const isLabelLayer = (l: LayerSpecification) => l.type === "symbol" && l.id !== "lift-direction";
