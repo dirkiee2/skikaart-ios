@@ -39,6 +39,9 @@ export interface AppState {
   snap: Snap;
   route: RouteState | null;
   places: { areaId: string; status: "loading" | "ready" | "error"; list: Poi[] } | null;
+  /** Scherm "Mijn skidag" open, en de opgenomen lijn op de kaart. */
+  trackOpen: boolean;
+  trackLine: Position[] | null;
 }
 
 interface Actions {
@@ -55,6 +58,8 @@ interface Actions {
   openRoute(to?: Endpoint | null, from?: Endpoint | null): void;
   closeRoute(): void;
   updateRoute(patch: Partial<RouteState>): void;
+  setTrackOpen(open: boolean): void;
+  setTrackLine(line: Position[] | null): void;
 }
 
 const Ctx = createContext<{ s: AppState; a: Actions; mapData: AreaData | null } | null>(null);
@@ -88,6 +93,8 @@ export function AppProvider({
     snap: "half",
     route: null,
     places: null,
+    trackOpen: false,
+    trackLine: null,
   });
   const areaToken = useRef(0);
   const state = useRef(s);
@@ -170,6 +177,13 @@ export function AppProvider({
       },
       closeRoute() {
         set((p) => ({ ...p, route: null }));
+      },
+      setTrackOpen(trackOpen) {
+        set((p) => ({ ...p, trackOpen }));
+        if (trackOpen) snapSheet("half");
+      },
+      setTrackLine(trackLine) {
+        set((p) => ({ ...p, trackLine }));
       },
       updateRoute(patch) {
         set((p) => (p.route ? { ...p, route: { ...p.route, ...patch } } : p));

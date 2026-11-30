@@ -35,6 +35,8 @@ interface Props {
   /** Familieleden (stippen met naam) en het ontmoetingspunt. */
   family: FeatureCollection | null;
   places: Poi[] | null;
+  /** Opgenomen skidag. */
+  track: Position[] | null;
   onPick: (pick: MapPick) => void;
   /** Tik op de kaart zelf (niet op een piste of lift), bijv. voor "Kies op de kaart". */
   onMapPress?: (at: Position) => void;
@@ -48,7 +50,7 @@ function withSelection(layer: LayerSpecification, selected: string | null): Laye
 }
 
 export const SkiMap = memo(
-  forwardRef<CameraRef, Props>(function SkiMap({ areas, data, rc, hiddenArea, selectedKey, cursor, showUser, route, family, places, onPick, onMapPress }, cameraRef) {
+  forwardRef<CameraRef, Props>(function SkiMap({ areas, data, rc, hiddenArea, selectedKey, cursor, showUser, route, family, places, track, onPick, onMapPress }, cameraRef) {
     const bySource = useMemo(() => skiLayersBySource(rc), [rc]);
     const world = useMemo<FeatureCollection<Point>>(
       () => ({
@@ -156,6 +158,14 @@ export const SkiMap = memo(
             layout={{ "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 11, "text-offset": [0, 1], "text-anchor": "top", "text-max-width": 8, "text-optional": true }}
             paint={{ "text-color": "#3e4a59", "text-halo-color": "#ffffff", "text-halo-width": 1.5 }}
           />
+        </GeoJSONSource>
+
+        <GeoJSONSource
+          id="track"
+          data={track && track.length > 1 ? { type: "Feature", geometry: { type: "LineString", coordinates: track }, properties: {} } : EMPTY}
+        >
+          <Layer id="track-casing" type="line" layout={{ "line-cap": "round", "line-join": "round" }} paint={{ "line-color": "#ffffff", "line-width": 6 }} />
+          <Layer id="track-line" type="line" layout={{ "line-cap": "round", "line-join": "round" }} paint={{ "line-color": "#7a3e9d", "line-width": 3.5 }} />
         </GeoJSONSource>
 
         <GeoJSONSource id="route-lines" data={route?.lines ?? EMPTY}>

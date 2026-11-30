@@ -18,7 +18,8 @@ xcrun simctl boot "$DEVICE" || true
 xcrun simctl bootstatus "$DEVICE" -b
 xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 || true
 xcrun simctl location "$DEVICE" set 46.9645,10.2985 || true
-xcrun simctl privacy "$DEVICE" grant location "$BUNDLE" || true
+xcrun simctl privacy "$DEVICE" grant location-always "$BUNDLE" || xcrun simctl privacy "$DEVICE" grant location "$BUNDLE" || true
+xcrun simctl privacy "$DEVICE" grant notifications "$BUNDLE" 2>/dev/null || true
 xcrun simctl install "$DEVICE" "$APP"
 
 shot() {
@@ -44,6 +45,14 @@ screen 3-piste "gebied/7c2f2690d339/piste/26" 25
 screen 4-route "gebied/7c2f2690d339/route/26-14" 35
 screen 5-familie "familie/ABC-123" 15
 screen 6-mayrhofen "gebied/0e7ba1fd10a2" 25
+# Skidag opnemen terwijl de simulator een rit over de Idalp in Ischgl afspeelt.
+xcrun simctl location "$DEVICE" start --speed=8 --interval=2 46.9770,10.2930 46.9740,10.2960 46.9705,10.2990 46.9680,10.3010 46.9650,10.3040 || true
+screen 7-skidag "skidag/start" 70
+xcrun simctl location "$DEVICE" clear || true
+
+# Offline bewaren van Gerlos, daarna het gebied openen: het kaartje moet "Offline bewaard" tonen.
+screen 8-bewaren "gebied/5372192bd888/bewaar" 90
+screen 9-bewaard "gebied/5372192bd888" 20
 
 # Loopt de app nog? (Een crash zie je hier en in de systeemlog.)
 if xcrun simctl spawn "$DEVICE" launchctl list | grep -q "$BUNDLE"; then echo "App draait nog."; else echo "LET OP: app draait niet meer"; xcrun simctl spawn "$DEVICE" log show --last 2m --predicate 'process == "Skikaart"' --style compact | tail -n 80 > "$OUT/log.txt" || true; fi

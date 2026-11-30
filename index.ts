@@ -1,8 +1,8 @@
-import { registerRootComponent } from 'expo';
+import { registerRootComponent } from "expo";
 
-import App from './App';
+// De achtergrondtaak voor het opnemen van een skidag moet bij het opstarten bekend zijn,
+// ook als iOS de app op de achtergrond wekt zonder scherm.
+import "./src/tracking/recorder";
+import App from "./App";
 
-// registerRootComponent calls AppRegistry.registerComponent('main', () => App);
-// It also ensures that whether you load the app in Expo Go or in a native build,
-// the environment is set up appropriately
 registerRootComponent(App);

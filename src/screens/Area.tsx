@@ -15,6 +15,7 @@ import { Button, Chip, Fine, LiftBadge, Notice, PisteBadge, Row, SectionTitle, T
 import { IconRoute } from "../ui/icons";
 import { MixBar } from "./Welcome";
 import { WhereButton } from "./Where";
+import { OfflineCard } from "./Offline";
 
 export function CloseButton({ onPress, label }: { onPress: () => void; label: string }) {
   return (
@@ -74,6 +75,7 @@ export function AreaBody() {
         <Button label="Route" icon={<IconRoute />} onPress={() => a.openRoute()} disabled={!s.loaded} style={{ flex: 1 }} testID="route-open" />
         <WhereButton />
       </View>
+      {s.loaded ? <OfflineCard /> : null}
       <MixBar area={area} height={8} />
       <View style={styles.legend}>
         {comp.map((c) => (
