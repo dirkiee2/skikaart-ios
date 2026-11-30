@@ -6,6 +6,21 @@ Pistes, liften en hoogteprofielen van ±4.000 skigebieden, ook offline voor eerd
 De web-app staat op https://ski-app.dirkduijvenbode.workers.dev; deze app gebruikt dezelfde
 gegevens en dezelfde rekencode (map `shared/`).
 
+## Wat de app kan
+
+- Winterkaart met reliëf, pistes (in hun kleur) en liften van ±4.000 skigebieden wereldwijd.
+- Zoeken naar skigebieden, en binnen een gebied naar pistes (op nummer of naam), liften en plekken
+  (hutten, restaurants, uitzichtpunten).
+- Per piste: lengte, hoogteverschil, steilste stuk en een hoogteprofiel waar je overheen kunt schuiven.
+- Routeplanner over pistes en liften, met voorkeur (snelste, tot rood, liever blauw, alleen blauw).
+- Familiegroep (zelfde groep als in de web-app): elkaar op de kaart, ontmoetingspunt, dagplanning.
+- Waar ben ik?, ontmoetingspunt en plekken delen via WhatsApp of Berichten.
+- Eerder geopende gebieden en hoogtegegevens blijven op je telefoon: ook zonder bereik op de berg.
+
+Nog niet in deze versie: meldingen van de familie (daarvoor eist Apple een betaald
+ontwikkelaarsaccount), 3D-terrein en de vlucht over de piste (de kaartbibliotheek voor iOS
+tekent nog geen 3D-terrein), en vooraf de hele kaart offline bewaren.
+
 ## Installeren op je iPhone (Windows, zonder Mac en zonder betaald Apple-account)
 
 1. **Download de app:** ga naar het tabblad **Actions** van deze repo, open de bovenste groene
