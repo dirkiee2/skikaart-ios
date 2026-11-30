@@ -8,18 +8,25 @@ gegevens en dezelfde rekencode (map `shared/`).
 
 ## Wat de app kan
 
-- Winterkaart met reliëf, pistes (in hun kleur) en liften van ±4.000 skigebieden wereldwijd.
+- Winterkaart met reliëf, pistes (in hun kleur) en liften van ±4.000 skigebieden wereldwijd;
+  buurgebieden binnen 15 km staan mee op de kaart.
 - Zoeken naar skigebieden, en binnen een gebied naar pistes (op nummer of naam), liften en plekken
-  (hutten, restaurants, uitzichtpunten).
-- Per piste: lengte, hoogteverschil, steilste stuk en een hoogteprofiel waar je overheen kunt schuiven.
-- Routeplanner over pistes en liften, met voorkeur (snelste, tot rood, liever blauw, alleen blauw).
+  (hutten, restaurants, uitzichtpunten). Kleurfilter licht pistes van één kleur op.
+- Per piste: lengte, hoogteverschil, steilste stuk, een hoogteprofiel om overheen te schuiven,
+  en 3D met een vlucht over de piste (met internet).
+- Routeplanner over pistes en liften, met voorkeur (snelste, tot rood, liever blauw, alleen blauw);
+  de laatste keuze blijft bewaard.
+- **Bewaar voor offline**: kaart, reliëf, pistes, plekken en hoogtes van een heel gebied.
+- **Mijn skidag**: opnemen met GPS, ook met de telefoon in je zak (locatie op "Altijd"):
+  afdalingen, kilometers, hoogtemeters, topsnelheid en gereden pistes, per dag bewaard.
 - Familiegroep (zelfde groep als in de web-app): elkaar op de kaart, ontmoetingspunt, dagplanning.
+  Tijdens het opnemen van je skidag gaat je plek ook op de achtergrond naar de familie en krijg
+  je een melding bij nieuws in de groep.
 - Waar ben ik?, ontmoetingspunt en plekken delen via WhatsApp of Berichten.
-- Eerder geopende gebieden en hoogtegegevens blijven op je telefoon: ook zonder bereik op de berg.
 
-Nog niet in deze versie: meldingen van de familie (daarvoor eist Apple een betaald
-ontwikkelaarsaccount), 3D-terrein en de vlucht over de piste (de kaartbibliotheek voor iOS
-tekent nog geen 3D-terrein), en vooraf de hele kaart offline bewaren.
+Niet mogelijk met een gratis Apple ID: echte pushmeldingen als de app helemaal dicht is
+(daarvoor eist Apple een betaald ontwikkelaarsaccount). Gedeelde links openen in Safari (de
+web-app), niet in deze app: dat kan ook alleen met een betaald account.
 
 ## Installeren op je iPhone (Windows, zonder Mac en zonder betaald Apple-account)
 
