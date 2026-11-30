@@ -27,14 +27,16 @@ export function Run3D({ areaId, group, title, fly, onClose }: { areaId: string; 
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState<string | null>(null);
   const [crashed, setCrashed] = useState(false);
-  const web = useRef<WebView>(null);
+  const web = useRef<{ reload(): void } | null>(null);
   const retried = useRef(false);
   const url = `${WEB_BASE}#embed3d=${encodeURIComponent(`${areaId}|${group}`)}${fly ? "&vlieg=1" : ""}`;
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: C.snow }}>
         <WebView
-          ref={web}
+          ref={(r) => {
+            web.current = r as unknown as { reload(): void } | null;
+          }}
           source={{ uri: url }}
           style={{ flex: 1 }}
           onLoadEnd={() => setLoading(false)}
