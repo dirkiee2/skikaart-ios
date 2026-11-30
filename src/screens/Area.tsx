@@ -60,7 +60,8 @@ export function AreaBody() {
   const { s, a } = useApp();
   const area = s.area!;
   const [tab, setTab] = useState<"runs" | "lifts" | "places">("runs");
-  const [color, setColor] = useState<PisteColor | null>(null);
+  const color = s.colorFilter;
+  const setColor = a.setColorFilter;
   const comp = composition(area);
   const near = useMemo(() => (s.index ? nearbyAreas(s.index.areas, area, 6) : []), [s.index, area]);
 

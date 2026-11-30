@@ -7,7 +7,7 @@ import { POI_KINDS, type Poi } from "../../shared/data/pois";
 
 const SHOWN_PLACES = new Set(["restaurant", "hut", "cafe", "bar", "viewpoint", "peak", "toilets", "medical"]);
 const PLACE_COLORS: Record<string, string> = { restaurant: "#b5541d", hut: "#b5541d", cafe: "#b5541d", bar: "#7a3e9d", viewpoint: "#2c4a70", peak: "#5b6b7c", toilets: "#1a66d1", medical: "#d8283a" };
-import { isLabelLayer, nativeBaseStyle, skiLayersBySource, worldLayers } from "./nativeStyle";
+import { isLabelLayer, nativeBaseStyle, skiLayersBySource, withColorFilter, worldLayers } from "./nativeStyle";
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 const NONE = "__none__";
@@ -35,6 +35,8 @@ interface Props {
   /** Familieleden (stippen met naam) en het ontmoetingspunt. */
   family: FeatureCollection | null;
   places: Poi[] | null;
+  /** Alleen pistes van deze kleur fel tonen (hex), of null. */
+  colorFilter: string | null;
   /** Opgenomen skidag. */
   track: Position[] | null;
   onPick: (pick: MapPick) => void;
@@ -50,7 +52,7 @@ function withSelection(layer: LayerSpecification, selected: string | null): Laye
 }
 
 export const SkiMap = memo(
-  forwardRef<CameraRef, Props>(function SkiMap({ areas, data, rc, hiddenArea, selectedKey, cursor, showUser, route, family, places, track, onPick, onMapPress }, cameraRef) {
+  forwardRef<CameraRef, Props>(function SkiMap({ areas, data, rc, hiddenArea, selectedKey, cursor, showUser, route, family, places, track, colorFilter, onPick, onMapPress }, cameraRef) {
     const bySource = useMemo(() => skiLayersBySource(rc), [rc]);
     const world = useMemo<FeatureCollection<Point>>(
       () => ({
@@ -81,7 +83,7 @@ export const SkiMap = memo(
 
     const layersFor = (source: "runs" | "lifts" | "stations") =>
       (bySource[source] ?? []).map((l) => {
-        const spec = withSelection(l, selectedKey);
+        const spec = withColorFilter(withSelection(l, selectedKey), colorFilter);
         return <Layer key={spec.id} {...(spec as LayerProps)} {...(isLabelLayer(spec) ? {} : { beforeId: "peaks" })} />;
       });
 

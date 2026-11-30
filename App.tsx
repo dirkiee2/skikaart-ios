@@ -6,6 +6,7 @@ import { Linking, Platform, Pressable, Settings, StyleSheet, View } from "react-
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { runStartEndpoint } from "./shared/data/routing";
+import { PISTE_COLORS } from "./shared/difficulty";
 import { elevationSampler } from "./src/data/dem";
 import { saveAreaOffline } from "./src/data/offline";
 
@@ -83,7 +84,10 @@ function Screen({ camera, sheet }: { camera: React.RefObject<CameraRef | null>; 
         const area = s.index?.byId.get(p.id);
         if (area) a.openArea(area);
       } else if (p.kind === "cluster") a.flyTo(p.at, 6.5);
-      else if (p.kind === "run" && p.area === s.area?.id) {
+      else if ((p.kind === "run" || p.kind === "lift") && s.area && p.area !== s.area.id) {
+        const other = s.index?.byId.get(p.area);
+        if (other) a.openAreaAndSelect(other, p.kind === "run" ? { kind: "run", group: p.group } : { kind: "lift", id: p.id });
+      } else if (p.kind === "run" && p.area === s.area?.id) {
         a.select({ kind: "run", group: p.group });
         a.snapSheet("half");
       } else if (p.kind === "poi") {
@@ -174,6 +178,7 @@ function Screen({ camera, sheet }: { camera: React.RefObject<CameraRef | null>; 
         family={familyMap}
         places={s.places?.status === "ready" ? s.places.list : null}
         track={s.trackLine}
+        colorFilter={s.colorFilter ? PISTE_COLORS[s.colorFilter] : null}
         onPick={onPick}
         onMapPress={onMapPress}
       />

@@ -1,7 +1,8 @@
 import type { CameraRef } from "@maplibre/maplibre-react-native";
 import type { Position } from "geojson";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { mergeAreaData } from "../shared/data/multiArea";
+import { mergeAreaData, nearbyAreas } from "../shared/data/multiArea";
+import type { PisteColor } from "../shared/difficulty";
 import type { SearchableArea } from "../shared/data/skiAreas";
 import type { AreaData, SkiArea } from "../shared/types";
 import { loadArea, loadIndex, type LoadedArea } from "./data/areas";
@@ -10,6 +11,7 @@ import type { Endpoint, MaxDifficulty } from "../shared/data/routing";
 import type { RouteOutcome } from "./data/route";
 import type { Poi } from "../shared/data/pois";
 import { loadPlaces } from "./data/places";
+import { readJson, writeJson } from "./data/storage";
 
 export type Selection = { kind: "run"; group: string } | { kind: "lift"; id: string } | { kind: "poi"; poi: Poi } | null;
 
@@ -42,6 +44,12 @@ export interface AppState {
   /** Scherm "Mijn skidag" open, en de opgenomen lijn op de kaart. */
   trackOpen: boolean;
   trackLine: Position[] | null;
+  /** Kleurfilter in de pistelijst (ook op de kaart). */
+  colorFilter: PisteColor | null;
+  /** Buurgebieden die ook op de kaart staan (en meetellen in de routeplanner). */
+  neighbors: LoadedArea[];
+  /** Na het laden van een gebied meteen deze piste of lift kiezen (tik op een buurgebied). */
+  pendingSelect: Selection;
 }
 
 interface Actions {
@@ -60,6 +68,8 @@ interface Actions {
   updateRoute(patch: Partial<RouteState>): void;
   setTrackOpen(open: boolean): void;
   setTrackLine(line: Position[] | null): void;
+  setColorFilter(c: PisteColor | null): void;
+  openAreaAndSelect(area: SkiArea, sel: Selection): void;
 }
 
 const Ctx = createContext<{ s: AppState; a: Actions; mapData: AreaData | null } | null>(null);
@@ -95,8 +105,16 @@ export function AppProvider({
     places: null,
     trackOpen: false,
     trackLine: null,
+    colorFilter: null,
+    neighbors: [],
+    pendingSelect: null,
   });
   const areaToken = useRef(0);
+  // Laatst gekozen routevoorkeur (snelste, tot rood, ...) onthouden.
+  const routeMax = useRef<MaxDifficulty>("all");
+  useEffect(() => {
+    readJson<{ max: MaxDifficulty }>("route-prefs.json").then((p) => p && (routeMax.current = p.max));
+  }, []);
   const state = useRef(s);
   state.current = s;
 
@@ -115,13 +133,30 @@ export function AppProvider({
     () => ({
       openArea(area) {
         const token = ++areaToken.current;
-        set((p) => ({ ...p, area, loaded: null, loading: true, areaError: null, selection: null, cursor: null, route: null, places: null }));
+        set((p) => ({ ...p, area, loaded: null, loading: true, areaError: null, selection: null, cursor: null, route: null, places: null, colorFilter: null, neighbors: [], pendingSelect: null }));
         camera.current?.fitBounds(area.b, { padding: padding(), duration: 900 });
         snapSheet("half");
         loadArea(area).then(
           (loaded) => {
             if (token !== areaToken.current) return;
-            set((p) => ({ ...p, loaded, loading: false, places: { areaId: area.id, status: "loading", list: [] } }));
+            set((p) => ({
+              ...p,
+              loaded,
+              loading: false,
+              places: { areaId: area.id, status: "loading", list: [] },
+              selection: p.pendingSelect ?? p.selection,
+              pendingSelect: null,
+            }));
+            // Buurgebieden (bijv. Gerlos naast de Zillertal Arena) ook op de kaart, op de achtergrond.
+            const idx = state.current.index;
+            if (idx) {
+              const near = nearbyAreas(idx.areas, area, 4, 15).filter((n) => n.km >= 3);
+              Promise.allSettled(near.map((n) => loadArea(n))).then((rs) => {
+                if (token !== areaToken.current) return;
+                const neighbors = rs.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+                set((p) => ({ ...p, neighbors }));
+              });
+            }
             loadPlaces(area, loaded.data).then(
               (list) => token === areaToken.current && set((p) => ({ ...p, places: { areaId: area.id, status: "ready", list } })),
               () => token === areaToken.current && set((p) => ({ ...p, places: { areaId: area.id, status: "error", list: [] } })),
@@ -134,7 +169,7 @@ export function AppProvider({
       },
       closeArea() {
         areaToken.current++;
-        set((p) => ({ ...p, area: null, loaded: null, loading: false, areaError: null, selection: null, cursor: null, route: null, places: null }));
+        set((p) => ({ ...p, area: null, loaded: null, loading: false, areaError: null, selection: null, cursor: null, route: null, places: null, colorFilter: null, neighbors: [] }));
         snapSheet("half");
       },
       select(selection) {
@@ -166,7 +201,7 @@ export function AppProvider({
           route: {
             from: from ?? (me ? { label: "Mijn locatie", lon: me[0], lat: me[1] } : null),
             to: to ?? null,
-            max: p.route?.max ?? "all",
+            max: p.route?.max ?? routeMax.current,
             picking: to ? null : "to",
             mapPick: false,
             status: "idle",
@@ -182,10 +217,21 @@ export function AppProvider({
         set((p) => ({ ...p, trackOpen }));
         if (trackOpen) snapSheet("half");
       },
+      setColorFilter(colorFilter) {
+        set((p) => ({ ...p, colorFilter }));
+      },
+      openAreaAndSelect(area, sel) {
+        this.openArea(area);
+        set((p) => ({ ...p, pendingSelect: sel }));
+      },
       setTrackLine(trackLine) {
         set((p) => ({ ...p, trackLine }));
       },
       updateRoute(patch) {
+        if (patch.max) {
+          routeMax.current = patch.max;
+          void writeJson("route-prefs.json", { max: patch.max });
+        }
         set((p) => (p.route ? { ...p, route: { ...p.route, ...patch } } : p));
       },
     }),
@@ -193,7 +239,13 @@ export function AppProvider({
     [camera, snapSheet, fetchIndex],
   );
 
-  const mapData = useMemo(() => (s.area && s.loaded ? mergeAreaData([{ area: s.area, data: s.loaded.data }]) : null), [s.area, s.loaded]);
+  const mapData = useMemo(
+    () =>
+      s.area && s.loaded
+        ? mergeAreaData([{ area: s.area, data: s.loaded.data }, ...s.neighbors.map((n) => ({ area: n.area, data: n.data }))])
+        : null,
+    [s.area, s.loaded, s.neighbors],
+  );
 
   return <Ctx.Provider value={{ s, a, mapData }}>{children}</Ctx.Provider>;
 }

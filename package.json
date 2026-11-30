@@ -9,10 +9,12 @@
     "expo": "~58.1.0",
     "expo-file-system": "~58.0.15",
     "expo-location": "~58.0.23",
+    "expo-notifications": "~58.1.10",
     "expo-sharing": "~58.0.24",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "expo-task-manager": "~58.0.14",
     "pako": "^3.0.3",
     "pbf": "^5.2.1",
     "react": "19.3.0",
@@ -28,7 +30,8 @@
     "@types/geojson": "^7946.0.16",
     "@types/pako": "^2.0.4",
     "@types/react": "~19.3.0",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
   },
   "scripts": {
     "start": "expo start",

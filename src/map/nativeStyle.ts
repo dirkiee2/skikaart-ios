@@ -38,3 +38,20 @@ export function worldLayers(): LayerSpecification[] {
 
 /** Lijnen en vlakken onder de plaatsnamen van de ondergrond; labels erboven. */
 export const isLabelLayer = (l: LayerSpecification) => l.type === "symbol" && l.id !== "lift-direction";
+
+/** Kleurfilter: pistes van de gekozen kleur fel, de rest gedimd (zoals in de web-app). */
+const DIM: Record<string, [prop: string, active: number, dim: number]> = {
+  "run-lines": ["line-opacity", 1, 0.16],
+  "run-lines-dashed": ["line-opacity", 1, 0.16],
+  "run-lines-tour": ["line-opacity", 0.95, 0.12],
+  "run-areas": ["fill-opacity", 0.2, 0.04],
+  "run-casing": ["line-opacity", 0.95, 0.25],
+  "run-labels": ["text-opacity", 1, 0.18],
+};
+
+export function withColorFilter(layer: LayerSpecification, hex: string | null): LayerSpecification {
+  const d = DIM[layer.id];
+  if (!hex || !d || !("paint" in layer)) return layer;
+  const [prop, active, dim] = d;
+  return { ...layer, paint: { ...(layer.paint as object), [prop]: ["case", ["==", ["get", "color"], hex], active, dim] } } as LayerSpecification;
+}
