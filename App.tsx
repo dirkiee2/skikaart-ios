@@ -13,7 +13,7 @@ import { saveAreaOffline } from "./src/data/offline";
 const elevate = (lon: number, lat: number) => elevationSampler.elevation(lon, lat);
 import { SkiMap, type MapPick } from "./src/map/SkiMap";
 import { AreaBody, AreaHead } from "./src/screens/Area";
-import { LiftBody, LiftHead, PoiBody, PoiHead, RunBody, RunHead } from "./src/screens/Detail";
+import { LiftBody, LiftHead, PoiBody, PoiHead, RunBody, RunHead, autoOpen3d } from "./src/screens/Detail";
 import { RouteBody, RouteHead, routeLineColor } from "./src/screens/Route";
 import { WelcomeBody, WelcomeHead } from "./src/screens/Welcome";
 import type { FeatureCollection } from "geojson";
@@ -267,7 +267,7 @@ function useDeepLinks() {
         pending.current = url;
         return;
       }
-      const m = /gebied\/([0-9a-f]+)(?:\/(piste|lift|route|bewaar)\/?(.*))?/.exec(url);
+      const m = /gebied\/([0-9a-f]+)(?:\/(piste|lift|route|bewaar|vlucht)\/?(.*))?/.exec(url);
       const area = m && s.index.byId.get(m[1]);
       if (!area) return;
       if (s.area?.id !== area.id) a.openArea(area);
@@ -276,7 +276,8 @@ function useDeepLinks() {
         saveAreaOffline(area, () => {}).catch(() => {});
         return;
       }
-      if (m[2]) pendingSelect.current = { kind: m[2] === "piste" ? "run" : m[2] === "lift" ? "lift" : "route", key: decodeURIComponent(m[3]) };
+      if (m[2] === "vlucht") autoOpen3d.current = "fly";
+      if (m[2]) pendingSelect.current = { kind: m[2] === "piste" || m[2] === "vlucht" ? "run" : m[2] === "lift" ? "lift" : "route", key: decodeURIComponent(m[3]) };
     },
     [s.index, s.area, a, fam],
   );

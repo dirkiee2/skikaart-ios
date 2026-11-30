@@ -1,0 +1,61 @@
+import { useState } from "react";
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { WebView } from "react-native-webview";
+import { C, WEB_BASE } from "../theme";
+import { IconClose } from "../ui/icons";
+
+/**
+ * 3D-terrein en de vlucht over de piste. De kaartbibliotheek voor iOS tekent nog geen 3D-terrein;
+ * daarom toont dit scherm de 3D-weergave van de web-app (ingebed, zonder zoekbalk en paneel).
+ * Werkt alleen met internet.
+ */
+export function Run3D({ areaId, group, title, fly, onClose }: { areaId: string; group: string; title: string; fly: boolean; onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const url = `${WEB_BASE}#embed3d=${encodeURIComponent(`${areaId}|${group}`)}${fly ? "&vlieg=1" : ""}`;
+  return (
+    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: C.snow }}>
+        <WebView
+          source={{ uri: url }}
+          style={{ flex: 1 }}
+          onLoadEnd={() => setLoading(false)}
+          onError={() => setFailed(true)}
+          bounces={false}
+          javaScriptEnabled
+          domStorageEnabled
+          allowsInlineMediaPlayback
+        />
+        <View style={[styles.top, { top: insets.top + 8 }]}>
+          <Text style={styles.title} numberOfLines={1}>
+            {fly ? "Vlucht" : "3D"} · {title}
+          </Text>
+          <Pressable onPress={onClose} style={styles.close} accessibilityLabel="Sluiten" hitSlop={10}>
+            <IconClose />
+          </Pressable>
+        </View>
+        {loading && !failed ? (
+          <View style={styles.center} pointerEvents="none">
+            <ActivityIndicator color={C.ink} />
+            <Text style={styles.note}>3D-terrein laden…</Text>
+          </View>
+        ) : null}
+        {failed ? (
+          <View style={styles.center}>
+            <Text style={styles.note}>3D werkt alleen met internet. Probeer het opnieuw met bereik.</Text>
+          </View>
+        ) : null}
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  top: { position: "absolute", left: 12, right: 12, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.glass, borderRadius: 22, paddingLeft: 16, paddingRight: 6, height: 44 },
+  title: { flex: 1, fontSize: 15, fontWeight: "700", color: C.ink },
+  close: { width: 34, height: 34, borderRadius: 17, backgroundColor: C.track, alignItems: "center", justifyContent: "center" },
+  center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", gap: 10, padding: 24 },
+  note: { fontSize: 15, color: C.ink2, textAlign: "center" },
+});

@@ -18,9 +18,10 @@ xcrun simctl boot "$DEVICE" || true
 xcrun simctl bootstatus "$DEVICE" -b
 xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 || true
 xcrun simctl location "$DEVICE" set 46.9645,10.2985 || true
+xcrun simctl install "$DEVICE" "$APP"
+# Toestemmingen pas na de installatie geven (anders vraagt iOS er alsnog om).
 xcrun simctl privacy "$DEVICE" grant location-always "$BUNDLE" || xcrun simctl privacy "$DEVICE" grant location "$BUNDLE" || true
 xcrun simctl privacy "$DEVICE" grant notifications "$BUNDLE" 2>/dev/null || true
-xcrun simctl install "$DEVICE" "$APP"
 
 shot() {
   sleep "$2"
@@ -49,6 +50,9 @@ screen 6-mayrhofen "gebied/0e7ba1fd10a2" 25
 xcrun simctl location "$DEVICE" start --speed=8 --interval=2 46.9770,10.2930 46.9740,10.2960 46.9705,10.2990 46.9680,10.3010 46.9650,10.3040 || true
 screen 7-skidag "skidag/start" 70
 xcrun simctl location "$DEVICE" clear || true
+
+# 3D-vlucht over piste 1 (via de ingebedde web-weergave).
+screen 7b-vlucht "gebied/7c2f2690d339/vlucht/1" 50
 
 # Offline bewaren van Gerlos, daarna het gebied openen: het kaartje moet "Offline bewaard" tonen.
 screen 8-bewaren "gebied/5372192bd888/bewaar" 90

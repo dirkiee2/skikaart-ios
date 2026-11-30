@@ -11,7 +11,8 @@ import { useApp } from "../state";
 import { C } from "../theme";
 import { ProfileChart } from "../ui/ProfileChart";
 import { Button, Card, Fine, LiftBadge, Metric, PisteBadge, Title } from "../ui/kit";
-import { IconRoute } from "../ui/icons";
+import { IconCube, IconRoute } from "../ui/icons";
+import { Run3D } from "./Run3D";
 import { liftBottomEndpoint, runStartEndpoint } from "../../shared/data/routing";
 
 const elevate = (lon: number, lat: number) => elevationSampler.elevation(lon, lat);
@@ -80,8 +81,11 @@ export function RunHead() {
   );
 }
 
+/** Voor de automatische test: bij de volgende piste meteen 3D/vlucht openen. */
+export const autoOpen3d: { current: "3d" | "fly" | null } = { current: null };
+
 export function RunBody() {
-  const { a } = useApp();
+  const { s, a } = useApp();
   const g = useRun();
   const lines = useMemo(
     () => (g ? g.features.map((f) => (f.geometry.type === "Polygon" ? f.geometry.coordinates[0] : f.geometry.coordinates)) : null),
@@ -89,6 +93,11 @@ export function RunBody() {
   );
   const stats = useStats(lines, true);
   const [runPlace, setRunPlace] = useState<Place | null>(null);
+  const [show3d, setShow3d] = useState<"3d" | "fly" | null>(() => {
+    const v = autoOpen3d.current;
+    autoOpen3d.current = null;
+    return v;
+  });
   useEffect(() => {
     setRunPlace(null);
     if (g) runStartEndpoint(g, elevate).then((ep) => ep && setRunPlace({ name: g.props.name || (g.props.ref ? `Piste ${g.props.ref}` : "Piste"), lon: ep.lon, lat: ep.lat, kind: "run" }));
@@ -104,7 +113,14 @@ export function RunBody() {
   return (
     <View>
       <Button label="Route naar begin van piste" icon={<IconRoute />} onPress={() => runStartEndpoint(g, elevate).then((ep) => ep && a.openRoute(ep))} style={{ marginBottom: 8 }} />
+      <View style={{ flexDirection: "row", gap: 8, marginBottom: 8 }}>
+        <Button kind="secondary" label="Bekijk in 3D" icon={<IconCube size={18} />} onPress={() => setShow3d("3d")} style={{ flex: 1 }} />
+        <Button kind="secondary" label="Vlieg eroverheen" onPress={() => setShow3d("fly")} style={{ flex: 1 }} />
+      </View>
       <PlaceActions place={runPlace} />
+      {show3d && s.area ? (
+        <Run3D areaId={s.area.id} group={g.key} title={g.props.name || (g.props.ref ? `Piste ${g.props.ref}` : "Piste")} fly={show3d === "fly"} onClose={() => setShow3d(null)} />
+      ) : null}
       <Card style={styles.hero}>
         <Metric label="Lengte" value={g.length ? fmt.distance(g.length) : "–"} />
         <Metric label="Hoogteverschil" value={v((x) => `${fmt.meters(x.vertical)} ↓`)} />
