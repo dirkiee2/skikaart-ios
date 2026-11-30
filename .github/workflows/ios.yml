@@ -42,6 +42,13 @@ jobs:
       - run: npm ci
       - name: Native iOS-project maken
         run: npx expo prebuild --platform ios --clean
+      - name: Pakketten ophalen (met herhaling bij netwerkfouten)
+        run: |
+          for i in 1 2 3 4; do
+            xcodebuild -resolvePackageDependencies -workspace ios/Skikaart.xcworkspace -scheme Skikaart -derivedDataPath build && exit 0
+            echo "Poging $i mislukt, opnieuw over 20 s"; sleep 20
+          done
+          exit 1
       - name: Bouwen voor iPhone (zonder ondertekening)
         run: |
           set -o pipefail
@@ -74,6 +81,13 @@ jobs:
       - run: npm ci
       - name: Native iOS-project maken
         run: npx expo prebuild --platform ios --clean
+      - name: Pakketten ophalen (met herhaling bij netwerkfouten)
+        run: |
+          for i in 1 2 3 4; do
+            xcodebuild -resolvePackageDependencies -workspace ios/Skikaart.xcworkspace -scheme Skikaart -derivedDataPath build && exit 0
+            echo "Poging $i mislukt, opnieuw over 20 s"; sleep 20
+          done
+          exit 1
       - name: Bouwen voor de simulator
         run: |
           set -o pipefail
