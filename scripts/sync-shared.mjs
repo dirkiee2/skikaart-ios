@@ -22,8 +22,8 @@ const FILES = [
   "ui/profileShape.ts",
   "ui/labels.ts",
 ];
-/** Waar de web-app (en haar data: skigebieden, gebiedsbestanden) online staat. */
-const WEB_BASE = "https://ski-app.dirkduijvenbode.workers.dev/";
+/** Waar de web-app (en haar data) online staat: één plek, in src/theme.ts. */
+const WEB_BASE = /WEB_BASE = "([^"]+)"/.exec(readFileSync("src/theme.ts", "utf8"))[1];
 const src = join(process.argv[2] ?? "../Ski-app", "src");
 for (const f of FILES) {
   const to = join("shared", f);
