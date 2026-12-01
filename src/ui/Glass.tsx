@@ -48,13 +48,15 @@ export function GlassSurface({
 }: GlassSurfaceProps) {
   const { c, isDark, reduceTransparency } = useTheme();
   const scheme = colorScheme ?? (isDark ? "dark" : "light");
+  // Op iOS 26 past UIGlassEffect zonder tint zich aan de lichte sneeuwkaart aan; een donkere rooktint houdt witte iconen scherp in donkere modus.
+  const effectiveTint = tintColor ?? (scheme === "dark" ? "rgba(15, 22, 31, 0.78)" : undefined);
 
   if (canUseLiquidGlass(reduceTransparency)) {
     return (
       <GlassView
         glassEffectStyle={glassStyle}
         isInteractive={interactive}
-        tintColor={tintColor}
+        tintColor={effectiveTint}
         colorScheme={scheme}
         style={[curve, style]}
       >
