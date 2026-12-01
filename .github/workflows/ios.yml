@@ -6,6 +6,8 @@ name: iOS-app bouwen
 on:
   push:
     branches: [main]
+    # Een versielabel (bijv. v1.0) maakt een blijvende Release met de .ipa erbij.
+    tags: ["v*"]
     paths-ignore: ["**.md"]
   pull_request:
     paths-ignore: ["**.md"]
@@ -70,6 +72,8 @@ jobs:
 
   simulator:
     needs: check
+    # Bij een versielabel alleen de .ipa bouwen en uitbrengen.
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -103,3 +107,22 @@ jobs:
           name: Schermafdrukken
           path: shots
           retention-days: 14
+
+  release:
+    # Blijvende Release (verloopt niet, anders dan de downloads bij een build).
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    needs: ipa
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Skikaart-ipa
+      - name: Release maken
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" Skikaart.ipa --repo "$GITHUB_REPOSITORY" \
+            --title "Skikaart $GITHUB_REF_NAME" \
+            --notes "Installeer Skikaart.ipa met Sideloadly (zie de README). Gebouwd uit $GITHUB_SHA."
