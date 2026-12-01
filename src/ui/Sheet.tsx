@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useImperativeHandle, useMemo, useState, type ReactNode } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
@@ -37,16 +37,25 @@ export const Sheet = forwardRef<SheetRef, Props>(function Sheet({ head, children
   );
   const y = useSharedValue(points.half);
   const start = useSharedValue(0);
+  const currentSnap = useRef<Snap>("half");
   const [hidden, setHidden] = useState(points.half);
   const scroll = useMemo(() => ({ current: null as ScrollViewInstance | null }), []);
 
   const settle = useCallback(
     (snap: Snap) => {
+      currentSnap.current = snap;
       setHidden(points[snap]);
-      onSnap?.(snap, sheetHeight - points[snap]);
+      onSnap?.(snap, Math.round(sheetHeight - points[snap]));
     },
     [points, sheetHeight, onSnap],
   );
+
+  // Werkelijke paneelhoogte meteen melden bij starten en als het scherm of peekHeight wijzigt.
+  useEffect(() => {
+    const snap = currentSnap.current;
+    setHidden(points[snap]);
+    onSnap?.(snap, Math.round(sheetHeight - points[snap]));
+  }, [points, sheetHeight, onSnap]);
 
   const snapTo = useCallback(
     (snap: Snap) => {

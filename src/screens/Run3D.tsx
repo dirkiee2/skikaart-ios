@@ -65,14 +65,6 @@ export function Run3D({ areaId, group, title, fly, onClose }: { areaId: string; 
             setCrashed(true);
           }}
         />
-        <View style={[styles.top, { top: insets.top + 8 }]}>
-          <Text style={styles.title} numberOfLines={1}>
-            {fly ? "Vlucht" : "3D"} · {title}
-          </Text>
-          <Pressable onPress={onClose} style={styles.close} accessibilityLabel="Sluiten" hitSlop={10}>
-            <IconClose />
-          </Pressable>
-        </View>
         {loading && !failed && !crashed ? (
           <View style={styles.center} pointerEvents="none">
             <ActivityIndicator color={C.ink} />
@@ -80,12 +72,14 @@ export function Run3D({ areaId, group, title, fly, onClose }: { areaId: string; 
           </View>
         ) : null}
         {failed || crashed ? (
-          <View style={[styles.center, { backgroundColor: C.snow }]}>
+          <View style={[styles.center, { backgroundColor: C.snow, paddingTop: insets.top + 68 }]}>
             <Text style={styles.note}>
               {crashed ? "De 3D-weergave is gestopt, waarschijnlijk door te weinig geheugen. Sluit andere apps en probeer het opnieuw." : "3D werkt alleen met internet. Probeer het opnieuw met bereik."}
             </Text>
             {failed ? <Text style={styles.detail}>{failed}</Text> : null}
             <Pressable
+              testID="3d-retry"
+              accessibilityRole="button"
               style={styles.retry}
               onPress={() => {
                 setFailed(null);
@@ -99,18 +93,33 @@ export function Run3D({ areaId, group, title, fly, onClose }: { areaId: string; 
             </Pressable>
           </View>
         ) : null}
+        <View style={[styles.top, { top: insets.top + 8 }]}>
+          <Text style={styles.title} numberOfLines={1}>
+            {fly ? "Vlucht" : "3D"} · {title}
+          </Text>
+          <Pressable
+            testID="3d-close"
+            onPress={onClose}
+            style={styles.close}
+            accessibilityRole="button"
+            accessibilityLabel="Sluiten"
+            hitSlop={10}
+          >
+            <IconClose />
+          </Pressable>
+        </View>
       </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  top: { position: "absolute", left: 12, right: 12, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.glass, borderRadius: 22, paddingLeft: 16, paddingRight: 6, height: 44 },
+  top: { position: "absolute", left: 12, right: 12, zIndex: 20, elevation: 20, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.glass, borderRadius: 22, paddingLeft: 16, paddingRight: 4, height: 48 },
   title: { flex: 1, fontSize: 15, fontWeight: "700", color: C.ink },
-  close: { width: 34, height: 34, borderRadius: 17, backgroundColor: C.track, alignItems: "center", justifyContent: "center" },
-  center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", gap: 10, padding: 24 },
+  close: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.track, alignItems: "center", justifyContent: "center" },
+  center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 10, elevation: 10, alignItems: "center", justifyContent: "center", gap: 10, padding: 24 },
   note: { fontSize: 15, color: C.ink2, textAlign: "center" },
   detail: { fontSize: 12, color: C.ink3, textAlign: "center" },
-  retry: { marginTop: 8, backgroundColor: C.ink, borderRadius: 13, paddingHorizontal: 20, paddingVertical: 12 },
+  retry: { marginTop: 8, minHeight: 44, justifyContent: "center", backgroundColor: C.ink, borderRadius: 13, paddingHorizontal: 20, paddingVertical: 12 },
   retryText: { color: "#fff", fontSize: 16, fontWeight: "600" },
 });
