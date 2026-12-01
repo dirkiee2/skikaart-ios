@@ -301,7 +301,7 @@ let shapesPromise: Promise<Record<string, AreaShape>> | null = null;
 
 /** Gebiedsgrenzen (apart bestand, pas geladen als je een gebied opent). */
 export async function loadAreaShape(id: string): Promise<AreaShape | null> {
-  shapesPromise ??= fetch(`${"https://ski-app.dirkduijvenbode.workers.dev/"}data/ski-area-shapes.json`).then((r) => {
+  shapesPromise ??= fetch(`${"https://ski-app.skikaart.workers.dev/"}data/ski-area-shapes.json`).then((r) => {
     if (!r.ok) throw new Error(`Gebiedsgrenzen laden mislukt (status ${r.status})`);
     return r.json() as Promise<Record<string, AreaShape>>;
   });
@@ -316,7 +316,7 @@ export async function loadAreaShape(id: string): Promise<AreaShape | null> {
 let indexPromise: Promise<SkiAreaIndex> | null = null;
 
 export function loadSkiAreaIndex(): Promise<SkiAreaIndex> {
-  indexPromise ??= fetch(`${"https://ski-app.dirkduijvenbode.workers.dev/"}data/ski-areas.json`).then((r) => {
+  indexPromise ??= fetch(`${"https://ski-app.skikaart.workers.dev/"}data/ski-areas.json`).then((r) => {
     if (!r.ok) throw new Error(`Skigebieden laden mislukt (status ${r.status})`);
     return r.json() as Promise<SkiAreaIndex>;
   });

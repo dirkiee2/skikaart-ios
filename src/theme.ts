@@ -28,4 +28,4 @@ export const shadow = {
 } as const;
 
 /** Waar de web-app en haar data (skigebieden, gebiedsbestanden, familieserver) online staan. */
-export const WEB_BASE = "https://ski-app.dirkduijvenbode.workers.dev/";
+export const WEB_BASE = "https://ski-app.skikaart.workers.dev/";

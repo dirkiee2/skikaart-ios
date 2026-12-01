@@ -3,7 +3,7 @@
 Native iPhone-app van de Skikaart, gebouwd met React Native (Expo) en MapLibre.
 Pistes, liften en hoogteprofielen van ±4.000 skigebieden, ook offline voor eerder geopende gebieden.
 
-De web-app staat op https://ski-app.dirkduijvenbode.workers.dev; deze app gebruikt dezelfde
+De web-app staat op https://ski-app.skikaart.workers.dev; deze app gebruikt dezelfde
 gegevens en dezelfde rekencode (map `shared/`).
 
 ## Wat de app kan
