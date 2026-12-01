@@ -13,7 +13,7 @@ import json, sys
 devs = [(rt, d) for rt, ds in json.load(sys.stdin)["devices"].items() if "iOS" in rt for d in ds]
 pick = [(rt, d) for rt, d in devs if d["name"].startswith("iPhone") and "Plus" not in d["name"] and "Max" not in d["name"] and "SE" not in d["name"]]
 rt, d = (pick or devs)[-1]
-print(f"{d[\"udid\"]}|{d[\"name\"]}|{rt}")')
+print(d["udid"] + "|" + d["name"] + "|" + rt)')
 IFS='|' read -r DEVICE DEVICE_NAME DEVICE_RUNTIME <<< "$DEVICE_INFO"
 echo "Simulator: $DEVICE ($DEVICE_NAME · $DEVICE_RUNTIME)"
 {
