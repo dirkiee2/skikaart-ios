@@ -1,17 +1,20 @@
 import type { CameraRef } from "@maplibre/maplibre-react-native";
 import type { Position } from "geojson";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { mergeAreaData, nearbyAreas } from "../shared/data/multiArea";
-import type { PisteColor } from "../shared/difficulty";
+import type { Poi } from "../shared/data/pois";
+import type { Endpoint, MaxDifficulty } from "../shared/data/routing";
 import type { SearchableArea } from "../shared/data/skiAreas";
+import type { PisteColor } from "../shared/difficulty";
 import type { AreaData, SkiArea } from "../shared/types";
 import { loadArea, loadIndex, type LoadedArea } from "./data/areas";
-import type { Snap } from "./ui/Sheet";
-import type { Endpoint, MaxDifficulty } from "../shared/data/routing";
-import type { RouteOutcome } from "./data/route";
-import type { Poi } from "../shared/data/pois";
 import { loadPlaces } from "./data/places";
+import type { RouteOutcome } from "./data/route";
 import { readJson, writeJson } from "./data/storage";
+import type { Snap } from "./ui/Sheet";
+import { computeMapPadding } from "./ui/sheetLayout";
 
 export type Selection = { kind: "run"; group: string } | { kind: "lift"; id: string } | { kind: "poi"; poi: Poi } | null;
 
@@ -39,6 +42,8 @@ export interface AppState {
   userPos: Position | null;
   sheetVisible: number;
   snap: Snap;
+  /** Tijdelijke globale zoekmodus in het paneel (bewaart onderliggende context & formulierinvoer). */
+  searchOpen: boolean;
   route: RouteState | null;
   places: { areaId: string; status: "loading" | "ready" | "error"; list: Poi[] } | null;
   /** Scherm "Mijn skidag" open, en de opgenomen lijn op de kaart. */
@@ -60,6 +65,9 @@ interface Actions {
   setUserPos(p: Position | null): void;
   sheetChanged(snap: Snap, visible: number): void;
   snapSheet(snap: Snap): void;
+  openSearch(): void;
+  cancelSearch(): void;
+  completeSearch(): void;
   fit(bounds: [number, number, number, number]): void;
   flyTo(center: Position, zoom: number): void;
   retryIndex(): void;
@@ -89,6 +97,8 @@ export function AppProvider({
   camera: React.RefObject<CameraRef | null>;
   snapSheet: (snap: Snap) => void;
 }) {
+  const { height: windowHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [s, set] = useState<AppState>({
     index: null,
     indexError: null,
@@ -101,6 +111,7 @@ export function AppProvider({
     userPos: null,
     sheetVisible: 300,
     snap: "half",
+    searchOpen: false,
     route: null,
     places: null,
     trackOpen: false,
@@ -110,6 +121,9 @@ export function AppProvider({
     pendingSelect: null,
   });
   const areaToken = useRef(0);
+  const preSearchSnap = useRef<Snap>("half");
+  const viewport = useRef({ windowHeight, insetTop: insets.top });
+  viewport.current = { windowHeight, insetTop: insets.top };
   // Laatst gekozen routevoorkeur (snelste, tot rood, ...) onthouden.
   const routeMax = useRef<MaxDifficulty>("all");
   useEffect(() => {
@@ -127,13 +141,32 @@ export function AppProvider({
   }, []);
   useEffect(fetchIndex, [fetchIndex]);
 
-  const padding = () => ({ top: 120, bottom: Math.min(state.current.sheetVisible, 520) + 16, left: 24, right: 64 });
+  const padding = () =>
+    computeMapPadding({
+      windowHeight: viewport.current.windowHeight,
+      insetTop: viewport.current.insetTop,
+      sheetVisible: state.current.sheetVisible,
+    });
 
   const a: Actions = useMemo(
     () => ({
       openArea(area) {
         const token = ++areaToken.current;
-        set((p) => ({ ...p, area, loaded: null, loading: true, areaError: null, selection: null, cursor: null, route: null, places: null, colorFilter: null, neighbors: [], pendingSelect: null }));
+        set((p) => ({
+          ...p,
+          area,
+          loaded: null,
+          loading: true,
+          areaError: null,
+          selection: null,
+          cursor: null,
+          searchOpen: false,
+          route: null,
+          places: null,
+          colorFilter: null,
+          neighbors: [],
+          pendingSelect: null,
+        }));
         camera.current?.fitBounds(area.b, { padding: padding(), duration: 900 });
         snapSheet("half");
         loadArea(area).then(
@@ -169,7 +202,20 @@ export function AppProvider({
       },
       closeArea() {
         areaToken.current++;
-        set((p) => ({ ...p, area: null, loaded: null, loading: false, areaError: null, selection: null, cursor: null, route: null, places: null, colorFilter: null, neighbors: [] }));
+        set((p) => ({
+          ...p,
+          area: null,
+          loaded: null,
+          loading: false,
+          areaError: null,
+          selection: null,
+          cursor: null,
+          searchOpen: false,
+          route: null,
+          places: null,
+          colorFilter: null,
+          neighbors: [],
+        }));
         snapSheet("half");
       },
       select(selection) {
@@ -185,11 +231,25 @@ export function AppProvider({
         set((p) => ({ ...p, snap, sheetVisible: visible }));
       },
       snapSheet,
+      openSearch() {
+        if (!state.current.searchOpen) {
+          preSearchSnap.current = state.current.snap;
+        }
+        set((p) => (p.searchOpen ? p : { ...p, searchOpen: true }));
+        snapSheet("full");
+      },
+      cancelSearch() {
+        set((p) => (p.searchOpen ? { ...p, searchOpen: false } : p));
+        snapSheet(preSearchSnap.current);
+      },
+      completeSearch() {
+        set((p) => (p.searchOpen ? { ...p, searchOpen: false } : p));
+      },
       fit(bounds) {
         camera.current?.fitBounds(bounds, { padding: padding(), duration: 800 });
       },
       flyTo(center, zoom) {
-        camera.current?.flyTo({ center: [center[0], center[1]], zoom, duration: 900 });
+        camera.current?.flyTo({ center: [center[0], center[1]], zoom, padding: padding(), duration: 900 });
       },
       retryIndex: fetchIndex,
       openRoute(to, from) {
@@ -198,6 +258,7 @@ export function AppProvider({
           ...p,
           selection: null,
           cursor: null,
+          searchOpen: false,
           route: {
             from: from ?? (me ? { label: "Mijn locatie", lon: me[0], lat: me[1] } : null),
             to: to ?? null,
@@ -214,7 +275,7 @@ export function AppProvider({
         set((p) => ({ ...p, route: null }));
       },
       setTrackOpen(trackOpen) {
-        set((p) => ({ ...p, trackOpen }));
+        set((p) => ({ ...p, trackOpen, searchOpen: trackOpen ? false : p.searchOpen }));
         if (trackOpen) snapSheet("half");
       },
       setColorFilter(colorFilter) {
