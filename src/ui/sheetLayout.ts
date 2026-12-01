@@ -95,3 +95,26 @@ export function computeAttributionBottom({
   const maxBottom = Math.max(120, windowHeight - insetTop - 72);
   return Math.round(Math.max(10, Math.min(sheetVisible, maxBottom) + 10));
 }
+
+export interface SheetMorph {
+  /** 0 op volledig scherm (rand-tot-rand), 1 loszwevend op half/peek. */
+  detached: number;
+  /** Horizontale inspringing in punten: 0 pt op full, 8 pt op half/peek. */
+  sideInset: number;
+  /** Concentrische bovenhoekradius: 28 pt op full, 36 pt op half/peek. */
+  topRadius: number;
+  /** Dekking van de ondoorzichtige paneellaag boven Liquid Glass: 1 op full, 0 op half/peek. */
+  solidOpacity: number;
+}
+
+/** Continue concentrische morfing tussen loszwevend paneel (peek/half) en rand-tot-rand (full). */
+export function computeSheetMorph(y: number, halfY: number): SheetMorph {
+  const span = Math.max(1, halfY);
+  const detached = Math.min(1, Math.max(0, y / span));
+  return {
+    detached,
+    sideInset: 8 * detached,
+    topRadius: 28 + 8 * detached,
+    solidOpacity: 1 - detached,
+  };
+}

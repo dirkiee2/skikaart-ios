@@ -20,7 +20,7 @@ function canUseLiquidGlass(reduceTransparency: boolean): boolean {
 }
 
 interface GlassSurfaceProps {
-  children: ReactNode;
+  children?: ReactNode;
   style?: StyleProp<ViewStyle>;
   /** Standaard `regular` voor leesbare knoppen op lichte sneeuw; `clear` alleen over rijke media. */
   glassStyle?: GlassStyle;
