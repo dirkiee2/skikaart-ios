@@ -3,21 +3,22 @@ import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { distanceMeters, profileStats, type ProfileStats } from "../../shared/data/elevation";
 import { POI_KINDS } from "../../shared/data/pois";
+import { liftBottomEndpoint, runStartEndpoint } from "../../shared/data/routing";
 import { liftTypeLabel } from "../../shared/lifts";
-import { runKind } from "../../shared/ui/labels";
 import * as fmt from "../../shared/ui/format";
+import { runKind } from "../../shared/ui/labels";
 import { elevationSampler } from "../data/dem";
 import { useApp } from "../state";
-import { C } from "../theme";
-import { ProfileChart } from "../ui/ProfileChart";
+import { curve, useTheme } from "../theme";
+import { IconCube, IconFly, IconRoute } from "../ui/icons";
 import { Button, Card, Fine, LiftBadge, Metric, PisteBadge, Title } from "../ui/kit";
-import { IconCube, IconRoute } from "../ui/icons";
-import { Run3D } from "./Run3D";
-import { liftBottomEndpoint, runStartEndpoint } from "../../shared/data/routing";
-
-const elevate = (lon: number, lat: number) => elevationSampler.elevation(lon, lat);
+import { ProfileChart } from "../ui/ProfileChart";
+import { SkeletonBox, SkeletonProfile } from "../ui/Skeleton";
 import { CloseButton } from "./Area";
 import { PlaceActions, type Place } from "./PlaceActions";
+import { Run3D } from "./Run3D";
+
+const elevate = (lon: number, lat: number) => elevationSampler.elevation(lon, lat);
 
 type Stats = ProfileStats | null | "error";
 
@@ -46,16 +47,23 @@ function boundsOf(lines: Position[][]): [number, number, number, number] {
   return [w - padX, s - padY, e + padX, n + padY];
 }
 
-const statRow = (items: [string, string | null][]) => (
-  <View style={styles.statGrid}>
-    {items.map(([label, value]) => (
-      <View key={label} style={styles.stat}>
-        <Text style={styles.statLabel}>{label}</Text>
-        <Text style={styles.statValue}>{value ?? "…"}</Text>
-      </View>
-    ))}
-  </View>
-);
+function StatGrid({ items }: { items: [string, string | null][] }) {
+  const { c } = useTheme();
+  return (
+    <View style={styles.statGrid}>
+      {items.map(([label, value]) => (
+        <View key={label} style={styles.stat}>
+          <Text style={[styles.statLabel, { color: c.ink3 }]}>{label}</Text>
+          {value !== null ? (
+            <Text style={[styles.statValue, { color: c.ink }]}>{value}</Text>
+          ) : (
+            <SkeletonBox width="58%" height={22} radius={6} style={{ marginTop: 4 }} />
+          )}
+        </View>
+      ))}
+    </View>
+  );
+}
 
 // ---------- Piste ----------
 
@@ -86,6 +94,7 @@ export const autoOpen3d: { current: "3d" | "fly" | null } = { current: null };
 
 export function RunBody() {
   const { s, a } = useApp();
+  const { c } = useTheme();
   const g = useRun();
   const lines = useMemo(
     () => (g ? g.features.map((f) => (f.geometry.type === "Polygon" ? f.geometry.coordinates[0] : f.geometry.coordinates)) : null),
@@ -115,7 +124,7 @@ export function RunBody() {
       <Button label="Route naar begin van piste" icon={<IconRoute />} onPress={() => runStartEndpoint(g, elevate).then((ep) => ep && a.openRoute(ep))} style={{ marginBottom: 8 }} />
       <View style={{ flexDirection: "row", gap: 8, marginBottom: 8 }}>
         <Button kind="secondary" label="Bekijk in 3D" icon={<IconCube size={18} />} onPress={() => setShow3d("3d")} style={{ flex: 1 }} />
-        <Button kind="secondary" label="Vlieg eroverheen" onPress={() => setShow3d("fly")} style={{ flex: 1 }} />
+        <Button kind="secondary" label="Vlieg eroverheen" icon={<IconFly size={17} />} onPress={() => setShow3d("fly")} style={{ flex: 1 }} />
       </View>
       <PlaceActions place={runPlace} />
       {show3d && s.area ? (
@@ -128,25 +137,37 @@ export function RunBody() {
       </Card>
       {(p.groomed === "backcountry" || p.lit || g.features.length > 1) && (
         <View style={styles.tags}>
-          {p.groomed === "backcountry" ? <Text style={[styles.tag, styles.tagWarn]}>Niet geprepareerd</Text> : null}
-          {p.lit ? <Text style={styles.tag}>Verlicht</Text> : null}
-          {g.features.length > 1 ? <Text style={styles.tag}>{g.features.length} delen</Text> : null}
+          {p.groomed === "backcountry" ? (
+            <View style={[curve, styles.tagPill, { backgroundColor: c.warnBg }]}>
+              <Text style={[styles.tagText, { color: c.warn }]}>Niet geprepareerd</Text>
+            </View>
+          ) : null}
+          {p.lit ? (
+            <View style={[curve, styles.tagPill, { backgroundColor: c.track }]}>
+              <Text style={[styles.tagText, { color: c.ink2 }]}>Verlicht</Text>
+            </View>
+          ) : null}
+          {g.features.length > 1 ? (
+            <View style={[curve, styles.tagPill, { backgroundColor: c.track }]}>
+              <Text style={[styles.tagText, { color: c.ink2 }]}>{g.features.length} delen</Text>
+            </View>
+          ) : null}
         </View>
       )}
       {st?.series && st.series.points.length > 1 ? (
         <ProfileChart series={st.series} onScrub={(i) => a.setCursor(i === null ? null : st.series.points[i])} />
       ) : stats === null ? (
-        <Card style={{ height: 170 }}>
-          <Text style={styles.pending}>Hoogteprofiel berekenen…</Text>
-        </Card>
+        <SkeletonProfile />
       ) : null}
       <Card>
-        {statRow([
-          ["Top", v((x) => fmt.meters(x.top))],
-          ["Dal", v((x) => fmt.meters(x.bottom))],
-          ["Gemiddelde helling", v((x) => fmt.percent(x.avgGradient))],
-          ["Steiler dan 30%", v((x) => fmt.percent(x.steepShare))],
-        ])}
+        <StatGrid
+          items={[
+            ["Top", v((x) => fmt.meters(x.top))],
+            ["Dal", v((x) => fmt.meters(x.bottom))],
+            ["Gemiddelde helling", v((x) => fmt.percent(x.avgGradient))],
+            ["Steiler dan 30%", v((x) => fmt.percent(x.steepShare))],
+          ]}
+        />
       </Card>
       <Fine>
         {stats === "error"
@@ -183,6 +204,7 @@ export function LiftHead() {
 
 export function LiftBody() {
   const { a } = useApp();
+  const { c } = useTheme();
   const l = useLift();
   const lines = useMemo(() => (l ? [l.geometry.coordinates] : null), [l]);
   const stats = useStats(lines, false);
@@ -212,38 +234,26 @@ export function LiftBody() {
       {extras.length ? (
         <View style={styles.tags}>
           {extras.map((x) => (
-            <Text key={x} style={styles.tag}>
-              {x}
-            </Text>
+            <View key={x} style={[curve, styles.tagPill, { backgroundColor: c.track }]}>
+              <Text style={[styles.tagText, { color: c.ink2 }]}>{x}</Text>
+            </View>
           ))}
         </View>
       ) : null}
       <Card>
-        {statRow([
-          ["Lengte", v((x) => fmt.distance(x.length))],
-          ["Dalstation", v((x) => fmt.meters(Math.min(x.start, x.end)))],
-          ["Bergstation", v((x) => fmt.meters(Math.max(x.start, x.end)))],
-          ...(p.capacity ? ([["Capaciteit", `${fmt.count(p.capacity)} p/uur`]] as [string, string][]) : []),
-        ])}
+        <StatGrid
+          items={[
+            ["Lengte", v((x) => fmt.distance(x.length))],
+            ["Dalstation", v((x) => fmt.meters(Math.min(x.start, x.end)))],
+            ["Bergstation", v((x) => fmt.meters(Math.max(x.start, x.end)))],
+            ...(p.capacity ? ([["Capaciteit", `${fmt.count(p.capacity)} p/uur`]] as [string, string][]) : []),
+          ]}
+        />
       </Card>
       <Fine>Gegevens uit OpenStreetMap; hoogtes berekend uit een hoogtemodel.</Fine>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  headRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
-  headTitle: { flexDirection: "row", alignItems: "center", gap: 12, flexShrink: 1 },
-  hero: { flexDirection: "row", gap: 8, paddingVertical: 12 },
-  tags: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
-  tag: { fontSize: 13, fontWeight: "600", color: C.ink2, backgroundColor: C.track, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, overflow: "hidden" },
-  tagWarn: { color: C.warn, backgroundColor: C.warnBg },
-  statGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: 14 },
-  stat: { width: "50%" },
-  statLabel: { fontSize: 13, color: C.ink3 },
-  statValue: { marginTop: 2, fontSize: 20, fontWeight: "800", color: C.ink, fontVariant: ["tabular-nums"] },
-  pending: { color: C.ink3, fontSize: 14 },
-});
 
 // ---------- Plek (hut, restaurant, uitzichtpunt) ----------
 
@@ -285,3 +295,16 @@ export function PoiBody() {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  headRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
+  headTitle: { flexDirection: "row", alignItems: "center", gap: 12, flexShrink: 1 },
+  hero: { flexDirection: "row", gap: 8, paddingVertical: 14 },
+  tags: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
+  tagPill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
+  tagText: { fontSize: 13, fontWeight: "600" },
+  statGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: 14 },
+  stat: { width: "50%" },
+  statLabel: { fontSize: 13 },
+  statValue: { marginTop: 2, fontSize: 20, fontWeight: "800", fontVariant: ["tabular-nums"] },
+});

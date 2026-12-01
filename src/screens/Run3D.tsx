@@ -1,9 +1,12 @@
+import { StatusBar } from "expo-status-bar";
 import { useRef, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
-import { C, WEB_BASE } from "../theme";
+import { R, useTheme, WEB_BASE } from "../theme";
+import { GlassSurface } from "../ui/Glass";
 import { IconClose } from "../ui/icons";
+import { Button } from "../ui/kit";
 
 /**
  * 3D-terrein en de vlucht over de piste. De kaartbibliotheek voor iOS tekent nog geen 3D-terrein;
@@ -24,6 +27,7 @@ const FORWARD_ERRORS = `
 
 export function Run3D({ areaId, group, title, fly, onClose }: { areaId: string; group: string; title: string; fly: boolean; onClose: () => void }) {
   const insets = useSafeAreaInsets();
+  const { c, isDark, shadow } = useTheme();
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState<string | null>(null);
   const [crashed, setCrashed] = useState(false);
@@ -32,7 +36,8 @@ export function Run3D({ areaId, group, title, fly, onClose }: { areaId: string; 
   const url = `${WEB_BASE}#embed3d=${encodeURIComponent(`${areaId}|${group}`)}${fly ? "&vlieg=1" : ""}`;
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: C.snow }}>
+      <StatusBar style={(failed || crashed || loading) && isDark ? "light" : "dark"} />
+      <View style={{ flex: 1, backgroundColor: c.snow }}>
         <WebView
           ref={(r) => {
             web.current = r as unknown as { reload(): void } | null;
@@ -66,21 +71,23 @@ export function Run3D({ areaId, group, title, fly, onClose }: { areaId: string; 
           }}
         />
         {loading && !failed && !crashed ? (
-          <View style={styles.center} pointerEvents="none">
-            <ActivityIndicator color={C.ink} />
-            <Text style={styles.note}>3D-terrein laden…</Text>
+          <View style={[styles.center, { backgroundColor: c.snow }]} pointerEvents="none">
+            <ActivityIndicator color={c.ink} />
+            <Text style={[styles.note, { color: c.ink2 }]}>3D-terrein laden…</Text>
           </View>
         ) : null}
         {failed || crashed ? (
-          <View style={[styles.center, { backgroundColor: C.snow, paddingTop: insets.top + 68 }]}>
-            <Text style={styles.note}>
-              {crashed ? "De 3D-weergave is gestopt, waarschijnlijk door te weinig geheugen. Sluit andere apps en probeer het opnieuw." : "3D werkt alleen met internet. Probeer het opnieuw met bereik."}
+          <View style={[styles.center, { backgroundColor: c.snow, paddingTop: insets.top + 68 }]}>
+            <Text style={[styles.note, { color: c.ink2 }]}>
+              {crashed
+                ? "De 3D-weergave is gestopt, waarschijnlijk door te weinig geheugen. Sluit andere apps en probeer het opnieuw."
+                : "3D werkt alleen met internet. Probeer het opnieuw met bereik."}
             </Text>
-            {failed ? <Text style={styles.detail}>{failed}</Text> : null}
-            <Pressable
+            {failed ? <Text style={[styles.detail, { color: c.ink3 }]}>{failed}</Text> : null}
+            <Button
               testID="3d-retry"
-              accessibilityRole="button"
-              style={styles.retry}
+              label="Opnieuw"
+              style={{ marginTop: 8, minWidth: 140 }}
               onPress={() => {
                 setFailed(null);
                 setCrashed(false);
@@ -88,25 +95,25 @@ export function Run3D({ areaId, group, title, fly, onClose }: { areaId: string; 
                 retried.current = false;
                 web.current?.reload();
               }}
-            >
-              <Text style={styles.retryText}>Opnieuw</Text>
-            </Pressable>
+            />
           </View>
         ) : null}
-        <View style={[styles.top, { top: insets.top + 8 }]}>
-          <Text style={styles.title} numberOfLines={1}>
-            {fly ? "Vlucht" : "3D"} · {title}
-          </Text>
-          <Pressable
-            testID="3d-close"
-            onPress={onClose}
-            style={styles.close}
-            accessibilityRole="button"
-            accessibilityLabel="Sluiten"
-            hitSlop={10}
-          >
-            <IconClose />
-          </Pressable>
+        <View style={[styles.topWrap, shadow, { top: insets.top + 8 }]}>
+          <GlassSurface interactive style={styles.top}>
+            <Text style={[styles.title, { color: c.ink }]} numberOfLines={1}>
+              {fly ? "Vlucht" : "3D"} · {title}
+            </Text>
+            <Pressable
+              testID="3d-close"
+              onPress={onClose}
+              style={({ pressed }) => [styles.close, { backgroundColor: c.track }, pressed && { opacity: 0.72 }]}
+              accessibilityRole="button"
+              accessibilityLabel="Sluiten"
+              hitSlop={10}
+            >
+              <IconClose size={15} color={c.ink2} />
+            </Pressable>
+          </GlassSurface>
         </View>
       </View>
     </Modal>
@@ -114,12 +121,11 @@ export function Run3D({ areaId, group, title, fly, onClose }: { areaId: string; 
 }
 
 const styles = StyleSheet.create({
-  top: { position: "absolute", left: 12, right: 12, zIndex: 20, elevation: 20, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.glass, borderRadius: 22, paddingLeft: 16, paddingRight: 4, height: 48 },
-  title: { flex: 1, fontSize: 15, fontWeight: "700", color: C.ink },
-  close: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.track, alignItems: "center", justifyContent: "center" },
+  topWrap: { position: "absolute", left: 12, right: 12, zIndex: 20, elevation: 20 },
+  top: { flexDirection: "row", alignItems: "center", gap: 10, borderRadius: R.pill, paddingLeft: 16, paddingRight: 4, height: 48 },
+  title: { flex: 1, fontSize: 15, fontWeight: "700" },
+  close: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 10, elevation: 10, alignItems: "center", justifyContent: "center", gap: 10, padding: 24 },
-  note: { fontSize: 15, color: C.ink2, textAlign: "center" },
-  detail: { fontSize: 12, color: C.ink3, textAlign: "center" },
-  retry: { marginTop: 8, minHeight: 44, justifyContent: "center", backgroundColor: C.ink, borderRadius: 13, paddingHorizontal: 20, paddingVertical: 12 },
-  retryText: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  note: { fontSize: 15, textAlign: "center", lineHeight: 21 },
+  detail: { fontSize: 12, textAlign: "center" },
 });

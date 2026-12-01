@@ -2,17 +2,19 @@ import * as Location from "expo-location";
 import { useState } from "react";
 import { Alert, Share } from "react-native";
 import { describeNear, sharedLink } from "../../shared/share";
+import { elevationSampler } from "../data/dem";
+import * as famApi from "../family/api";
 import { useFamily } from "../family/FamilyProvider";
 import { useLandmarks } from "../family/landmarks";
-import { elevationSampler } from "../data/dem";
 import { useApp } from "../state";
-import { WEB_BASE } from "../theme";
+import { useTheme, WEB_BASE } from "../theme";
+import { IconLocate } from "../ui/icons";
 import { Button } from "../ui/kit";
-import * as famApi from "../family/api";
 
 /** "Waar ben ik?": je plek in woorden ("Ik ben op rode piste 14, op 2.270 m") delen. */
 export function WhereButton() {
   const { s, a } = useApp();
+  const { c } = useTheme();
   const f = useFamily();
   const marks = useLandmarks();
   const [busy, setBusy] = useState(false);
@@ -43,5 +45,14 @@ export function WhereButton() {
       setBusy(false);
     }
   };
-  return <Button kind="secondary" label={busy ? "Zoeken…" : "Waar ben ik?"} onPress={run} disabled={busy} style={{ flex: 1 }} />;
+  return (
+    <Button
+      kind="secondary"
+      label={busy ? "Zoeken…" : "Waar ben ik?"}
+      icon={<IconLocate size={16} color={c.focus} />}
+      onPress={run}
+      disabled={busy}
+      style={{ flex: 1 }}
+    />
+  );
 }

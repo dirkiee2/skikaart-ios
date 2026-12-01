@@ -3,8 +3,11 @@ import { Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { sharedLink, suggestedMeetTime } from "../../shared/share";
 import { useFamily } from "../family/FamilyProvider";
 import { useApp } from "../state";
-import { C, WEB_BASE } from "../theme";
+import { curve, useTheme, WEB_BASE } from "../theme";
+import { haptic } from "../ui/haptics";
+import { IconMeet, IconPlan, IconShare } from "../ui/icons";
 import { Button, Card } from "../ui/kit";
+import { useToast } from "../ui/Toast";
 
 export interface Place {
   name: string;
@@ -26,10 +29,11 @@ function quickTimes(now = new Date()): string[] {
 /** Ontmoetingspunt, dagplanning en delen bij een piste, lift of punt. */
 export function PlaceActions({ place }: { place: Place | null }) {
   const { s } = useApp();
+  const { c } = useTheme();
+  const toast = useToast();
   const f = useFamily();
   const [meet, setMeet] = useState(false);
   const [time, setTime] = useState(suggestedMeetTime());
-  const [done, setDone] = useState<string | null>(null);
   if (!place) return null;
   const inGroup = !!f.state;
   const area = s.area?.id;
@@ -40,37 +44,60 @@ export function PlaceActions({ place }: { place: Place | null }) {
   return (
     <View style={{ marginBottom: 12 }}>
       <View style={styles.row}>
-        <Button kind="secondary" label="Ontmoetingspunt" onPress={() => setMeet(!meet)} style={{ flex: 1 }} />
-        <Button kind="secondary" label="Deel" onPress={share} style={{ flex: 1 }} />
+        <Button kind="secondary" label="Ontmoetingspunt" icon={<IconMeet size={16} />} onPress={() => setMeet(!meet)} style={{ flex: 1 }} />
+        <Button kind="secondary" label="Deel" icon={<IconShare size={16} />} onPress={share} style={{ flex: 1 }} />
       </View>
       {inGroup ? (
         <Button
           kind="secondary"
           label="Op de dagplanning"
+          icon={<IconPlan size={16} />}
           style={{ marginTop: 8 }}
           onPress={async () => {
-            if (await f.addPlan({ label: place.name, kind: place.kind, lon: place.lon, lat: place.lat, area })) setDone(`${place.name} staat op de dagplanning.`);
+            if (await f.addPlan({ label: place.name, kind: place.kind, lon: place.lon, lat: place.lat, area })) {
+              haptic.success();
+              toast.show(`${place.name} staat op de dagplanning`);
+            }
           }}
         />
       ) : null}
-      {done ? <Text style={styles.done}>{done}</Text> : null}
       {meet ? (
         <Card style={{ marginTop: 10 }}>
-          <Text style={styles.label}>Verzamelen om</Text>
+          <Text style={[styles.label, { color: c.ink2 }]}>Verzamelen om</Text>
           <View style={styles.times}>
-            {quickTimes().map((t) => (
-              <Pressable key={t} onPress={() => setTime(t)} style={[styles.time, time === t && styles.timeOn]}>
-                <Text style={[styles.timeText, time === t && { color: "#fff" }]}>{t}</Text>
-              </Pressable>
-            ))}
+            {quickTimes().map((t) => {
+              const on = time === t;
+              return (
+                <Pressable
+                  key={t}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  onPress={() => {
+                    if (!on) haptic.selection();
+                    setTime(t);
+                  }}
+                  style={[
+                    curve,
+                    styles.time,
+                    {
+                      backgroundColor: on ? c.primaryBg : c.surface,
+                      borderColor: on ? c.primaryBg : c.line,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.timeText, { color: on ? c.primaryText : c.ink }]}>{t}</Text>
+                </Pressable>
+              );
+            })}
           </View>
           {inGroup ? (
             <Button
               label="Zet voor de familie"
               onPress={async () => {
                 if (await f.setMeet({ name: place.name, lon: place.lon, lat: place.lat, time, area })) {
+                  haptic.success();
                   setMeet(false);
-                  setDone(`Ontmoetingspunt om ${time} staat bij de familie.`);
+                  toast.show(`Ontmoetingspunt om ${time} bij de familie`);
                 }
               }}
               style={{ marginBottom: 8 }}
@@ -79,6 +106,7 @@ export function PlaceActions({ place }: { place: Place | null }) {
           <Button
             kind={inGroup ? "secondary" : "primary"}
             label="Deel via WhatsApp of Berichten"
+            icon={<IconShare size={16} color={inGroup ? c.ink : c.primaryText} />}
             onPress={() =>
               Share.share({
                 message: `Verzamelen om ${time} bij ${place.name} (${s.area?.n ?? ""}). Hier zie je je route en hoe laat je moet vertrekken: ${sharedLink(WEB_BASE, {
@@ -100,10 +128,8 @@ export function PlaceActions({ place }: { place: Place | null }) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: 8 },
-  done: { marginTop: 8, color: C.ok, fontWeight: "600" },
-  label: { fontSize: 13, fontWeight: "700", color: C.ink2, marginBottom: 8 },
+  label: { fontSize: 13, fontWeight: "700", marginBottom: 8 },
   times: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
-  time: { paddingHorizontal: 14, height: 40, borderRadius: 12, backgroundColor: C.paper, borderWidth: 1, borderColor: C.line, justifyContent: "center" },
-  timeOn: { backgroundColor: C.ink, borderColor: C.ink },
-  timeText: { fontSize: 16, fontWeight: "700", color: C.ink, fontVariant: ["tabular-nums"] },
+  time: { paddingHorizontal: 14, minHeight: 44, borderRadius: 12, borderWidth: 1, justifyContent: "center" },
+  timeText: { fontSize: 16, fontWeight: "700", fontVariant: ["tabular-nums"] },
 });
