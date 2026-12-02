@@ -200,10 +200,69 @@ public actor SkiCore {
         return try invokeJSON("searchPois", [try encodeJSON(pois), query, limit, lonArg, latArg])
     }
 
-    // MARK: - Kaartstijl, offline & hulpfuncties
+    // MARK: - Kaartstijl, GeoJSON, offline & hulpfuncties
 
     public func nativeBaseStyleJSON() throws -> String {
         try invokeString("nativeBaseStyle", [])
+    }
+
+    public func fullNativeMapStyleJSON(convention: RunConvention) throws -> String {
+        try invokeString("fullNativeMapStyle", [convention.rawValue])
+    }
+
+    public func loadMergedAreas(
+        entriesJson: String,
+        primaryAreaId: String,
+        primaryShapeJson: String? = nil,
+        convention: RunConvention
+    ) throws -> AreaLoadSummary {
+        struct MergedResponse: Decodable {
+            let summary: AreaLoadSummary
+        }
+        let shapeArg: Any = primaryShapeJson ?? NSNull()
+        let resp: MergedResponse = try invokeJSON("loadMergedAreas", [entriesJson, primaryAreaId, shapeArg, convention.rawValue])
+        return resp.summary
+    }
+
+    public func clearLoadedArea() throws {
+        _ = try invoke("clearLoadedArea", [])
+    }
+
+    public func runsGeoJSON() throws -> String {
+        try invokeString("runsGeoJSON", [])
+    }
+
+    public func liftsGeoJSON() throws -> String {
+        try invokeString("liftsGeoJSON", [])
+    }
+
+    public func stationsGeoJSON() throws -> String {
+        try invokeString("stationsGeoJSON", [])
+    }
+
+    public func worldAreasGeoJSON(hiddenAreaId: String? = nil) throws -> String {
+        let arg: Any = hiddenAreaId ?? NSNull()
+        return try invokeString("worldAreasGeoJSON", [arg])
+    }
+
+    public func placesGeoJSON(_ pois: [Poi]) throws -> String {
+        try invokeString("placesGeoJSON", [try encodeJSON(pois)])
+    }
+
+    public func formatDistance(_ meters: Double) throws -> String {
+        try invokeString("formatDistance", [meters])
+    }
+
+    public func formatKm(_ value: Double) throws -> String {
+        try invokeString("formatKm", [value])
+    }
+
+    public func formatMeters(_ meters: Double) throws -> String {
+        try invokeString("formatMeters", [meters])
+    }
+
+    public func formatMinutes(_ minutes: Double) throws -> String {
+        try invokeString("formatMinutes", [minutes])
     }
 
     public func skiLayersBySourceJSON(convention: RunConvention) throws -> String {

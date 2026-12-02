@@ -32,21 +32,23 @@ xcrun simctl install "$DEVICE" "$APP"
 xcrun simctl privacy "$DEVICE" grant location-always "$BUNDLE" || true
 
 shot() {
-  local name="$1" mode="$2" start="${3:-}" wait="${4:-5}"
+  local name="$1" mode="$2" start="${3:-}" wait="${4:-12}"
   xcrun simctl ui "$DEVICE" appearance "$mode" || true
   xcrun simctl terminate "$DEVICE" "$BUNDLE" 2>/dev/null || true
   if [ -n "$start" ]; then
     xcrun simctl launch "$DEVICE" "$BUNDLE" -skikaartStart "$start"
   else
-    xcrun simctl launch "$DEVICE" "$BUNDLE"
+    xcrun simctl launch "$DEVICE" "$BUNDLE" -skikaartStart ""
   fi
   sleep "$wait"
   xcrun simctl io "$DEVICE" screenshot "$OUT/$name.png"
   echo "Schermafdruk: $name ($mode)"
 }
 
-shot 1-native-light light "" 5
-shot 2-native-dark dark "gebied/ischgl-mini" 5
+shot 1-native-start light "" 15
+shot 2-native-ischgl light "gebied/7c2f2690d339" 18
+shot 3-native-dark-ischgl dark "gebied/7c2f2690d339" 15
+shot 4-native-zoek light "gebied/7c2f2690d339/zoek" 15
 xcrun simctl ui "$DEVICE" appearance light || true
 
 RUNNING=$(xcrun simctl spawn "$DEVICE" launchctl list 2>/dev/null || true)
