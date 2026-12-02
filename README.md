@@ -24,35 +24,69 @@ gegevens en dezelfde rekencode (map `shared/`).
   je een melding bij nieuws in de groep.
 - Waar ben ik?, ontmoetingspunt en plekken delen via WhatsApp of Berichten.
 
-Niet mogelijk met een gratis Apple ID: echte pushmeldingen als de app helemaal dicht is
-(daarvoor eist Apple een betaald ontwikkelaarsaccount). Gedeelde links openen in Safari (de
-web-app), niet in deze app: dat kan ook alleen met een betaald account.
+## Installeren op je iPhone via TestFlight (officieel, zonder Mac)
 
-## Installeren op je iPhone (Windows, zonder Mac en zonder betaald Apple-account)
+Met een betaald **Apple Developer Program**-account (€99/jaar) en een gratis **Expo**-account
+(`expo.dev`, 15 gratis iOS-builds per maand) staat de app zonder kabel, zonder Ontwikkelaarsmodus
+en zonder 7-dagen-verloop via Apple's officiële **TestFlight**-app op je iPhone (en bij je familie).
 
-1. **Download de app:** ga naar het tabblad **Actions** van deze repo, open de bovenste groene
-   run "iOS-app bouwen" en download onderaan **Skikaart-ipa** (een zip met `Skikaart.ipa`).
-   Pak de zip uit.
-2. **Installeer op Windows:**
-   - **iTunes** en **iCloud** van de website van Apple (niet uit de Microsoft Store);
-   - **Sideloadly** van sideloadly.io.
-3. **Sluit je iPhone met een kabel aan** en tik op de iPhone op "Vertrouw deze computer".
-4. **Open Sideloadly**, sleep `Skikaart.ipa` erin, vul je Apple ID in en klik op **Start**.
-   Sideloadly ondertekent de app met je eigen (gratis) Apple ID.
-5. **Op de iPhone:**
-   - Instellingen › Privacy en beveiliging › **Ontwikkelaarsmodus** aan (de iPhone herstart);
-   - Instellingen › Algemeen › VPN en apparaatbeheer › tik op je Apple ID › **Vertrouw**.
-6. Open de **Skikaart**.
+### Eenmalige voorbereiding
+1. **Apple Developer Program:** meld je aan via de Apple Developer-app op je iPhone (als *Individual*,
+   goedkeuring duurt meestal 24–48 uur).
+2. **Expo-account:** maak een gratis account aan op https://expo.dev.
+3. **TestFlight-app:** installeer **TestFlight** uit de App Store op je iPhone.
+4. **Oude sideload opruimen (indien van toepassing):** verwijder een eerder via Sideloadly
+   geïnstalleerde Skikaart-app van je iPhone.
 
-Met een gratis Apple ID werkt de app 7 dagen. Daarna herhaal je stap 4 met hetzelfde bestand.
-Je kunt zo maximaal 3 eigen apps tegelijk op je telefoon hebben.
+### Eerste keer bouwen en uploaden (vanaf Windows)
+1. Open een terminal in deze map (zorg dat Node.js 22 geïnstalleerd is) en voer uit:
+   ```bash
+   npx testflight
+   ```
+2. Log in bij Expo en daarna eenmalig officieel bij Apple (met 2FA). De wizard regelt automatisch
+   je certificaten, provisioning profile, app-record in App Store Connect, bouwt de `.ipa` in de
+   cloud en uploadt die naar **TestFlight**.
+   - *Meldt Apple dat `nl.skikaart.app` niet beschikbaar is (bijv. door een eerder geblokkeerd
+     account)?* Kies in de prompt of in `app.json` een andere `bundleIdentifier`, bijvoorbeeld
+     `nl.skikaart.ios`.
+3. Na ±5–10 minuten verwerkingstijd verschijnt **Skikaart** in de **TestFlight**-app op je iPhone.
+   Tik op **Installeren** — elke build blijft **90 dagen** geldig.
+
+### Familie uitnodigen
+- **Snelst (zonder App Store-keuring, tot 100 personen):** voeg familieleden toe in
+  [App Store Connect](https://appstoreconnect.apple.com) onder *Gebruikers en toegang*, maak onder
+  *TestFlight › Intern testen* een groep aan (met automatische distributie) en voeg ze toe.
+- **Zonder App Store Connect-account (tot 10.000 personen):** maak een groep onder
+  *TestFlight › Extern testen* en dien de eerste build van een versienummer eenmalig in voor de
+  korte Beta App Review (~1 dag).
+
+### Optioneel: vervolgupdates met 1 klik vanuit GitHub Actions
+Na de eerste keer `npx testflight` kun je updates ook direct vanuit GitHub bouwen:
+1. Zoek in App Store Connect onder *Mijn apps › Skikaart › App-informatie* je **Apple ID** (alleen
+   cijfers) op en zet die in `eas.json` onder `submit.production.ios.ascAppId`. Commit en push
+   samen met de door `npx testflight` toegevoegde `projectId` in `app.json`.
+2. Maak op https://expo.dev/settings/access-tokens een token aan en sla die in GitHub op als
+   secret `EXPO_TOKEN` (*Settings › Secrets and variables › Actions*).
+3. Start daarna op elk moment **Actions › TestFlight uitbrengen › Run workflow**.
+
+---
+
+## Verouderd: installeren met Sideloadly (niet meer aanbevolen)
+
+> **Waarschuwing:** sinds najaar 2026 blokkeert Apple regelmatig accounts die met Sideloadly
+> ondertekenen. **Gebruik je eigen hoofd-Apple-account hier absoluut nooit voor.**
+
+De GitHub Actions-workflow (`.github/workflows/ios.yml`) bouwt bij elke push nog wel een
+ongetekende `Skikaart.ipa` (plus automatische simulator-schermafdrukken in artifact
+**Schermafdrukken**). Gebruik die `.ipa` bij voorkeur niet met Sideloadly maar gebruik de
+officiële TestFlight-route hierboven.
 
 ## Zelf bouwen
 
-Elke push naar `main` bouwt de app op een Mac van GitHub (`.github/workflows/ios.yml`) en
-maakt ook schermafdrukken in de iPhone-simulator (artifact **Schermafdrukken**).
+Elke push naar `main` of PR draait typecheck, tests, `expo-doctor` en maakt schermafdrukken in de
+iPhone-simulator (`.github/workflows/ios.yml`, artifact **Schermafdrukken**).
 
-Lokaal: `npm ci`, `npx tsc --noEmit`. De code in `shared/` komt uit de web-app
+Lokaal: `npm ci`, `npx tsc --noEmit`, `npm test`. De code in `shared/` komt uit de web-app
 (`node scripts/sync-shared.mjs <pad-naar-Ski-app>`); pas die daar aan.
 
 ## Bronnen
