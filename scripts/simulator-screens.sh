@@ -78,5 +78,8 @@ screen 12-dark-route "gebied/7c2f2690d339/route/26-14" 30
 screen 13-dark-familie "familie/ABC-123" 15
 xcrun simctl ui "$DEVICE" appearance light || true
 
+# Globale zoekmodus in het paneel (Stap 3).
+screen 14-zoek "gebied/7c2f2690d339/zoek" 20
+
 # Loopt de app nog? (Een crash zie je hier en in de systeemlog.)
 if xcrun simctl spawn "$DEVICE" launchctl list | grep -q "$BUNDLE"; then echo "App draait nog."; else echo "LET OP: app draait niet meer"; xcrun simctl spawn "$DEVICE" log show --last 2m --predicate 'process == "Skikaart"' --style compact | tail -n 80 > "$OUT/log.txt" || true; fi

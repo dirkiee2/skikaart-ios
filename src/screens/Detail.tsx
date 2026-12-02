@@ -13,6 +13,7 @@ import { curve, useTheme } from "../theme";
 import { IconCube, IconFly, IconRoute } from "../ui/icons";
 import { Button, Card, Fine, LiftBadge, Metric, PisteBadge, Title } from "../ui/kit";
 import { ProfileChart } from "../ui/ProfileChart";
+import { SearchButton } from "../ui/SearchBar";
 import { SkeletonBox, SkeletonProfile } from "../ui/Skeleton";
 import { CloseButton } from "./Area";
 import { PlaceActions, type Place } from "./PlaceActions";
@@ -84,7 +85,10 @@ export function RunHead() {
         <PisteBadge difficulty={p.difficulty} rc={s.area.rc} label={p.ref} size={44} />
         <Title sub={`${runKind(p, s.area.rc)} · ${s.area.n}`}>{p.name || (p.ref ? `Piste ${p.ref}` : runKind(p, s.area.rc))}</Title>
       </View>
-      <CloseButton onPress={() => a.select(null)} label={`Terug naar ${s.area.n}`} />
+      <View style={styles.headActions}>
+        <SearchButton />
+        <CloseButton onPress={() => a.select(null)} label={`Terug naar ${s.area.n}`} />
+      </View>
     </View>
   );
 }
@@ -197,7 +201,10 @@ export function LiftHead() {
         <LiftBadge size={44} />
         <Title sub={`${liftTypeLabel(p.liftType, p.occupancy)} · ${s.area.n}`}>{p.label || liftTypeLabel(p.liftType)}</Title>
       </View>
-      <CloseButton onPress={() => a.select(null)} label={`Terug naar ${s.area.n}`} />
+      <View style={styles.headActions}>
+        <SearchButton />
+        <CloseButton onPress={() => a.select(null)} label={`Terug naar ${s.area.n}`} />
+      </View>
     </View>
   );
 }
@@ -265,7 +272,10 @@ export function PoiHead() {
   return (
     <View style={styles.headRow}>
       <Title sub={`${POI_KINDS[p.kind].label} · ${where}`}>{p.name}</Title>
-      <CloseButton onPress={() => a.select(null)} label={`Terug naar ${s.area.n}`} />
+      <View style={styles.headActions}>
+        <SearchButton />
+        <CloseButton onPress={() => a.select(null)} label={`Terug naar ${s.area.n}`} />
+      </View>
     </View>
   );
 }
@@ -299,6 +309,7 @@ export function PoiBody() {
 const styles = StyleSheet.create({
   headRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
   headTitle: { flexDirection: "row", alignItems: "center", gap: 12, flexShrink: 1 },
+  headActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   hero: { flexDirection: "row", gap: 8, paddingVertical: 14 },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
   tagPill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },

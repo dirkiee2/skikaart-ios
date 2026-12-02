@@ -64,7 +64,7 @@ function ToastPill({ msg }: { msg: ToastMsg }) {
   }));
 
   return (
-    <View pointerEvents="none" style={[styles.wrap, { top: insets.top + 66 }]}>
+    <View pointerEvents="none" style={[styles.wrap, { top: insets.top + 10 }]}>
       <Animated.View style={[shadow, anim]}>
         <GlassSurface style={styles.pill}>
           <IconCheckCircle size={18} color={msg.tone === "ok" ? c.ok : c.focus} />

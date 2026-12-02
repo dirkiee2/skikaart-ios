@@ -25,8 +25,9 @@ import { R, ThemeProvider, useTheme } from "./src/theme";
 import { isTracking, startTracking } from "./src/tracking/recorder";
 import { GlassGroup, GlassSurface } from "./src/ui/Glass";
 import { IconFamily, IconLocate, IconTrack } from "./src/ui/icons";
-import { SearchBar } from "./src/ui/SearchBar";
+import { SearchResultsBody, SheetSearchBar } from "./src/ui/SearchBar";
 import { Sheet, type SheetRef, type Snap } from "./src/ui/Sheet";
+import { computeAttributionBottom } from "./src/ui/sheetLayout";
 import { ToastProvider } from "./src/ui/Toast";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -93,6 +94,12 @@ function Screen({ camera, sheet }: { camera: React.RefObject<CameraRef | null>; 
   const fam = useFamily();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // Wis zoektekst zodra globale zoekmodus wordt gesloten (door selectie of navigatie elders).
+  useEffect(() => {
+    if (!s.searchOpen && searchQuery) setSearchQuery("");
+  }, [s.searchOpen, searchQuery]);
 
   const familyMap = useMemo<FeatureCollection | null>(() => {
     const st = fam.state;
@@ -144,9 +151,12 @@ function Screen({ camera, sheet }: { camera: React.RefObject<CameraRef | null>; 
 
   useDeepLinks();
 
-  // Bij elk nieuw scherm in het paneel bovenaan beginnen.
+  // Bij elk nieuw scherm (of openen van zoeken) bovenaan beginnen; bij annuleren van zoeken blijft scrollpositie behouden.
   useEffect(() => sheet.current?.scrollToTop(), [s.area?.id, s.selection, !!s.route, fam.open, s.trackOpen, sheet]);
-  // Een ander scherm openen (gebied, piste, route) sluit het familiepaneel.
+  useEffect(() => {
+    if (s.searchOpen) sheet.current?.scrollToTop();
+  }, [s.searchOpen, sheet]);
+  // Een ander scherm openen (gebied, piste, route) sluit het familie- en skidagpaneel.
   useEffect(() => {
     if (fam.open) fam.setOpen(false);
     if (s.trackOpen) a.setTrackOpen(false);
@@ -200,10 +210,34 @@ function Screen({ camera, sheet }: { camera: React.RefObject<CameraRef | null>; 
   const sel = s.selection;
   const selectedKey = s.area && sel && sel.kind !== "poi" ? `${s.area.id}|${sel.kind === "run" ? sel.group : sel.id}` : null;
   const view = s.trackOpen ? "track" : fam.open ? "family" : !s.area ? "welcome" : s.route ? "route" : sel?.kind === "run" ? "run" : sel?.kind === "lift" ? "lift" : sel?.kind === "poi" ? "poi" : "area";
-  const attributionBottom = Math.max(10, Math.min(s.sheetVisible, Math.max(120, height - insets.top - 130)) + 10);
-  const compassTop = insets.top + 70;
-  // Statusbalk blijft donker boven de lichte sneeuwkaart (ook in donkere modus).
+  const attributionBottom = computeAttributionBottom({ windowHeight: height, insetTop: insets.top, sheetVisible: s.sheetVisible });
+  const compassTop = insets.top + 10;
+  // Statusbalk blijft donker boven de lichte sneeuwkaart (ook in donkere modus, want het paneel begint op insets.top + 8).
   const statusBarStyle = "dark";
+  // Zwevende kaartknoppen verbergen (en uit aanraking/VoiceOver halen) zodra het paneel ze op `full` bedekt.
+  const controlsCovered = s.snap === "full" || s.searchOpen;
+  // Zoekbalk staat op een vaste plek in de boom zodat focus en toetsenbord nooit wegvallen op Welkom/Gebied.
+  const showInlineSearch = s.searchOpen || view === "welcome" || view === "area";
+
+  const sheetHead = (
+    <View style={{ gap: 10 }}>
+      {!s.searchOpen && view === "area" ? <AreaHead /> : null}
+      {showInlineSearch ? (
+        <SheetSearchBar
+          query={searchQuery}
+          onChangeQuery={setSearchQuery}
+          autoFocus={s.searchOpen && view !== "welcome" && view !== "area"}
+        />
+      ) : null}
+      {!s.searchOpen && view === "welcome" ? <WelcomeHead /> : null}
+      {!s.searchOpen && view === "track" ? <TrackHead /> : null}
+      {!s.searchOpen && view === "family" ? <FamilyHead /> : null}
+      {!s.searchOpen && view === "route" ? <RouteHead /> : null}
+      {!s.searchOpen && view === "poi" ? <PoiHead /> : null}
+      {!s.searchOpen && view === "run" ? <RunHead /> : null}
+      {!s.searchOpen && view === "lift" ? <LiftHead /> : null}
+    </View>
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: c.snow }}>
@@ -227,72 +261,76 @@ function Screen({ camera, sheet }: { camera: React.RefObject<CameraRef | null>; 
         onPick={onPick}
         onMapPress={onMapPress}
       />
-      <SearchBar />
-      <View
-        style={[styles.controlsWrap, { top: insets.top + 70 }]}
-        pointerEvents={s.snap === "full" ? "none" : "box-none"}
-        accessibilityElementsHidden={s.snap === "full"}
-        importantForAccessibility={s.snap === "full" ? "no-hide-descendants" : "auto"}
-      >
-        <GlassGroup spacing={10} style={styles.controlsStack}>
-          <View style={shadow}>
-            <GlassSurface interactive style={styles.controlGroup}>
-              <Pressable
-                style={styles.ctrl}
-                onPress={() => {
-                  if (fam.open) fam.setOpen(false);
-                  a.setTrackOpen(!s.trackOpen);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={recording ? "Mijn skidag, bezig met opnemen" : "Mijn skidag"}
-                testID="btn-track"
-              >
-                <IconTrack size={21} color={s.trackOpen ? c.focus : c.ink} />
-                {recording ? <RecordingDot /> : null}
-              </Pressable>
-              <View style={[styles.sep, { backgroundColor: c.line }]} />
-              <Pressable
-                style={styles.ctrl}
-                onPress={() => {
-                  if (s.trackOpen) a.setTrackOpen(false);
-                  fam.setOpen(!fam.open);
-                  a.snapSheet("full");
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={fam.state ? `Familie, ${onMap} op de kaart` : "Familie"}
-                testID="btn-family"
-              >
-                <IconFamily size={21} color={fam.open || fam.state ? c.focus : c.ink} />
-                {onMap ? (
-                  <View style={[styles.badge, { backgroundColor: c.focus }]}>
-                    <Text style={[styles.badgeText, { color: c.primaryText }]}>{onMap}</Text>
-                  </View>
-                ) : null}
-              </Pressable>
-            </GlassSurface>
-          </View>
-          <View style={shadow}>
-            <GlassSurface interactive style={styles.locatePill}>
-              <Pressable
-                style={styles.locateBtn}
-                onPress={locate}
-                accessibilityRole="button"
-                accessibilityLabel="Toon mijn locatie"
-                testID="btn-locate"
-              >
-                <IconLocate size={19} color={c.ink} />
-              </Pressable>
-            </GlassSurface>
-          </View>
-        </GlassGroup>
-      </View>
+      {!controlsCovered ? (
+        <View style={[styles.controlsWrap, { top: insets.top + 10 }]} pointerEvents="box-none">
+          <GlassGroup spacing={10} style={styles.controlsStack}>
+            <View style={shadow}>
+              <GlassSurface interactive style={styles.controlGroup}>
+                <Pressable
+                  style={styles.ctrl}
+                  onPress={() => {
+                    if (fam.open) fam.setOpen(false);
+                    a.setTrackOpen(!s.trackOpen);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={recording ? "Mijn skidag, bezig met opnemen" : "Mijn skidag"}
+                  testID="btn-track"
+                >
+                  <IconTrack size={21} color={s.trackOpen ? c.focus : c.ink} />
+                  {recording ? <RecordingDot /> : null}
+                </Pressable>
+                <View style={[styles.sep, { backgroundColor: c.line }]} />
+                <Pressable
+                  style={styles.ctrl}
+                  onPress={() => {
+                    if (s.trackOpen) a.setTrackOpen(false);
+                    fam.setOpen(!fam.open);
+                    a.snapSheet("full");
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={fam.state ? `Familie, ${onMap} op de kaart` : "Familie"}
+                  testID="btn-family"
+                >
+                  <IconFamily size={21} color={fam.open || fam.state ? c.focus : c.ink} />
+                  {onMap ? (
+                    <View style={[styles.badge, { backgroundColor: c.focus }]}>
+                      <Text style={[styles.badgeText, { color: c.primaryText }]}>{onMap}</Text>
+                    </View>
+                  ) : null}
+                </Pressable>
+              </GlassSurface>
+            </View>
+            <View style={shadow}>
+              <GlassSurface interactive style={styles.locatePill}>
+                <Pressable
+                  style={styles.locateBtn}
+                  onPress={locate}
+                  accessibilityRole="button"
+                  accessibilityLabel="Toon mijn locatie"
+                  testID="btn-locate"
+                >
+                  <IconLocate size={19} color={c.ink} />
+                </Pressable>
+              </GlassSurface>
+            </View>
+          </GlassGroup>
+        </View>
+      ) : null}
       <Sheet
         ref={sheet}
-        peekHeight={view === "welcome" ? 150 : 130}
+        peekHeight={view === "welcome" || view === "area" ? 156 : 124}
         onSnap={a.sheetChanged}
-        head={view === "track" ? <TrackHead /> : view === "family" ? <FamilyHead /> : view === "welcome" ? <WelcomeHead /> : view === "route" ? <RouteHead /> : view === "poi" ? <PoiHead /> : view === "run" ? <RunHead /> : view === "lift" ? <LiftHead /> : <AreaHead />}
+        head={sheetHead}
       >
-        {view === "track" ? <TrackBody /> : view === "family" ? <FamilyBody /> : view === "welcome" ? <WelcomeBody /> : view === "route" ? <RouteBody /> : view === "poi" ? <PoiBody /> : view === "run" ? <RunBody /> : view === "lift" ? <LiftBody /> : <AreaBody />}
+        {s.searchOpen ? <SearchResultsBody query={searchQuery} onClear={() => setSearchQuery("")} /> : null}
+        {/* Onderliggend scherm blijft gemount tijdens zoeken zodat tabkeuze en formulierinvoer 100% behouden blijven bij Annuleer. */}
+        <View
+          style={s.searchOpen ? styles.hiddenBody : undefined}
+          accessibilityElementsHidden={s.searchOpen}
+          importantForAccessibility={s.searchOpen ? "no-hide-descendants" : "auto"}
+        >
+          {view === "track" ? <TrackBody /> : view === "family" ? <FamilyBody /> : view === "welcome" ? <WelcomeBody /> : view === "route" ? <RouteBody /> : view === "poi" ? <PoiBody /> : view === "run" ? <RunBody /> : view === "lift" ? <LiftBody /> : <AreaBody />}
+        </View>
       </Sheet>
     </View>
   );
@@ -347,7 +385,11 @@ function useDeepLinks() {
         pending.current = url;
         return;
       }
-      const m = /gebied\/([0-9a-f]+)(?:\/(piste|lift|route|bewaar|vlucht)\/?(.*))?/.exec(url);
+      const m = /gebied\/([0-9a-f]+)(?:\/(piste|lift|route|bewaar|vlucht|zoek)\/?(.*))?/.exec(url);
+      if (!m && /\/?zoek$/.test(url)) {
+        a.openSearch();
+        return;
+      }
       const area = m && s.index.byId.get(m[1]);
       if (!area) return;
       const sameArea = s.area?.id === area.id;
@@ -355,6 +397,10 @@ function useDeepLinks() {
       if (m[2] === "bewaar") {
         // Alleen voor de automatische test: meteen offline bewaren.
         saveAreaOffline(area, () => {}).catch(() => {});
+        return;
+      }
+      if (m[2] === "zoek") {
+        a.openSearch();
         return;
       }
       if (m[2] === "vlucht") autoOpen3d.current = "fly";
@@ -405,6 +451,7 @@ const styles = StyleSheet.create({
   locatePill: { borderRadius: 25 },
   locateBtn: { width: 50, height: 50, alignItems: "center", justifyContent: "center", borderRadius: 25 },
   badge: { position: "absolute", top: 4, right: 4, minWidth: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
-  badgeText: { color: "#fff", fontSize: 11, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  badgeText: { fontSize: 11, fontWeight: "800", fontVariant: ["tabular-nums"] },
   rec: { position: "absolute", top: 6, right: 6, width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
+  hiddenBody: { display: "none" },
 });

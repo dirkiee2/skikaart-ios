@@ -11,6 +11,7 @@ import { isTracking, listDays, onNewPoints, readDay, startTracking, stopTracking
 import { analyzeDay, duration, kmh, type DayStats, type Segment, type TrackPoint } from "../tracking/stats";
 import { haptic } from "../ui/haptics";
 import { Button, Card, Fine, Group, Metric, Notice, Row, SectionTitle, Title } from "../ui/kit";
+import { SearchButton } from "../ui/SearchBar";
 import { CloseButton } from "./Area";
 
 /** Welke piste bij een afdaling hoort: de piste waar de meeste punten dichtbij (40 m) liggen. */
@@ -88,7 +89,10 @@ export function TrackHead() {
   return (
     <View style={styles.headRow}>
       <Title sub="Afdalingen, kilometers en hoogtemeters">Mijn skidag</Title>
-      <CloseButton onPress={() => a.setTrackOpen(false)} label="Sluiten" />
+      <View style={styles.headActions}>
+        <SearchButton />
+        <CloseButton onPress={() => a.setTrackOpen(false)} label="Sluiten" />
+      </View>
     </View>
   );
 }
@@ -215,6 +219,7 @@ export function TrackBody() {
 
 const styles = StyleSheet.create({
   headRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
+  headActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   liveRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 10, paddingHorizontal: 4 },
   liveDot: { width: 9, height: 9, borderRadius: 4.5 },
   live: { fontSize: 14, fontWeight: "700", fontVariant: ["tabular-nums"] },

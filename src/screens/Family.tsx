@@ -11,6 +11,7 @@ import { curve, R, useTheme } from "../theme";
 import { haptic } from "../ui/haptics";
 import { IconCheck, IconRoute, IconShare } from "../ui/icons";
 import { Button, Card, Fine, Group, Notice, Row, SectionTitle, Title } from "../ui/kit";
+import { SearchButton } from "../ui/SearchBar";
 import { SkeletonList } from "../ui/Skeleton";
 import { CloseButton } from "./Area";
 
@@ -22,13 +23,17 @@ export function FamilyHead() {
       <Title sub={f.state ? `Code ${f.state.group.code} · ${members.length} ${members.length === 1 ? "lid" : "leden"}` : "Samen op de kaart, met ontmoetingspunt en dagplanning"}>
         {f.state?.group.name ?? "Familie"}
       </Title>
-      <CloseButton onPress={() => f.setOpen(false)} label="Familie sluiten" />
+      <View style={styles.headActions}>
+        <SearchButton />
+        <CloseButton onPress={() => f.setOpen(false)} label="Familie sluiten" />
+      </View>
     </View>
   );
 }
 
 function Setup() {
   const f = useFamily();
+  const { a } = useApp();
   const { c } = useTheme();
   const [name, setName] = useState(f.creds?.name ?? "");
   const [code, setCode] = useState(f.inviteCode ?? "");
@@ -50,6 +55,7 @@ function Setup() {
       <TextInput
         value={name}
         onChangeText={setName}
+        onFocus={() => a.snapSheet("full")}
         placeholder="Bijv. Lisa"
         placeholderTextColor={c.ink3}
         style={[curve, styles.input, { borderColor: c.line, backgroundColor: c.paper, color: c.ink }]}
@@ -61,6 +67,7 @@ function Setup() {
         <TextInput
           value={code}
           onChangeText={setCode}
+          onFocus={() => a.snapSheet("full")}
           placeholder="K7P-4QX"
           placeholderTextColor={c.ink3}
           autoCapitalize="characters"
@@ -231,6 +238,7 @@ export function FamilyBody() {
 
 const styles = StyleSheet.create({
   headRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
+  headActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   intro: { fontSize: 15, fontWeight: "600" },
   label: { fontSize: 13, fontWeight: "700", marginTop: 6, marginBottom: 6, paddingHorizontal: 4 },
   input: { height: 48, borderRadius: R.button, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, fontSize: 17 },

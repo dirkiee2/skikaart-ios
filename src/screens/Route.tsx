@@ -15,6 +15,7 @@ import { curve, R, useTheme } from "../theme";
 import { haptic } from "../ui/haptics";
 import { IconLocate, IconSwap, IconWalk } from "../ui/icons";
 import { Button, Card, Fine, Group, LiftBadge, Notice, PisteBadge, SectionTitle, Title } from "../ui/kit";
+import { SearchButton } from "../ui/SearchBar";
 import { SkeletonList } from "../ui/Skeleton";
 import { CloseButton, LiftRow, PoiRow, RunRow } from "./Area";
 
@@ -38,7 +39,10 @@ export function RouteHead() {
   return (
     <View style={styles.headRow}>
       <Title sub={`Over pistes en liften in ${s.area?.n ?? ""}`}>Route</Title>
-      <CloseButton onPress={a.closeRoute} label="Routeplanner sluiten" />
+      <View style={styles.headActions}>
+        <SearchButton />
+        <CloseButton onPress={a.closeRoute} label="Routeplanner sluiten" />
+      </View>
     </View>
   );
 }
@@ -79,6 +83,7 @@ function Picker() {
       <TextInput
         value={q}
         onChangeText={setQ}
+        onFocus={() => a.snapSheet("full")}
         placeholder={which === "from" ? "Zoek beginpunt: piste, lift of hut" : "Zoek bestemming: piste, lift of hut"}
         placeholderTextColor={c.ink3}
         style={[curve, styles.input, { borderColor: c.line, backgroundColor: c.paper, color: c.ink }]}
@@ -374,6 +379,7 @@ export function routeLineColor(kind: string, difficulty: string | undefined, rc:
 
 const styles = StyleSheet.create({
   headRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
+  headActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   fromToCard: { flexDirection: "row", alignItems: "center", padding: 0, overflow: "hidden" },
   rail: { width: 34, alignItems: "center", justifyContent: "center", paddingVertical: 18, gap: 4 },
   railDot: { width: 10, height: 10, borderRadius: 5 },

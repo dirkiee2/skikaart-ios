@@ -1,10 +1,11 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { curve, MOTION, R, useTheme } from "../theme";
 import { haptic } from "./haptics";
+import { computeKeyboardOverlap, computeSheetGeometry, computeSheetScrollBottom } from "./sheetLayout";
 
 export type Snap = "peek" | "half" | "full";
 
@@ -16,7 +17,7 @@ export interface SheetRef {
 interface Props {
   head: ReactNode;
   children: ReactNode;
-  /** Hoogte van het stuk dat in de stand "peek" zichtbaar is (kop + iets). */
+  /** Hoogte van het stuk dat in de stand "peek" zichtbaar is (kop + zoekbalk). */
   peekHeight: number;
   onSnap?: (snap: Snap, visible: number) => void;
 }
@@ -24,25 +25,47 @@ interface Props {
 const NEXT_SNAP: Record<Snap, Snap> = { peek: "half", half: "full", full: "half" };
 
 /**
- * Paneel onderin, zoals in Kaarten: sleep de kop omhoog of omlaag (of tik op de greep voor
- * VoiceOver / bediening zonder slepen). Drie standen: alleen de kop, half scherm en bijna vol scherm.
+ * Paneel onderin, zoals in Apple Kaarten: sleep de kop omhoog of omlaag (of tik op de greep voor
+ * VoiceOver / bediening zonder slepen). Drie standen: klein, half en bijna vol scherm.
+ * Eén verticale ScrollView en één eigenaar van de toetsenbordruimte via werkelijke overlap.
  */
 export const Sheet = forwardRef<SheetRef, Props>(function Sheet({ head, children, peekHeight, onSnap }, ref) {
   const { c, isDark, shadow } = useTheme();
   const reduced = useReducedMotion();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  // Vol scherm laat de zoekbalk bovenin vrij.
-  const sheetHeight = height - insets.top - 66;
-  const points = useMemo(
-    () => ({ full: 0, half: Math.max(0, sheetHeight - height * 0.52), peek: Math.max(0, sheetHeight - peekHeight - insets.bottom) }),
-    [sheetHeight, height, peekHeight, insets.bottom],
+  const geom = useMemo(
+    () => computeSheetGeometry({ windowHeight: height, insetTop: insets.top, insetBottom: insets.bottom, peekHeight }),
+    [height, insets.top, insets.bottom, peekHeight],
   );
+  const { top, sheetHeight, points } = geom;
+
   const y = useSharedValue(points.half);
   const start = useSharedValue(0);
   const currentSnap = useRef<Snap>("half");
   const [hidden, setHidden] = useState(points.half);
+  const [kbOverlap, setKbOverlap] = useState(0);
   const scroll = useMemo(() => ({ current: null as ScrollViewInstance | null }), []);
+
+  // Werkelijke toetsenbord-overlap als enige bron van waarheid (voorkomt dubbele insets bij verschoven sheet).
+  useEffect(() => {
+    if (Platform.OS === "ios") {
+      const s1 = Keyboard.addListener("keyboardWillChangeFrame", (e) => {
+        setKbOverlap(computeKeyboardOverlap(height, e.endCoordinates.screenY));
+      });
+      const s2 = Keyboard.addListener("keyboardDidHide", () => setKbOverlap(0));
+      return () => {
+        s1.remove();
+        s2.remove();
+      };
+    }
+    const s1 = Keyboard.addListener("keyboardDidShow", (e) => setKbOverlap(Math.round(e.endCoordinates.height)));
+    const s2 = Keyboard.addListener("keyboardDidHide", () => setKbOverlap(0));
+    return () => {
+      s1.remove();
+      s2.remove();
+    };
+  }, [height]);
 
   const settle = useCallback(
     (snap: Snap, withHaptic = false) => {
@@ -50,17 +73,19 @@ export const Sheet = forwardRef<SheetRef, Props>(function Sheet({ head, children
       currentSnap.current = snap;
       setHidden(points[snap]);
       onSnap?.(snap, Math.round(sheetHeight - points[snap]));
+      if (snap !== "full") Keyboard.dismiss();
       if (withHaptic && changed) haptic.light();
     },
     [points, sheetHeight, onSnap],
   );
 
-  // Werkelijke paneelhoogte meteen melden bij starten en als het scherm of peekHeight wijzigt.
+  // Werkelijke paneelhoogte en y-positie bijwerken als schermhoogte of peekHeight wijzigt.
   useEffect(() => {
     const snap = currentSnap.current;
+    y.value = reduced ? points[snap] : withSpring(points[snap], MOTION.smooth);
     setHidden(points[snap]);
     onSnap?.(snap, Math.round(sheetHeight - points[snap]));
-  }, [points, sheetHeight, onSnap]);
+  }, [points, sheetHeight, onSnap, reduced, y]);
 
   const snapTo = useCallback(
     (snap: Snap, withHaptic = false) => {
@@ -97,6 +122,7 @@ export const Sheet = forwardRef<SheetRef, Props>(function Sheet({ head, children
     });
 
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+  const contentBottom = computeSheetScrollBottom({ hidden, insetBottom: insets.bottom, keyboardOverlap: kbOverlap });
 
   return (
     <Animated.View
@@ -106,7 +132,7 @@ export const Sheet = forwardRef<SheetRef, Props>(function Sheet({ head, children
         shadow,
         {
           height: sheetHeight,
-          top: insets.top + 66,
+          top,
           backgroundColor: c.sheet,
           borderTopWidth: isDark ? StyleSheet.hairlineWidth : 0,
           borderColor: c.line,
@@ -134,9 +160,10 @@ export const Sheet = forwardRef<SheetRef, Props>(function Sheet({ head, children
           scroll.current = r;
         }}
         style={styles.body}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: hidden + insets.bottom + 28 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: contentBottom }}
+        scrollIndicatorInsets={{ bottom: hidden + kbOverlap }}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
         showsVerticalScrollIndicator={false}
       >
         {children}
@@ -153,7 +180,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: R.sheet,
     borderTopRightRadius: R.sheet,
   },
-  headWrap: { paddingTop: 6, paddingHorizontal: 16, paddingBottom: 8 },
+  headWrap: { paddingTop: 6, paddingHorizontal: 16, paddingBottom: 10 },
   gripHit: { alignSelf: "center", paddingVertical: 4, paddingHorizontal: 24, marginBottom: 6 },
   grip: { width: 38, height: 5, borderRadius: 3 },
   body: { flex: 1 },
