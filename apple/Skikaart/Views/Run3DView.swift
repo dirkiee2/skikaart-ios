@@ -8,6 +8,18 @@ public struct Run3DPresentation: Identifiable, Sendable, Equatable {
     public let group: String
     public let title: String
     public let fly: Bool
+
+    /// Zelfde tekenset als JavaScript `encodeURIComponent` (ECMA-262) zodat `|`, `:`, `&`, `=`, `/` exact gelijk gecodeerd worden.
+    private static let uriComponentAllowed = CharacterSet(
+        charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()"
+    )
+
+    public var embedURL: URL {
+        let raw = "\(areaId)|\(group)"
+        let encoded = raw.addingPercentEncoding(withAllowedCharacters: Self.uriComponentAllowed) ?? raw
+        let suffix = fly ? "&vlieg=1" : ""
+        return URL(string: "\(AppConstants.webBase.absoluteString)#embed3d=\(encoded)\(suffix)") ?? AppConstants.webBase
+    }
 }
 
 /// 3D-terrein en vlucht over de piste in een `.fullScreenCover` met systeem-`NavigationStack` en `WKWebView`.
@@ -20,18 +32,11 @@ struct Run3DView: View {
     @State private var crashed = false
     @State private var reloadTrigger = 0
 
-    private var targetURL: URL {
-        let encoded = "\(presentation.areaId)|\(presentation.group)"
-            .addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "\(presentation.areaId)|\(presentation.group)"
-        let suffix = presentation.fly ? "&vlieg=1" : ""
-        return URL(string: "\(AppConstants.webBase.absoluteString)#embed3d=\(encoded)\(suffix)") ?? AppConstants.webBase
-    }
-
     var body: some View {
         NavigationStack {
             ZStack {
                 Run3DWebView(
-                    url: targetURL,
+                    url: presentation.embedURL,
                     reloadTrigger: reloadTrigger,
                     onLoadFinished: {
                         isLoading = false
@@ -117,6 +122,8 @@ private struct Run3DWebView: UIViewRepresentable {
       window.addEventListener("unhandledrejection", function (e) { send("promise: " + (e.reason && e.reason.message || e.reason)); });
       var ce = console.error;
       console.error = function () { send("console: " + Array.prototype.join.call(arguments, " ")); ce.apply(console, arguments); };
+      var cw = console.warn;
+      console.warn = function () { send("warn: " + Array.prototype.join.call(arguments, " ")); cw.apply(console, arguments); };
       send("geladen: " + location.href + " webgl=" + !!document.createElement("canvas").getContext("webgl2"));
     })();
     """
@@ -128,6 +135,7 @@ private struct Run3DWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
+        config.defaultWebpagePreferences.allowsContentJavaScript = true
         let script = WKUserScript(source: Self.forwardErrorsScript, injectionTime: .atDocumentStart, forMainFrameOnly: true)
         config.userContentController.addUserScript(script)
         config.userContentController.add(context.coordinator, name: "skikaartLog")
@@ -137,7 +145,9 @@ private struct Run3DWebView: UIViewRepresentable {
         webView.scrollView.bounces = false
         webView.isOpaque = false
         webView.backgroundColor = .clear
+        webView.isInspectable = true
         context.coordinator.lastReloadTrigger = reloadTrigger
+        Self.logger.notice("[3D] open: \(url.absoluteString, privacy: .public)")
         webView.load(URLRequest(url: url))
         return webView
     }
@@ -149,6 +159,7 @@ private struct Run3DWebView: UIViewRepresentable {
         if context.coordinator.lastReloadTrigger != reloadTrigger {
             context.coordinator.lastReloadTrigger = reloadTrigger
             context.coordinator.didAutoRetry = false
+            Self.logger.notice("[3D] reload: \(url.absoluteString, privacy: .public)")
             webView.load(URLRequest(url: url))
         }
     }
@@ -172,10 +183,11 @@ private struct Run3DWebView: UIViewRepresentable {
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-            Run3DWebView.logger.info("[3D] \(String(describing: message.body), privacy: .public)")
+            Run3DWebView.logger.notice("[3D] \(String(describing: message.body), privacy: .public)")
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            Run3DWebView.logger.notice("[3D] didFinish: \(webView.url?.absoluteString ?? "nil", privacy: .public)")
             onLoadFinished()
         }
 

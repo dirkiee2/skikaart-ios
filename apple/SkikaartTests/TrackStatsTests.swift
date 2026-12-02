@@ -108,4 +108,19 @@ struct TrackStatsTests {
         #expect(!rec.isFull)
         #expect(rec.issues.count == 2)
     }
+
+    @Test("Run3DPresentation.embedURL codeert identiek aan JavaScript encodeURIComponent")
+    func embed3dUrlEncoding() {
+        let fly = Run3DPresentation(areaId: "7c2f2690d339", group: "ref:1&a=b/c", title: "Piste 1", fly: true)
+        #expect(
+            fly.embedURL.absoluteString
+                == "https://ski-app.skikaart.workers.dev/#embed3d=7c2f2690d339%7Cref%3A1%26a%3Db%2Fc&vlieg=1"
+        )
+
+        let view3d = Run3DPresentation(areaId: "7c2f2690d339", group: "1", title: "Piste 1", fly: false)
+        #expect(
+            view3d.embedURL.absoluteString
+                == "https://ski-app.skikaart.workers.dev/#embed3d=7c2f2690d339%7C1"
+        )
+    }
 }

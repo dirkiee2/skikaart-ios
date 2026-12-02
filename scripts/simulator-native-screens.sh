@@ -59,7 +59,22 @@ xcrun simctl location "$DEVICE" start --speed=8 --interval=2 46.9770,10.2930 46.
 shot 6-native-skidag light "skidag/start" 25
 xcrun simctl location "$DEVICE" clear || true
 
-shot 7-native-vlucht light "gebied/7c2f2690d339/vlucht/1" 28
+shot 7-native-vlucht light "gebied/7c2f2690d339/vlucht/1" 40
+python3 - "$DEVICE" "$OUT/3d-log.txt" <<'PY' || true
+import subprocess, sys
+device, out = sys.argv[1], sys.argv[2]
+try:
+    r = subprocess.run(
+        ["xcrun", "simctl", "spawn", device, "log", "show", "--last", "2m",
+         "--predicate", 'subsystem == "nl.skikaart.app" AND category == "Run3D"', "--style", "compact"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=25,
+    )
+    lines = [ln for ln in r.stdout.splitlines() if "[3D]" in ln]
+    with open(out, "w") as f:
+        f.write("\n".join(lines[-40:]) + ("\n" if lines else ""))
+except Exception:
+    pass
+PY
 shot 8-native-bewaar light "gebied/5372192bd888/bewaar" 22
 
 # Donkere modus op alle kern-schermen
