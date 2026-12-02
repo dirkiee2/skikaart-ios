@@ -63,7 +63,7 @@ struct AreaView: View {
                         Button {
                             model.openRoute()
                         } label: {
-                            Label("Route", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                            Label("Route", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)

@@ -79,7 +79,7 @@ struct SheetRootView: View {
         case .route:
             PlaceholderFeatureView(
                 title: "Routeplanner",
-                symbol: "point.topleft.down.to.point.bottomright.curvepath",
+                symbol: "arrow.triangle.turn.up.right.diamond.fill",
                 message: "De routeplanner wordt in de volgende fase geactiveerd."
             )
         case .offline:

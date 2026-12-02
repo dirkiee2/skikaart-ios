@@ -350,7 +350,7 @@ public final class AppModel {
     public func selectRun(_ run: RunSummary) {
         isSearchActive = false
         searchQuery = ""
-        selectedKey = run.props.selKey ?? run.key
+        selectedKey = run.props.selKey ?? activeArea.map { "\($0.id)|\(run.key)" } ?? run.key
         if run.midpoint.count >= 2 {
             issueCamera(.flyTo(lon: run.midpoint[0], lat: run.midpoint[1], zoom: 14.2, animated: true))
         }
@@ -361,7 +361,7 @@ public final class AppModel {
     public func selectLift(_ lift: LiftSummary) {
         isSearchActive = false
         searchQuery = ""
-        selectedKey = lift.props.selKey ?? lift.id
+        selectedKey = lift.props.selKey ?? activeArea.map { "\($0.id)|\(lift.id)" } ?? lift.id
         if lift.midpoint.count >= 2 {
             issueCamera(.flyTo(lon: lift.midpoint[0], lat: lift.midpoint[1], zoom: 14.2, animated: true))
         }

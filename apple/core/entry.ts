@@ -128,21 +128,21 @@ function toLiftSummary(f: LiftFeature): LiftSummary {
   };
 }
 
-function setLoadedArea(areaId: string, data: AreaData, shape: AreaShape | null, rc: RunConvention) {
+function setLoadedArea(areaId: string, data: AreaData, shape: AreaShape | null, rc: RunConvention, listData: AreaData = data) {
   currentAreaId = areaId;
   currentData = data;
   currentRc = rc;
-  currentGroups = groupRuns(data);
+  currentGroups = groupRuns(listData);
   const inArea: AreaTest = shape ? (p: Position) => pointInShape(shape, p[0], p[1]) : null;
   currentRuns = listedRuns(currentGroups, inArea);
-  currentLifts = listedLifts(data, inArea);
+  currentLifts = listedLifts(listData, inArea);
   currentEndHeights = null;
   currentGraphs = new Map();
   return {
     areaId,
     runCount: currentRuns.length,
     liftCount: currentLifts.length,
-    stationCount: data.stations.features.length,
+    stationCount: listData.stations.features.length,
   };
 }
 
@@ -438,8 +438,9 @@ export const SkiCore = {
   loadMergedAreas(entriesJson: string, primaryAreaId: string, primaryShapeJson: string | null, rc: RunConvention): string {
     const entries = JSON.parse(entriesJson) as { area: SkiArea; data: AreaData }[];
     const merged = mergeAreaData(entries);
+    const primary = entries.find((e) => e.area.id === primaryAreaId)?.data ?? merged;
     const shape = primaryShapeJson ? (JSON.parse(primaryShapeJson) as AreaShape) : null;
-    const summary = setLoadedArea(primaryAreaId, merged, shape, rc);
+    const summary = setLoadedArea(primaryAreaId, merged, shape, rc, primary);
     return JSON.stringify({ summary, data: merged });
   },
 

@@ -1,5 +1,6 @@
 import CoreLocation
 import MapLibre
+import os
 import SwiftUI
 import UIKit
 
@@ -54,6 +55,21 @@ public struct MapSourcesSnapshot: Sendable, Equatable {
     public var cursorRev: Int = 0
 }
 
+/// Subclass van `MLNMapView` die meldt zodra de weergave echte afmetingen heeft,
+/// zodat initiële `fitBounds`-commando's nooit tegen `.zero`-bounds worden uitgevoerd.
+final class SkikaartMLNMapView: MLNMapView {
+    var onLayoutReady: (() -> Void)?
+    private var lastLayoutSize: CGSize = .zero
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if bounds.width > 50, bounds.height > 50, bounds.size != lastLayoutSize {
+            lastLayoutSize = bounds.size
+            onLayoutReady?()
+        }
+    }
+}
+
 /// Native MapLibre iOS-kaart met de gedeelde winterstijl uit `SkiCore`, clustering, selectiegloed en kleurfilter.
 struct SkiMapView: UIViewRepresentable {
     let styleJSON: String
@@ -67,13 +83,31 @@ struct SkiMapView: UIViewRepresentable {
     let onPick: (MapPick) -> Void
     let onEmptyTap: (Double, Double) -> Void
 
+    private static let logger = Logger(subsystem: "nl.skikaart.app", category: "Map")
+
+    static func writeStyleFile(_ json: String, revision: Int) -> URL? {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        let dir = (docs ?? FileManager.default.temporaryDirectory).appendingPathComponent("skikaart", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("style-live-\(revision).json")
+        guard let data = json.data(using: .utf8) else { return nil }
+        do {
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            logger.error("Kon kaartstijl niet wegschrijven: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
     func makeCoordinator() -> Coordinator {
         Coordinator(onPick: onPick, onEmptyTap: onEmptyTap)
     }
 
-    func makeUIView(context: Context) -> MLNMapView {
-        let mapView = MLNMapView(frame: .zero, styleJSON: styleJSON)
+    func makeUIView(context: Context) -> SkikaartMLNMapView {
+        let mapView = SkikaartMLNMapView(frame: .zero)
         mapView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        // Delegate altijd instellen VOOR het laden van de stijl zodat `didFinishLoadingStyle` altijd aankomt.
         mapView.delegate = context.coordinator
         mapView.logoView.isHidden = true
         mapView.attributionButton.isHidden = false
@@ -96,16 +130,33 @@ struct SkiMapView: UIViewRepresentable {
         }
         mapView.addGestureRecognizer(tap)
 
-        context.coordinator.loadedStyleRevision = styleRevision
-        context.coordinator.pendingSources = sources
-        context.coordinator.pendingSelectedKey = selectedKey
-        context.coordinator.pendingColorFilterHex = colorFilterHex
-        context.coordinator.pendingCameraCommand = cameraCommand
-        context.coordinator.sheetBottomInset = sheetBottomInset
+        let coordinator = context.coordinator
+        coordinator.loadedStyleRevision = styleRevision
+        coordinator.pendingSources = sources
+        coordinator.pendingSelectedKey = selectedKey
+        coordinator.pendingColorFilterHex = colorFilterHex
+        coordinator.pendingCameraCommand = cameraCommand
+        coordinator.sheetBottomInset = sheetBottomInset
+
+        mapView.onLayoutReady = { [weak mapView, weak coordinator] in
+            guard let mapView, let coordinator else { return }
+            if !coordinator.styleReady, let style = mapView.style {
+                coordinator.handleStyleLoaded(style, mapView: mapView)
+            } else if coordinator.styleReady {
+                coordinator.applyPendingCamera(mapView: mapView)
+            }
+        }
+
+        if let styleURL = Self.writeStyleFile(styleJSON, revision: styleRevision) {
+            mapView.styleURL = styleURL
+        } else {
+            mapView.styleJSON = styleJSON
+        }
+
         return mapView
     }
 
-    func updateUIView(_ mapView: MLNMapView, context: Context) {
+    func updateUIView(_ mapView: SkikaartMLNMapView, context: Context) {
         let c = context.coordinator
         c.onPick = onPick
         c.onEmptyTap = onEmptyTap
@@ -134,25 +185,31 @@ struct SkiMapView: UIViewRepresentable {
             c.pendingSelectedKey = selectedKey
             c.pendingColorFilterHex = colorFilterHex
             c.pendingCameraCommand = cameraCommand
-            mapView.styleJSON = styleJSON
+            if let styleURL = Self.writeStyleFile(styleJSON, revision: styleRevision) {
+                mapView.styleURL = styleURL
+            } else {
+                mapView.styleJSON = styleJSON
+            }
             return
         }
 
         c.pendingSources = sources
         c.pendingSelectedKey = selectedKey
         c.pendingColorFilterHex = colorFilterHex
+        if let cmd = cameraCommand, cmd.id != c.appliedCameraCommandId {
+            c.pendingCameraCommand = cmd
+        }
+
+        if !c.styleReady, let style = mapView.style {
+            c.handleStyleLoaded(style, mapView: mapView)
+            return
+        }
 
         if c.styleReady, let style = mapView.style {
             c.syncSources(style: style)
             c.applySelectionIfNeeded(style: style)
             c.applyColorFilterIfNeeded(style: style)
-        }
-
-        if let cmd = cameraCommand, cmd.id != c.appliedCameraCommandId {
-            c.pendingCameraCommand = cmd
-            if c.styleReady {
-                c.applyPendingCamera(mapView: mapView)
-            }
+            c.applyPendingCamera(mapView: mapView)
         }
     }
 
@@ -188,20 +245,43 @@ struct SkiMapView: UIViewRepresentable {
             self.onEmptyTap = onEmptyTap
         }
 
+        @objc(mapView:didFinishLoadingStyle:)
         nonisolated func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
             nonisolated(unsafe) let loadedStyle = style
             MainActor.assumeIsolated {
-                if let arrow = UIImage(named: "lift-arrow") {
-                    loadedStyle.setImage(arrow, forName: "lift-arrow")
-                }
-                self.styleReady = true
-                self.appliedSelectedKey = "__uninitialized__"
-                self.appliedColorFilterHex = "__uninitialized__"
-                self.syncSources(style: loadedStyle)
-                self.applySelectionIfNeeded(style: loadedStyle)
-                self.applyColorFilterIfNeeded(style: loadedStyle)
-                self.applyPendingCamera(mapView: mapView)
+                self.handleStyleLoaded(loadedStyle, mapView: mapView)
             }
+        }
+
+        @objc(mapViewDidFinishLoadingMap:)
+        nonisolated func mapViewDidFinishLoadingMap(_ mapView: MLNMapView) {
+            MainActor.assumeIsolated {
+                if !self.styleReady, let style = mapView.style {
+                    self.handleStyleLoaded(style, mapView: mapView)
+                } else {
+                    self.applyPendingCamera(mapView: mapView)
+                }
+            }
+        }
+
+        func handleStyleLoaded(_ style: MLNStyle, mapView: MLNMapView) {
+            if let arrow = UIImage(named: "lift-arrow") {
+                style.setImage(arrow, forName: "lift-arrow")
+            }
+            self.styleReady = true
+            self.appliedWorldRev = -1
+            self.appliedAreaRev = -1
+            self.appliedPlacesRev = -1
+            self.appliedTrackRev = -1
+            self.appliedRouteRev = -1
+            self.appliedFamilyRev = -1
+            self.appliedCursorRev = -1
+            self.appliedSelectedKey = "__uninitialized__"
+            self.appliedColorFilterHex = "__uninitialized__"
+            self.syncSources(style: style)
+            self.applySelectionIfNeeded(style: style)
+            self.applyColorFilterIfNeeded(style: style)
+            self.applyPendingCamera(mapView: mapView)
         }
 
         func syncSources(style: MLNStyle) {
@@ -280,9 +360,14 @@ struct SkiMapView: UIViewRepresentable {
 
         func applyPendingCamera(mapView: MLNMapView) {
             guard let cmd = pendingCameraCommand, cmd.id != appliedCameraCommandId else { return }
+            // Wacht tot MapView echte afmetingen heeft, anders negeert MapLibre de edgePadding.
+            guard mapView.bounds.width > 50, mapView.bounds.height > 50 else { return }
+
             appliedCameraCommandId = cmd.id
-            let bottomPad = min(max(sheetBottomInset + 16, 40), max(80, mapView.bounds.height * 0.62))
-            let padding = UIEdgeInsets(top: 68, left: 28, bottom: bottomPad, right: 28)
+            let topPad: CGFloat = 68
+            let maxBottomPad = max(40, mapView.bounds.height - topPad - 120)
+            let bottomPad = min(max(sheetBottomInset + 16, 40), maxBottomPad)
+            let padding = UIEdgeInsets(top: topPad, left: 28, bottom: bottomPad, right: 28)
 
             switch cmd.kind {
             case let .fitBounds(bbox, animated):
@@ -299,12 +384,17 @@ struct SkiMapView: UIViewRepresentable {
         }
 
         private func setShape(_ json: String, on sourceId: String, in style: MLNStyle) {
-            guard let source = style.source(withIdentifier: sourceId) as? MLNShapeSource,
-                  let data = json.data(using: .utf8),
-                  let shape = try? MLNShape(data: data, encoding: String.Encoding.utf8.rawValue) else {
+            guard let source = style.source(withIdentifier: sourceId) as? MLNShapeSource else {
+                SkiMapView.logger.error("Kaartbron ontbreekt in stijl: \(sourceId, privacy: .public)")
                 return
             }
-            source.shape = shape
+            guard let data = json.data(using: .utf8) else { return }
+            do {
+                let shape = try MLNShape(data: data, encoding: String.Encoding.utf8.rawValue)
+                source.shape = shape
+            } catch {
+                SkiMapView.logger.error("Ongeldige GeoJSON voor \(sourceId, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            }
         }
 
         func gestureRecognizer(
