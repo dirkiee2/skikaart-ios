@@ -39,6 +39,9 @@
         {
           "locationWhenInUsePermission": "De Skikaart toont waar je bent op de kaart en zoekt skigebieden in de buurt.",
           "locationAlwaysAndWhenInUsePermission": "Met \"Altijd\" neemt de Skikaart je skidag op en deelt hij je plek met je familie, ook als je telefoon in je zak zit.",
+          "locationAlwaysPermission": "Met \"Altijd\" neemt de Skikaart je skidag op en deelt hij je plek met je familie, ook als je telefoon in je zak zit.",
+          "locationFullAccuracyPermission": "De Skikaart gebruikt je nauwkeurige locatie om je juiste piste en lift op de kaart te tonen.",
+          "motionUsagePermission": false,
           "isIosBackgroundLocationEnabled": true
         }
       ],

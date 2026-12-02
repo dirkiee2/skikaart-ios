@@ -43,3 +43,9 @@ yarn-error.*
 # Native mappen maakt de build zelf aan (expo prebuild)
 ios/
 android/
+
+# Lokale build-uitvoer en schermafdrukken
+build/
+shots/
+Payload/
+*.ipa
