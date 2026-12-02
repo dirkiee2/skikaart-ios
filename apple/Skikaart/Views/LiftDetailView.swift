@@ -53,8 +53,11 @@ struct LiftDetailView: View {
                             model.openRoute(to: RouteEndpoint(label: "Dalstation \(titleText)", lon: lift.midpoint[0], lat: lift.midpoint[1]))
                         }
                     } label: {
-                        Label("Route naar dalstation", systemImage: "arrow.turn.up.right")
-                            .frame(maxWidth: .infinity)
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.turn.up.right")
+                            Text("Route naar dalstation")
+                        }
+                        .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.regular)
@@ -68,6 +71,12 @@ struct LiftDetailView: View {
                     }
                 }
                 .padding(.vertical, 4)
+            }
+
+            if let ep = bottomEndpoint {
+                PlaceActionsSection(model: model, name: "Dalstation \(titleText)", kind: "lift", lon: ep.lon, lat: ep.lat)
+            } else if lift.midpoint.count >= 2 {
+                PlaceActionsSection(model: model, name: "Dalstation \(titleText)", kind: "lift", lon: lift.midpoint[0], lat: lift.midpoint[1])
             }
 
             Section {

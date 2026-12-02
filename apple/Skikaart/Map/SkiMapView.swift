@@ -381,7 +381,6 @@ struct SkiMapView: UIViewRepresentable {
                 )
                 mapView.setVisibleCoordinateBounds(bounds, edgePadding: padding, animated: animated, completionHandler: nil)
             case let .flyTo(lon, lat, zoom, animated):
-                mapView.contentInset = padding
                 mapView.setCenter(CLLocationCoordinate2D(latitude: lat, longitude: lon), zoomLevel: zoom, animated: animated)
             }
         }

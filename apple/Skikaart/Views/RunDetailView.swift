@@ -54,24 +54,28 @@ struct RunDetailView: View {
                             model.openRoute(to: RouteEndpoint(label: titleText, lon: run.midpoint[0], lat: run.midpoint[1]))
                         }
                     } label: {
-                        Label("Route naar begin", systemImage: "arrow.turn.up.right")
-                            .frame(maxWidth: .infinity)
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.turn.up.right")
+                            Text("Route naar begin")
+                        }
+                        .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.regular)
 
                     if let shareText {
                         ShareLink(item: shareText) {
-                            Label("Deel", systemImage: "square.and.arrow.up")
+                            HStack(spacing: 6) {
+                                Image(systemName: "square.and.arrow.up")
+                                Text("Deel")
+                            }
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.regular)
                     }
                 }
                 .padding(.vertical, 4)
-            }
 
-            Section {
                 HStack {
                     MetricColumn(label: "Lengte", value: lengthText)
                     Divider()
@@ -86,6 +90,61 @@ struct RunDetailView: View {
                     )
                 }
                 .padding(.vertical, 4)
+            }
+
+            Section {
+                if let stats, stats.series.points.count > 1 {
+                    ProfileChartView(
+                        series: stats.series,
+                        steepSegments: steepSegments,
+                        onScrub: { pt in
+                            if let pt, pt.count >= 2 {
+                                model.setProfileCursor(lon: pt[0], lat: pt[1])
+                            } else {
+                                model.clearProfileCursor()
+                            }
+                        }
+                    )
+                } else if isLoadingStats {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        Text("Hoogteprofiel berekenen…")
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 12)
+                } else {
+                    Text("Hoogtegegevens konden niet worden geladen.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Section {
+                HStack(spacing: 10) {
+                    Button {
+                        model.openRun3D(run: run, fly: false)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "cube")
+                            Text("Bekijk in 3D")
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+
+                    Button {
+                        model.openRun3D(run: run, fly: true)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "airplane")
+                            Text("Vlieg eroverheen")
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+                }
+                .padding(.vertical, 2)
 
                 if run.props.groomed == "backcountry" || run.props.lit || featureCount > 1 {
                     ScrollView(.horizontal) {
@@ -120,30 +179,10 @@ struct RunDetailView: View {
                 }
             }
 
-            Section {
-                if let stats, stats.series.points.count > 1 {
-                    ProfileChartView(
-                        series: stats.series,
-                        steepSegments: steepSegments,
-                        onScrub: { pt in
-                            if let pt, pt.count >= 2 {
-                                model.setProfileCursor(lon: pt[0], lat: pt[1])
-                            } else {
-                                model.clearProfileCursor()
-                            }
-                        }
-                    )
-                } else if isLoadingStats {
-                    HStack(spacing: 12) {
-                        ProgressView()
-                        Text("Hoogteprofiel berekenen…")
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 12)
-                } else {
-                    Text("Hoogtegegevens konden niet worden geladen.")
-                        .foregroundStyle(.secondary)
-                }
+            if let ep = startEndpoint {
+                PlaceActionsSection(model: model, name: titleText, kind: "run", lon: ep.lon, lat: ep.lat)
+            } else if run.midpoint.count >= 2 {
+                PlaceActionsSection(model: model, name: titleText, kind: "run", lon: run.midpoint[0], lat: run.midpoint[1])
             }
 
             if let stats {

@@ -1,8 +1,8 @@
 import SwiftUI
 
-enum AppConstants {
-    static let webBase = URL(string: "https://ski-app.skikaart.workers.dev/")!
-    static let startArgumentKey = "skikaartStart"
+public enum AppConstants {
+    public static let webBase = URL(string: "https://ski-app.skikaart.workers.dev/")!
+    public static let startArgumentKey = "skikaartStart"
 }
 
 enum SkikaartColor {

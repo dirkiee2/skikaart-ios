@@ -1,0 +1,303 @@
+import CoreLocation
+import Foundation
+import Observation
+import UserNotifications
+
+/// Beheert de familiegroep: peilen, live posities, ontmoetingspunt, dagplanning en lokale meldingen.
+@MainActor
+@Observable
+public final class FamilyModel {
+    public private(set) var creds: FamilyCredentials?
+    public private(set) var state: FamilyState?
+    public private(set) var isLoading = false
+    public var errorMessage: String?
+    public var shareLocation = true
+    public var pendingInviteCode: String?
+
+    public private(set) var familyGeoJSON: String = MapSourcesSnapshot.emptyGeoJSON
+    public private(set) var activeMapMemberCount = 0
+
+    private let client = FamilyClient()
+    private let files: FileStore
+    private var pollTask: Task<Void, Never>?
+    private var lastSentPos: (ts: Double, lon: Double, lat: Double)?
+    private var lastNotificationPoll: Double = 0
+    private var lastNotifiedEventId: Int = 0
+
+    public init(files: FileStore = .shared) {
+        self.files = files
+    }
+
+    public var inviteShareText: String? {
+        guard let creds else { return nil }
+        return "Doe mee met onze familiegroep in de Skikaart (code \(creds.code)). Met de iPhone-app: tik op Familie en vul de code in. Of open: \(AppConstants.webBase.absoluteString)#familie=\(creds.code)"
+    }
+
+    public func loadInitialState() async {
+        if let prefs: FamilyPrefs = await files.readJSON("family-prefs.json", as: FamilyPrefs.self) {
+            shareLocation = prefs.share
+        }
+        guard let savedCreds: FamilyCredentials = await files.readJSON("family.json", as: FamilyCredentials.self) else {
+            return
+        }
+        creds = savedCreds
+        if let cached: FamilyState = await files.readJSON("family-state.json", as: FamilyState.self),
+           cached.group.code == savedCreds.code {
+            state = cached
+            rebuildMapOverlay()
+        }
+        startPolling()
+    }
+
+    public func setSceneActive(_ active: Bool) {
+        if active {
+            if creds != nil { startPolling() }
+        } else {
+            pollTask?.cancel()
+            pollTask = nil
+        }
+    }
+
+    public func refresh() async {
+        guard let creds else { return }
+        do {
+            let fresh = try await client.getState(creds: creds)
+            state = fresh
+            errorMessage = nil
+            isLoading = false
+            rebuildMapOverlay()
+            try? await files.writeJSON(fresh, to: "family-state.json")
+        } catch {
+            handleError(error)
+        }
+    }
+
+    public func createGroup(memberName: String) async {
+        let trimmed = memberName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        isLoading = true
+        errorMessage = nil
+        do {
+            let c = try await client.createGroup(groupName: "Skivakantie van \(trimmed)", memberName: trimmed)
+            await activate(creds: c)
+        } catch {
+            isLoading = false
+            handleError(error)
+        }
+    }
+
+    public func joinGroup(code: String, memberName: String) async {
+        let trimmed = memberName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normCode = FamilyClient.normalizeCode(code)
+        guard !trimmed.isEmpty, !normCode.isEmpty else { return }
+        isLoading = true
+        errorMessage = nil
+        do {
+            let c = try await client.joinGroup(code: normCode, memberName: trimmed)
+            await activate(creds: c)
+        } catch {
+            isLoading = false
+            handleError(error)
+        }
+    }
+
+    public func leaveGroup() async {
+        pollTask?.cancel()
+        pollTask = nil
+        if let creds {
+            try? await client.leaveGroup(creds: creds)
+        }
+        await files.delete("family.json")
+        await files.delete("family-state.json")
+        creds = nil
+        state = nil
+        errorMessage = nil
+        rebuildMapOverlay()
+    }
+
+    public func setShareLocation(_ enabled: Bool) {
+        shareLocation = enabled
+        Task { [files] in
+            try? await files.writeJSON(FamilyPrefs(share: enabled), to: "family-prefs.json")
+        }
+    }
+
+    @discardableResult
+    public func setMeet(name: String, lon: Double, lat: Double, time: String, areaId: String?) async -> Bool {
+        guard let creds else { return false }
+        do {
+            try await client.setMeet(creds: creds, name: name, lon: lon, lat: lat, time: time, area: areaId)
+            await refresh()
+            return true
+        } catch {
+            handleError(error)
+            return false
+        }
+    }
+
+    public func clearMeet() async {
+        guard let creds else { return }
+        do {
+            try await client.clearMeet(creds: creds)
+            await refresh()
+        } catch {
+            handleError(error)
+        }
+    }
+
+    @discardableResult
+    public func addPlan(label: String, kind: String, lon: Double, lat: Double, areaId: String?) async -> Bool {
+        guard let creds else { return false }
+        do {
+            _ = try await client.addPlan(creds: creds, label: label, kind: kind, lon: lon, lat: lat, area: areaId)
+            await refresh()
+            return true
+        } catch {
+            handleError(error)
+            return false
+        }
+    }
+
+    public func togglePlan(id: String) async {
+        guard let creds, var current = state, let idx = current.plan.firstIndex(where: { $0.id == id }) else { return }
+        let nextDone = !current.plan[idx].done
+        current.plan[idx].done = nextDone
+        state = current
+        do {
+            try await client.setPlanDone(creds: creds, id: id, done: nextDone)
+            await refresh()
+        } catch {
+            handleError(error)
+        }
+    }
+
+    public func removePlan(id: String) async {
+        guard let creds else { return }
+        do {
+            try await client.removePlan(creds: creds, id: id)
+            await refresh()
+        } catch {
+            handleError(error)
+        }
+    }
+
+    public func shareLocationText(_ text: String, lon: Double, lat: Double, areaId: String?) async {
+        guard let creds else { return }
+        try? await client.shareLocation(creds: creds, text: text, lon: lon, lat: lat, area: areaId)
+    }
+
+    /// Wordt aangeroepen tijdens skidag-opname (ook op de achtergrond) om positie te delen en groepsmeldingen op te halen.
+    public func handleTrackedPoint(_ point: TrackPoint) {
+        guard let creds else { return }
+        let now = Date().timeIntervalSince1970 * 1000.0
+        if shareLocation {
+            let moved: Double
+            if let last = lastSentPos {
+                moved = CLLocation(latitude: last.lat, longitude: last.lon)
+                    .distance(from: CLLocation(latitude: point.lat, longitude: point.lon))
+            } else {
+                moved = .infinity
+            }
+            let elapsed = lastSentPos.map { now - $0.ts } ?? .infinity
+            if lastSentPos == nil || elapsed > 60_000 || (moved > 40 && elapsed > 15_000) {
+                lastSentPos = (now, point.lon, point.lat)
+                let acc = point.acc.map { Int($0.rounded()) }
+                Task { [client] in
+                    try? await client.sendPosition(creds: creds, lon: point.lon, lat: point.lat, acc: acc)
+                }
+            }
+        }
+
+        if now - lastNotificationPoll > 90_000 {
+            lastNotificationPoll = now
+            Task { [weak self, client] in
+                guard let events = try? await client.fetchNotifications(creds: creds) else { return }
+                await MainActor.run { [weak self] in
+                    self?.deliverLocalNotifications(events)
+                }
+            }
+        }
+    }
+
+    // MARK: - Interne hulpen
+
+    private func activate(creds: FamilyCredentials) async {
+        self.creds = creds
+        self.pendingInviteCode = nil
+        try? await files.writeJSON(creds, to: "family.json")
+        await refresh()
+        startPolling()
+    }
+
+    private func startPolling() {
+        pollTask?.cancel()
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refresh()
+                try? await Task.sleep(for: .seconds(20))
+            }
+        }
+    }
+
+    private func deliverLocalNotifications(_ events: [FamilyNotificationEvent]) {
+        let fresh = events.filter { $0.id > lastNotifiedEventId }.suffix(3)
+        for ev in fresh {
+            lastNotifiedEventId = max(lastNotifiedEventId, ev.id)
+            let content = UNMutableNotificationContent()
+            content.title = "Skikaart"
+            content.body = ev.text
+            content.sound = .default
+            let req = UNNotificationRequest(identifier: "skikaart-fam-\(ev.id)", content: content, trigger: nil)
+            UNUserNotificationCenter.current().add(req)
+        }
+    }
+
+    private func handleError(_ error: Error) {
+        if let famErr = error as? FamilyError {
+            if famErr.status == 401 || famErr.status == 404 {
+                Task { await leaveGroup() }
+            }
+            errorMessage = famErr.message
+        } else {
+            errorMessage = "Er ging iets mis met de familiegroep."
+        }
+    }
+
+    private func rebuildMapOverlay() {
+        guard let st = state else {
+            familyGeoJSON = MapSourcesSnapshot.emptyGeoJSON
+            activeMapMemberCount = 0
+            return
+        }
+        let now = Date().timeIntervalSince1970 * 1000.0
+        var features: [[String: Any]] = []
+        var activeCount = 0
+
+        for m in st.members where m.id != st.you {
+            guard let pos = m.pos else { continue }
+            let stale = (now - pos.ts) > 15 * 60_000
+            if !stale { activeCount += 1 }
+            features.append([
+                "type": "Feature",
+                "geometry": ["type": "Point", "coordinates": [pos.lon, pos.lat]],
+                "properties": ["name": m.name, "color": m.color, "stale": stale],
+            ])
+        }
+        if let meet = st.meet {
+            features.append([
+                "type": "Feature",
+                "geometry": ["type": "Point", "coordinates": [meet.lon, meet.lat]],
+                "properties": ["meet": true, "name": "\(meet.time) \(meet.name)"],
+            ])
+        }
+
+        let fc: [String: Any] = ["type": "FeatureCollection", "features": features]
+        if let data = try? JSONSerialization.data(withJSONObject: fc),
+           let str = String(data: data, encoding: .utf8) {
+            familyGeoJSON = str
+        } else {
+            familyGeoJSON = MapSourcesSnapshot.emptyGeoJSON
+        }
+        activeMapMemberCount = activeCount
+    }
+}

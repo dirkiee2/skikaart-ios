@@ -92,6 +92,8 @@ public final class AppModel {
     public let location = LocationService()
     public let dem = DEMStore()
     public let offline = OfflineStore()
+    public let track = TrackRecorder()
+    public let family = FamilyModel()
     private let files = FileStore.shared
     private let areaStore = AreaStore()
     private let placeStore = PlaceStore()
@@ -122,6 +124,7 @@ public final class AppModel {
     public var selectedKey: String?
     public var sheetDetent: PresentationDetent = .medium
     public var navPath: [SheetRoute] = []
+    public var active3D: Run3DPresentation?
 
     // Routeplanner & "Waar ben ik?"
     public var routeDraft = RouteDraft()
@@ -160,7 +163,13 @@ public final class AppModel {
             self.mapStyleJSON = try await skiCore.fullNativeMapStyleJSON(convention: .europe)
             self.mapStyleRevision += 1
 
+            track.onRecordedPoint = { [weak self] point in
+                self?.family.handleTrackedPoint(point)
+            }
             await offline.loadRecords()
+            await track.loadInitialState()
+            await family.loadInitialState()
+            syncFamilyOverlay()
             if let prefs: RoutePrefs = await files.readJSON("route-prefs.json", as: RoutePrefs.self) {
                 routeDraft.max = prefs.max
             }
@@ -652,10 +661,13 @@ public final class AppModel {
             let url = (try? await core.sharedLink(base: AppConstants.webBase.absoluteString, payload: payload))
                 ?? AppConstants.webBase.absoluteString
             whereAmIResult = WhereAmIResult(text: sentence, shareURL: url, lon: coord.longitude, lat: coord.latitude)
+            if family.creds != nil {
+                await family.shareLocationText(sentence, lon: coord.longitude, lat: coord.latitude, areaId: activeArea?.id)
+            }
         }
     }
 
-    // MARK: - Offline acties
+    // MARK: - Offline, Skidag, Familie & 3D
 
     public func openOffline() {
         isSearchActive = false
@@ -690,10 +702,44 @@ public final class AppModel {
         navPath = [.track]
     }
 
+    public func syncTrackOverlay() {
+        let geo = track.trackGeoJSON
+        if mapSources.trackJSON != geo {
+            mapSources.trackJSON = geo
+            mapSources.trackRev += 1
+        }
+    }
+
+    public func clearTrackOverlay() {
+        if mapSources.trackJSON != MapSourcesSnapshot.emptyGeoJSON {
+            mapSources.trackJSON = MapSourcesSnapshot.emptyGeoJSON
+            mapSources.trackRev += 1
+        }
+    }
+
+    public func syncFamilyOverlay() {
+        let geo = family.familyGeoJSON
+        if mapSources.familyJSON != geo {
+            mapSources.familyJSON = geo
+            mapSources.familyRev += 1
+        }
+    }
+
     public func openFamily(code: String? = nil) {
         isSearchActive = false
+        if let code {
+            family.pendingInviteCode = code
+        }
         sheetDetent = .large
         navPath = [.family(inviteCode: code)]
+    }
+
+    public func openRun3D(run: RunSummary, fly: Bool) {
+        guard let area = activeArea else { return }
+        let title = !run.props.name.isEmpty
+            ? run.props.name
+            : (!run.props.ref.isEmpty ? "Piste \(run.props.ref)" : "Piste")
+        active3D = Run3DPresentation(areaId: area.id, group: run.key, title: title, fly: fly)
     }
 
     public func onNavPathChanged() {
@@ -809,6 +855,12 @@ public final class AppModel {
                         if let run = runs.first(where: { $0.key == key || $0.props.ref == key }) {
                             selectRun(run)
                         }
+                    } else if sub == "vlucht", parts.count >= 4 {
+                        let key = parts[3].removingPercentEncoding ?? parts[3]
+                        if let run = runs.first(where: { $0.key == key || $0.props.ref == key }) {
+                            selectRun(run)
+                            openRun3D(run: run, fly: true)
+                        }
                     } else if sub == "lift", parts.count >= 4 {
                         let id = parts[3].removingPercentEncoding ?? parts[3]
                         if let lift = lifts.first(where: { $0.id == id || $0.props.ref == id }) {
@@ -836,6 +888,9 @@ public final class AppModel {
                 }
             }
         case "skidag":
+            if parts.count >= 2, parts[1] == "start" {
+                _ = await track.start(areaId: activeArea?.id, askNotifications: false)
+            }
             openTrack()
         case "familie":
             let code = parts.count >= 2 ? parts[1].uppercased() : nil

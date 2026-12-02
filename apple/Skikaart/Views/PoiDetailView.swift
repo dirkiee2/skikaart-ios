@@ -56,8 +56,11 @@ struct PoiDetailView: View {
                     Button {
                         model.openRoute(to: RouteEndpoint(label: poi.name, lon: poi.lon, lat: poi.lat))
                     } label: {
-                        Label("Route hierheen", systemImage: "arrow.turn.up.right")
-                            .frame(maxWidth: .infinity)
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.turn.up.right")
+                            Text("Route hierheen")
+                        }
+                        .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.regular)
@@ -72,6 +75,8 @@ struct PoiDetailView: View {
                 }
                 .padding(.vertical, 4)
             }
+
+            PlaceActionsSection(model: model, name: poi.name, kind: poi.kind, lon: poi.lon, lat: poi.lat)
 
             Section {
                 HStack {

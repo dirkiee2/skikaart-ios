@@ -1,0 +1,114 @@
+name: Native SwiftUI naar TestFlight
+
+# Bouwt, ondertekent en uploadt de native SwiftUI-app (apple/) direct naar App Store Connect / TestFlight.
+# Vereiste GitHub-geheimen (Settings › Secrets and variables › Actions):
+#   - ASC_KEY_ID       (App Store Connect API Key ID)
+#   - ASC_ISSUER_ID    (App Store Connect Issuer ID)
+#   - ASC_KEY_P8       (volledige inhoud van AuthKey_<ID>.p8)
+#   - APPLE_TEAM_ID    (10-tekens Apple Developer Team ID)
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: native-testflight
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Controleer benodigde geheimen
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID; do
+            if [ -z "${!v}" ]; then
+              echo "::error::GitHub-secret $v ontbreekt. Voeg dit toe onder Settings > Secrets and variables > Actions."
+              exit 1
+            fi
+          done
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build:core
+      - run: python3 docs/liquid-glass/scripts/check_glass.py apple --target 26.0 --strict
+
+      - name: XcodeGen & Swift-pakketten ophalen
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          cd apple && xcodegen generate
+          cd ..
+          for i in 1 2 3 4; do
+            xcodebuild -resolvePackageDependencies -project apple/Skikaart.xcodeproj -scheme Skikaart -derivedDataPath build-tf && exit 0
+            echo "Poging $i mislukt, opnieuw over 20 s"; sleep 20
+          done
+          exit 1
+
+      - name: Archiveren en uploaden naar TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          EXPORT_PLIST="$RUNNER_TEMP/ExportOptions.plist"
+          printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+
+          cat > "$EXPORT_PLIST" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>destination</key>
+            <string>upload</string>
+            <key>signingStyle</key>
+            <string>automatic</string>
+            <key>teamID</key>
+            <string>${APPLE_TEAM_ID}</string>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild archive \
+            -project apple/Skikaart.xcodeproj \
+            -scheme Skikaart \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Skikaart.xcarchive" \
+            -derivedDataPath build-tf \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -n 80
+
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Skikaart.xcarchive" \
+            -exportOptionsPlist "$EXPORT_PLIST" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -n 80
+
+      - name: Tijdelijke API-sleutel opruimen
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/ExportOptions.plist"

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Installeert de native SwiftUI-app in een iPhone-simulator en maakt licht- & donkermodus schermafdrukken.
+# Installeert de native SwiftUI-app in een iPhone-simulator en maakt licht- & donkermodus schermafdrukken
+# van alle kern-schermen (start, gebied, piste+Swift Charts, route, familie, skidag, 3D-vlucht, offline, zoeken).
 # Gebruik: scripts/simulator-native-screens.sh <pad/naar/Skikaart.app> <uitvoermap>
 set -euo pipefail
 APP="$1"
@@ -28,11 +29,13 @@ echo "Simulator (native): $DEVICE_NAME ($DEVICE) · $RUNTIME"
 xcrun simctl boot "$DEVICE" || true
 xcrun simctl bootstatus "$DEVICE" -b
 xcrun simctl status_bar "$DEVICE" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+xcrun simctl location "$DEVICE" set 46.9645,10.2985 || true
 xcrun simctl install "$DEVICE" "$APP"
-xcrun simctl privacy "$DEVICE" grant location-always "$BUNDLE" || true
+xcrun simctl privacy "$DEVICE" grant location-always "$BUNDLE" || xcrun simctl privacy "$DEVICE" grant location "$BUNDLE" || true
+xcrun simctl privacy "$DEVICE" grant notifications "$BUNDLE" 2>/dev/null || true
 
 shot() {
-  local name="$1" mode="$2" start="${3:-}" wait="${4:-12}"
+  local name="$1" mode="$2" start="${3:-}" wait="${4:-15}"
   xcrun simctl ui "$DEVICE" appearance "$mode" || true
   xcrun simctl terminate "$DEVICE" "$BUNDLE" 2>/dev/null || true
   if [ -n "$start" ]; then
@@ -48,13 +51,40 @@ shot() {
 shot 1-native-start light "" 15
 shot 2-native-ischgl light "gebied/7c2f2690d339" 18
 shot 3-native-piste light "gebied/7c2f2690d339/piste/26" 22
-shot 4-native-route light "gebied/7c2f2690d339/route/26-14" 28
-shot 5-native-dark-ischgl dark "gebied/7c2f2690d339" 15
-shot 6-native-dark-piste dark "gebied/7c2f2690d339/piste/26" 20
-shot 7-native-dark-route dark "gebied/7c2f2690d339/route/26-14" 25
-shot 8-native-zoek light "gebied/7c2f2690d339/zoek" 15
-shot 9-native-bewaar light "gebied/5372192bd888/bewaar" 25
+shot 4-native-route light "gebied/7c2f2690d339/route/26-14" 26
+shot 5-native-familie light "familie/ABC-123" 12
+
+# Skidag opnemen met gesimuleerde rit over de Idalp in Ischgl
+xcrun simctl location "$DEVICE" start --speed=8 --interval=2 46.9770,10.2930 46.9740,10.2960 46.9705,10.2990 46.9680,10.3010 46.9650,10.3040 || true
+shot 6-native-skidag light "skidag/start" 25
+xcrun simctl location "$DEVICE" clear || true
+
+shot 7-native-vlucht light "gebied/7c2f2690d339/vlucht/1" 40
+python3 - "$DEVICE" "$OUT/3d-log.txt" <<'PY' || true
+import subprocess, sys
+device, out = sys.argv[1], sys.argv[2]
+try:
+    r = subprocess.run(
+        ["xcrun", "simctl", "spawn", device, "log", "show", "--last", "2m",
+         "--predicate", 'subsystem == "nl.skikaart.app" AND category == "Run3D"', "--style", "compact"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=25,
+    )
+    lines = [ln for ln in r.stdout.splitlines() if "[3D]" in ln]
+    with open(out, "w") as f:
+        f.write("\n".join(lines[-40:]) + ("\n" if lines else ""))
+except Exception:
+    pass
+PY
+shot 8-native-bewaar light "gebied/5372192bd888/bewaar" 22
+
+# Donkere modus op alle kern-schermen
+shot 10-native-dark-ischgl dark "gebied/7c2f2690d339" 15
+shot 11-native-dark-piste dark "gebied/7c2f2690d339/piste/26" 18
+shot 12-native-dark-route dark "gebied/7c2f2690d339/route/26-14" 22
+shot 13-native-dark-familie dark "familie/ABC-123" 12
 xcrun simctl ui "$DEVICE" appearance light || true
+
+shot 14-native-zoek light "gebied/7c2f2690d339/zoek" 14
 
 RUNNING=$(xcrun simctl spawn "$DEVICE" launchctl list 2>/dev/null || true)
 if printf '%s\n' "$RUNNING" | grep -q "$BUNDLE"; then

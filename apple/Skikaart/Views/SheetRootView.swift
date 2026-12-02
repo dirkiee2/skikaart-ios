@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Wortel van de altijd-open systeemsheet: één `NavigationStack` met zoeken, Welkom, Gebied en secundaire schermen.
+/// Wortel van de altijd-open systeemsheet: één `NavigationStack` met alle schermen en de 3D-`fullScreenCover`.
 struct SheetRootView: View {
     @Bindable var model: AppModel
 
@@ -37,6 +37,9 @@ struct SheetRootView: View {
         }
         .onChange(of: model.navPath) { _, _ in
             model.onNavPathChanged()
+        }
+        .fullScreenCover(item: $model.active3D) { presentation in
+            Run3DView(presentation: presentation)
         }
     }
 
@@ -81,29 +84,9 @@ struct SheetRootView: View {
         case .offline:
             OfflineView(model: model)
         case .track:
-            PlaceholderFeatureView(
-                title: "Mijn skidag",
-                symbol: "figure.skiing.downhill",
-                message: "Skidag-opname wordt in fase 7 geactiveerd."
-            )
-        case .family:
-            PlaceholderFeatureView(
-                title: "Familie",
-                symbol: "person.2.fill",
-                message: "Familie delen wordt in fase 8 geactiveerd."
-            )
+            TrackView(model: model)
+        case let .family(inviteCode):
+            FamilyView(model: model, initialInviteCode: inviteCode)
         }
-    }
-}
-
-private struct PlaceholderFeatureView: View {
-    let title: String
-    let symbol: String
-    let message: String
-
-    var body: some View {
-        ContentUnavailableView(title, systemImage: symbol, description: Text(message))
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
     }
 }

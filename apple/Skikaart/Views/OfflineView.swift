@@ -164,16 +164,22 @@ struct OfflineView: View {
                 Button {
                     model.retryActiveAreaOfflineMissing()
                 } label: {
-                    Label("Ontbrekende delen opnieuw", systemImage: "arrow.clockwise")
-                        .frame(maxWidth: .infinity)
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.clockwise")
+                        Text("Ontbrekende delen opnieuw")
+                    }
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
 
                 Button {
                     model.saveActiveAreaOffline()
                 } label: {
-                    Label("Alles bijwerken", systemImage: "arrow.down.circle")
-                        .frame(maxWidth: .infinity)
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.down.circle")
+                        Text("Alles bijwerken")
+                    }
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
 
@@ -182,8 +188,11 @@ struct OfflineView: View {
                 Button {
                     model.saveActiveAreaOffline()
                 } label: {
-                    Label("Bijwerken", systemImage: "arrow.clockwise")
-                        .frame(maxWidth: .infinity)
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.clockwise")
+                        Text("Bijwerken")
+                    }
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
 
@@ -192,8 +201,11 @@ struct OfflineView: View {
                 Button {
                     model.saveActiveAreaOffline()
                 } label: {
-                    Label("Bewaar voor offline", systemImage: "arrow.down.circle.fill")
-                        .frame(maxWidth: .infinity)
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.down.circle.fill")
+                        Text("Bewaar voor offline")
+                    }
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
             }
@@ -205,8 +217,11 @@ struct OfflineView: View {
         Button(role: .destructive) {
             confirmDelete = true
         } label: {
-            Label("Verwijder offline kaart", systemImage: "trash")
-                .frame(maxWidth: .infinity)
+            HStack(spacing: 6) {
+                Image(systemName: "trash")
+                Text("Verwijder offline kaart")
+            }
+            .frame(maxWidth: .infinity)
         }
         .confirmationDialog(
             "Offline kaart van \(area.n) verwijderen?",
