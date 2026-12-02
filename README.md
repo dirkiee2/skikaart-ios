@@ -81,12 +81,26 @@ ongetekende `Skikaart.ipa` (plus automatische simulator-schermafdrukken in artif
 **Schermafdrukken**). Gebruik die `.ipa` bij voorkeur niet met Sideloadly maar gebruik de
 officiële TestFlight-route hierboven.
 
+## Native SwiftUI-app (iOS 26+ Liquid Glass)
+
+In [`apple/`](apple/) staat de volledige native SwiftUI-herschrijving voor **iOS 26.0+** (met echt Liquid Glass,
+MapLibre Native iOS via SPM, Swift Charts-hoogteprofielen, `SkiCore` in Apple JavaScriptCore en ondersteuning voor
+lichte én donkere modus).
+
+- Elke push/PR draait automatisch de `native`-job in `.github/workflows/ios.yml` (Swift Testing gouden tests +
+  `TrackStatsTests`, Release-simulatorbuild en schermafdrukken in artifact **Schermafdrukken-native**) én de
+  Liquid Glass-linter (`python3 docs/liquid-glass/scripts/check_glass.py apple --target 26.0 --strict`).
+- Zodra het betaalde Apple Developer-account actief is, kun je de native app met 1 klik naar TestFlight sturen via
+  **Actions › Native SwiftUI naar TestFlight › Run workflow** (`.github/workflows/native-testflight.yml`).
+  Voeg daarvoor eenmalig de vier GitHub-geheimen toe (*Settings › Secrets and variables › Actions*):
+  `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (inhoud van het `.p8`-bestand) en `APPLE_TEAM_ID`.
+
 ## Zelf bouwen
 
-Elke push naar `main` of PR draait typecheck, tests, `expo-doctor` en maakt schermafdrukken in de
-iPhone-simulator (`.github/workflows/ios.yml`, artifact **Schermafdrukken**).
+Elke push naar `main` of PR draait typecheck, tests, `expo-doctor`, de Liquid Glass-linter en maakt schermafdrukken in
+de iPhone-simulator (`.github/workflows/ios.yml`, artifacts **Schermafdrukken** en **Schermafdrukken-native**).
 
-Lokaal: `npm ci`, `npx tsc --noEmit`, `npm test`. De code in `shared/` komt uit de web-app
+Lokaal: `npm ci`, `npm run build:core`, `npx tsc --noEmit`, `npm test`. De code in `shared/` komt uit de web-app
 (`node scripts/sync-shared.mjs <pad-naar-Ski-app>`); pas die daar aan.
 
 ## Bronnen

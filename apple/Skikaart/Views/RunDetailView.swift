@@ -69,6 +69,33 @@ struct RunDetailView: View {
                     }
                 }
                 .padding(.vertical, 4)
+
+                HStack(spacing: 10) {
+                    Button {
+                        model.openRun3D(run: run, fly: false)
+                    } label: {
+                        Label("Bekijk in 3D", systemImage: "cube")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+
+                    Button {
+                        model.openRun3D(run: run, fly: true)
+                    } label: {
+                        Label("Vlieg eroverheen", systemImage: "airplane")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+                }
+                .padding(.vertical, 2)
+            }
+
+            if let ep = startEndpoint {
+                PlaceActionsSection(model: model, name: titleText, kind: "run", lon: ep.lon, lat: ep.lat)
+            } else if run.midpoint.count >= 2 {
+                PlaceActionsSection(model: model, name: titleText, kind: "run", lon: run.midpoint[0], lat: run.midpoint[1])
             }
 
             Section {

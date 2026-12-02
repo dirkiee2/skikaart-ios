@@ -4,6 +4,7 @@ import SwiftUI
 struct MapScreen: View {
     @State private var model = AppModel()
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
     let launchTarget: String?
 
     var body: some View {
@@ -18,7 +19,7 @@ struct MapScreen: View {
                         sources: model.mapSources,
                         selectedKey: model.selectedKey,
                         colorFilterHex: model.colorFilterHex,
-                        showUserLocation: model.location.showsUserLocation,
+                        showUserLocation: model.location.showsUserLocation || model.track.isRecording,
                         isPickingRoutePoint: model.routeDraft.mapPickActive,
                         sheetBottomInset: bottomInset,
                         cameraCommand: model.cameraCommand,
@@ -52,8 +53,8 @@ struct MapScreen: View {
                 }
 
                 MapControlsView(
-                    isTracking: false,
-                    familyCount: 0,
+                    isTracking: model.track.isRecording,
+                    familyCount: model.family.activeMapMemberCount,
                     hasActiveArea: model.activeArea != nil,
                     onTrack: { model.openTrack() },
                     onFamily: { model.openFamily() },
@@ -87,6 +88,16 @@ struct MapScreen: View {
             guard let newTarget, !newTarget.isEmpty else { return }
             Task {
                 await model.handleDeepLink(newTarget)
+            }
+        }
+        .onChange(of: model.family.familyGeoJSON) { _, _ in
+            model.syncFamilyOverlay()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            let active = (phase == .active)
+            model.family.setSceneActive(active)
+            if active {
+                Task { await model.track.loadDay(model.track.selectedDate) }
             }
         }
     }

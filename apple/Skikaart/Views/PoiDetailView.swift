@@ -73,6 +73,8 @@ struct PoiDetailView: View {
                 .padding(.vertical, 4)
             }
 
+            PlaceActionsSection(model: model, name: poi.name, kind: poi.kind, lon: poi.lon, lat: poi.lat)
+
             Section {
                 HStack {
                     MetricColumn(label: "Hoogte", value: elevation.map { "\($0) m" } ?? "…")
