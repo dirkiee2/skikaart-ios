@@ -2,19 +2,21 @@ import { useMemo, useState } from "react";
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { filterLifts, filterRuns } from "../../shared/data/groups";
+import { searchPois } from "../../shared/data/pois";
 import { searchAreas } from "../../shared/data/skiAreas";
 import { areaPlace } from "../../shared/ui/labels";
-import { useApp } from "../state";
-import { C, shadow } from "../theme";
 import { LiftRow, PoiRow, RunRow } from "../screens/Area";
-import { searchPois } from "../../shared/data/pois";
 import { AreaRow } from "../screens/Welcome";
-import { IconClose, IconSearch } from "./icons";
-import { SectionTitle } from "./kit";
+import { useApp } from "../state";
+import { curve, R, useTheme } from "../theme";
+import { GlassSurface } from "./Glass";
+import { IconClear, IconSearch } from "./icons";
+import { Group, SectionTitle } from "./kit";
 
 /** Eén zoekbalk bovenin: skigebieden, en binnen een gebied ook pistes (op nummer of naam) en liften. */
 export function SearchBar() {
   const { s, a } = useApp();
+  const { c, shadow } = useTheme();
   const insets = useSafeAreaInsets();
   const [q, setQ] = useState("");
   const [focus, setFocus] = useState(false);
@@ -42,76 +44,112 @@ export function SearchBar() {
 
   return (
     <View style={[styles.wrap, { top: insets.top + 8 }]} pointerEvents="box-none">
-      <View style={[styles.bar, shadow]}>
-        <IconSearch />
-        <TextInput
-          testID="search"
-          value={q}
-          onChangeText={setQ}
-          onFocus={() => setFocus(true)}
-          placeholder={inArea ? "Zoek piste, lift, hut of gebied" : "Zoek skigebied of dorp"}
-          placeholderTextColor={C.ink3}
-          style={styles.input}
-          autoCorrect={false}
-          autoCapitalize="none"
-          returnKeyType="search"
-          clearButtonMode="never"
-        />
-        {q || focus ? (
-          <Pressable onPress={done} hitSlop={10} accessibilityLabel="Zoeken sluiten">
-            <IconClose size={16} color={C.ink3} />
-          </Pressable>
-        ) : null}
+      <View style={shadow}>
+        <GlassSurface interactive style={styles.bar}>
+          <IconSearch size={18} color={c.ink3} />
+          <TextInput
+            testID="search"
+            value={q}
+            onChangeText={setQ}
+            onFocus={() => setFocus(true)}
+            placeholder={inArea ? "Zoek piste, lift, hut of gebied" : "Zoek skigebied of dorp"}
+            placeholderTextColor={c.ink3}
+            style={[styles.input, { color: c.ink }]}
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+            clearButtonMode="never"
+          />
+          {q || focus ? (
+            <Pressable
+              onPress={done}
+              hitSlop={8}
+              style={styles.clearBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Zoeken sluiten"
+            >
+              <IconClear size={20} color={c.ink3} />
+            </Pressable>
+          ) : null}
+        </GlassSurface>
       </View>
       {open ? (
-        <View style={[styles.results, shadow]}>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 10 }}>
-            {nothing ? <Text style={styles.empty}>Niets gevonden voor “{q.trim()}”.</Text> : null}
-            {results.runs.length ? <SectionTitle>Pistes</SectionTitle> : null}
-            {results.runs.map((g) => (
-              <RunRow
-                key={g.key}
-                g={g}
-                onPress={() => {
-                  done();
-                  a.select({ kind: "run", group: g.key });
-                }}
-              />
-            ))}
-            {results.lifts.length ? <SectionTitle>Liften</SectionTitle> : null}
-            {results.lifts.map((l) => (
-              <LiftRow
-                key={l.properties.id}
-                l={l}
-                onPress={() => {
-                  done();
-                  a.select({ kind: "lift", id: l.properties.id });
-                }}
-              />
-            ))}
-            {results.places.length ? <SectionTitle>Plekken</SectionTitle> : null}
-            {results.places.map((p) => (
-              <PoiRow
-                key={p.id}
-                p={p}
-                onPress={() => {
-                  done();
-                  a.select({ kind: "poi", poi: p });
-                }}
-              />
-            ))}
-            {results.areas.length ? <SectionTitle>{inArea ? "Andere skigebieden" : "Skigebieden"}</SectionTitle> : null}
-            {results.areas.map((area) => (
-              <AreaRow
-                key={area.id}
-                area={area}
-                sub={areaPlace(area)}
-                onPress={() => {
-                  done();
-                  a.openArea(area);
-                }}
-              />
-            ))}
+        <View style={[curve, styles.results, shadow, { backgroundColor: c.sheet, borderColor: c.line }]}>
+          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 14 }}>
+            {nothing ? <Text style={[styles.empty, { color: c.ink2 }]}>Niets gevonden voor “{q.trim()}”.</Text> : null}
+            {results.runs.length ? (
+              <>
+                <SectionTitle>Pistes</SectionTitle>
+                <Group>
+                  {results.runs.map((g, i) => (
+                    <RunRow
+                      key={g.key}
+                      g={g}
+                      last={i === results.runs.length - 1}
+                      onPress={() => {
+                        done();
+                        a.select({ kind: "run", group: g.key });
+                      }}
+                    />
+                  ))}
+                </Group>
+              </>
+            ) : null}
+            {results.lifts.length ? (
+              <>
+                <SectionTitle>Liften</SectionTitle>
+                <Group>
+                  {results.lifts.map((l, i) => (
+                    <LiftRow
+                      key={l.properties.id}
+                      l={l}
+                      last={i === results.lifts.length - 1}
+                      onPress={() => {
+                        done();
+                        a.select({ kind: "lift", id: l.properties.id });
+                      }}
+                    />
+                  ))}
+                </Group>
+              </>
+            ) : null}
+            {results.places.length ? (
+              <>
+                <SectionTitle>Plekken</SectionTitle>
+                <Group>
+                  {results.places.map((p, i) => (
+                    <PoiRow
+                      key={p.id}
+                      p={p}
+                      last={i === results.places.length - 1}
+                      onPress={() => {
+                        done();
+                        a.select({ kind: "poi", poi: p });
+                      }}
+                    />
+                  ))}
+                </Group>
+              </>
+            ) : null}
+            {results.areas.length ? (
+              <>
+                <SectionTitle>{inArea ? "Andere skigebieden" : "Skigebieden"}</SectionTitle>
+                <Group>
+                  {results.areas.map((area, i) => (
+                    <AreaRow
+                      key={area.id}
+                      area={area}
+                      sub={areaPlace(area)}
+                      last={i === results.areas.length - 1}
+                      onPress={() => {
+                        done();
+                        a.openArea(area);
+                      }}
+                    />
+                  ))}
+                </Group>
+              </>
+            ) : null}
           </ScrollView>
         </View>
       ) : null}
@@ -121,8 +159,9 @@ export function SearchBar() {
 
 const styles = StyleSheet.create({
   wrap: { position: "absolute", left: 12, right: 12, zIndex: 20 },
-  bar: { flexDirection: "row", alignItems: "center", gap: 10, height: 50, borderRadius: 25, paddingHorizontal: 16, backgroundColor: C.glass },
-  input: { flex: 1, fontSize: 17, color: C.ink, height: 50 },
-  results: { marginTop: 8, maxHeight: 420, borderRadius: 18, backgroundColor: C.paper, overflow: "hidden" },
-  empty: { paddingVertical: 16, fontSize: 15, color: C.ink2 },
+  bar: { flexDirection: "row", alignItems: "center", gap: 10, height: 50, borderRadius: R.pill, paddingLeft: 16, paddingRight: 6 },
+  input: { flex: 1, fontSize: 17, height: 50 },
+  clearBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  results: { marginTop: 8, maxHeight: 420, borderRadius: R.card, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
+  empty: { paddingVertical: 16, paddingHorizontal: 4, fontSize: 15 },
 });

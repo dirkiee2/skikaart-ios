@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, AppState, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, AppState, StyleSheet, Text, View } from "react-native";
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { densify } from "../../shared/data/elevation";
-import { runKind } from "../../shared/ui/labels";
-import * as fmt from "../../shared/ui/format";
 import type { AreaData, RunConvention } from "../../shared/types";
+import * as fmt from "../../shared/ui/format";
+import { runKind } from "../../shared/ui/labels";
 import { useApp } from "../state";
-import { C } from "../theme";
-import { analyzeDay, duration, kmh, type DayStats, type Segment, type TrackPoint } from "../tracking/stats";
+import { useTheme } from "../theme";
 import { isTracking, listDays, onNewPoints, readDay, startTracking, stopTracking, today } from "../tracking/recorder";
-import { Button, Card, Fine, Metric, Notice, SectionTitle, Title } from "../ui/kit";
+import { analyzeDay, duration, kmh, type DayStats, type Segment, type TrackPoint } from "../tracking/stats";
+import { haptic } from "../ui/haptics";
+import { Button, Card, Fine, Group, Metric, Notice, Row, SectionTitle, Title } from "../ui/kit";
 import { CloseButton } from "./Area";
 
 /** Welke piste bij een afdaling hoort: de piste waar de meeste punten dichtbij (40 m) liggen. */
@@ -66,6 +68,21 @@ export function useDay(date: string) {
   return points;
 }
 
+function LiveDot() {
+  const { c } = useTheme();
+  const reduced = useReducedMotion();
+  const pulse = useSharedValue(1);
+  useEffect(() => {
+    if (reduced) {
+      pulse.value = 1;
+      return;
+    }
+    pulse.value = withRepeat(withTiming(0.3, { duration: 900 }), -1, true);
+  }, [reduced, pulse]);
+  const anim = useAnimatedStyle(() => ({ opacity: pulse.value }));
+  return <Animated.View style={[styles.liveDot, { backgroundColor: c.danger }, anim]} />;
+}
+
 export function TrackHead() {
   const { a } = useApp();
   return (
@@ -78,6 +95,7 @@ export function TrackHead() {
 
 export function TrackBody() {
   const { s, a, mapData } = useApp();
+  const { c } = useTheme();
   const [date, setDate] = useState(today());
   const [days, setDays] = useState<string[]>([]);
   const [active, setActive] = useState(false);
@@ -96,11 +114,13 @@ export function TrackBody() {
   const toggle = async () => {
     if (active) {
       await stopTracking();
+      haptic.medium();
       setActive(false);
       return;
     }
     const r = await startTracking(s.area?.id ?? null);
     if (r === "no-permission") return Alert.alert("Geen locatie", "Zet locatie aan voor de Skikaart in Instellingen › Privacy › Locatievoorzieningen.");
+    haptic.medium();
     if (r === "foreground-only")
       Alert.alert(
         "Alleen met de app open",
@@ -111,6 +131,7 @@ export function TrackBody() {
   };
 
   const isToday = date === today();
+  const prevDays = days.filter((d) => d !== date);
   return (
     <View>
       {isToday ? (
@@ -118,52 +139,72 @@ export function TrackBody() {
           label={active ? "Stop met opnemen" : "Start skidag"}
           kind={active ? "danger" : "primary"}
           onPress={toggle}
-          style={active ? styles.stop : undefined}
           testID="track-toggle"
         />
       ) : (
         <Button kind="secondary" label="Naar vandaag" onPress={() => setDate(today())} />
       )}
-      {active && isToday ? <Text style={styles.live}>● Bezig met opnemen{stats.endT ? ` · laatste punt ${time(stats.endT)}` : ""}</Text> : null}
+      {active && isToday ? (
+        <View style={styles.liveRow}>
+          <LiveDot />
+          <Text style={[styles.live, { color: c.danger }]}>
+            Bezig met opnemen{stats.endT ? ` · laatste punt ${time(stats.endT)}` : ""}
+          </Text>
+        </View>
+      ) : null}
 
       <SectionTitle>{isToday ? "Vandaag" : dateLong(date)}</SectionTitle>
       {points.length < 3 ? (
         <Notice>{isToday ? "Nog niets opgenomen. Tik op “Start skidag” als je de piste op gaat." : "Geen gegevens voor deze dag."}</Notice>
       ) : (
         <>
-          <Card style={styles.grid}>
-            <Metric label="Afdalingen" value={String(stats.runs.length)} />
-            <Metric label="Skiën" value={fmt.distance(stats.skiMeters)} />
-            <Metric label="Hoogtemeters" value={`${fmt.count(Math.round(stats.vertical))} m`} />
-          </Card>
-          <Card style={styles.grid}>
-            <Metric label="Topsnelheid" value={kmh(stats.topSpeed)} />
-            <Metric label="Liften" value={String(stats.lifts.length)} />
-            <Metric label="Op de latten" value={duration(stats.skiSeconds)} />
-          </Card>
-          {stats.runs.length ? <SectionTitle>Afdalingen</SectionTitle> : null}
-          {stats.runs.map((r, i) => (
-            <View key={i} style={styles.run}>
-              <Text style={styles.runNum}>{i + 1}</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.runTitle}>{names.get(r) ?? "Afdaling"}</Text>
-                <Text style={styles.runSub}>
-                  {time(r.startT)} · {fmt.distance(r.meters)} · {Math.round(r.vertical)} m omlaag · max {kmh(r.topSpeed)}
-                </Text>
-              </View>
+          <Card style={{ gap: 14 }}>
+            <View style={styles.grid}>
+              <Metric label="Afdalingen" value={String(stats.runs.length)} />
+              <Metric label="Skiën" value={fmt.distance(stats.skiMeters)} />
+              <Metric label="Hoogtemeters" value={`${fmt.count(Math.round(stats.vertical))} m`} />
             </View>
-          ))}
+            <View style={[styles.gridSep, { backgroundColor: c.line }]} />
+            <View style={styles.grid}>
+              <Metric label="Topsnelheid" value={kmh(stats.topSpeed)} />
+              <Metric label="Liften" value={String(stats.lifts.length)} />
+              <Metric label="Op de latten" value={duration(stats.skiSeconds)} />
+            </View>
+          </Card>
+          {stats.runs.length ? (
+            <>
+              <SectionTitle>Afdalingen</SectionTitle>
+              <Group>
+                {stats.runs.map((r, i) => (
+                  <View key={i} style={styles.run}>
+                    <View style={[styles.runNum, { backgroundColor: c.track }]}>
+                      <Text style={[styles.runNumText, { color: c.ink2 }]}>{i + 1}</Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.runTitle, { color: c.ink }]}>{names.get(r) ?? "Afdaling"}</Text>
+                      <Text style={[styles.runSub, { color: c.ink3 }]}>
+                        {time(r.startT)} · {fmt.distance(r.meters)} · {Math.round(r.vertical)} m omlaag · max {kmh(r.topSpeed)}
+                      </Text>
+                    </View>
+                    {i < stats.runs.length - 1 ? <View pointerEvents="none" style={[styles.runDivider, { backgroundColor: c.line }]} /> : null}
+                  </View>
+                ))}
+              </Group>
+            </>
+          ) : null}
         </>
       )}
 
-      {days.filter((d) => d !== date).length ? <SectionTitle>Eerdere dagen</SectionTitle> : null}
-      {days
-        .filter((d) => d !== date)
-        .map((d) => (
-          <Pressable key={d} onPress={() => setDate(d)} style={styles.dayRow}>
-            <Text style={styles.runTitle}>{dateLong(d)}</Text>
-          </Pressable>
-        ))}
+      {prevDays.length ? (
+        <>
+          <SectionTitle>Eerdere dagen</SectionTitle>
+          <Group>
+            {prevDays.map((d, i) => (
+              <Row key={d} title={dateLong(d)} chevron last={i === prevDays.length - 1} onPress={() => setDate(d)} />
+            ))}
+          </Group>
+        </>
+      ) : null}
       <Fine>
         De app gebruikt GPS zolang je opneemt; dat kost batterij. Met “Altijd” als locatietoestemming gaat het door met je telefoon in je zak, en krijg je
         dan ook meldingen van de familie.
@@ -174,12 +215,15 @@ export function TrackBody() {
 
 const styles = StyleSheet.create({
   headRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
-  stop: { backgroundColor: "#fdecee" },
-  live: { marginTop: 8, color: C.danger, fontWeight: "700" },
+  liveRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 10, paddingHorizontal: 4 },
+  liveDot: { width: 9, height: 9, borderRadius: 4.5 },
+  live: { fontSize: 14, fontWeight: "700", fontVariant: ["tabular-nums"] },
   grid: { flexDirection: "row", gap: 8 },
-  run: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
-  runNum: { width: 26, height: 26, borderRadius: 13, backgroundColor: C.track, textAlign: "center", lineHeight: 26, fontWeight: "800", color: C.ink2, overflow: "hidden" },
-  runTitle: { fontSize: 15, fontWeight: "700", color: C.ink },
-  runSub: { fontSize: 13, color: C.ink3 },
-  dayRow: { paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
+  gridSep: { height: StyleSheet.hairlineWidth },
+  run: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 11 },
+  runNum: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  runNumText: { fontSize: 13, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  runTitle: { fontSize: 15, fontWeight: "700" },
+  runSub: { fontSize: 13, marginTop: 1, fontVariant: ["tabular-nums"] },
+  runDivider: { position: "absolute", bottom: 0, left: 54, right: 0, height: StyleSheet.hairlineWidth },
 });

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import {
   estimateMB,
   isOfflineFull,
@@ -12,7 +13,9 @@ import {
   type OfflineRecord,
 } from "../data/offline";
 import { useApp } from "../state";
-import { C } from "../theme";
+import { curve, R, useTheme } from "../theme";
+import { haptic } from "../ui/haptics";
+import { IconCheckCircle, IconDownload, IconWarnCircle } from "../ui/icons";
 
 const dateNl = (ts: number) => new Date(ts).toLocaleDateString("nl-NL", { day: "numeric", month: "long" });
 const mb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1048576))} MB`;
@@ -20,11 +23,14 @@ const mb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1048576))} MB`;
 /** Kaartje "Offline": bewaar het hele gebied, met voortgang; later bijwerken, aanvullen of verwijderen. */
 export function OfflineCard() {
   const { s } = useApp();
+  const { c } = useTheme();
+  const reduced = useReducedMotion();
   const area = s.area!;
   const [rec, setRec] = useState<OfflineRecord | null>(null);
   const [progress, setProgress] = useState<OfflineProgress | null>(null);
   const [mode, setMode] = useState<"full" | "missing">("full");
   const [error, setError] = useState<string | null>(null);
+  const barPct = useSharedValue(0);
 
   useEffect(() => {
     let alive = true;
@@ -47,9 +53,12 @@ export function OfflineCard() {
       (r) => {
         setRec(r);
         setProgress(null);
+        if (isOfflineFull(r)) haptic.success();
+        else haptic.error();
       },
       (err: Error) => {
         setProgress(null);
+        haptic.error();
         if (hadValid) {
           setError(`Bijwerken is niet gelukt (${err.message}). Je eerder bewaarde versie van ${dateNl(hadValid.savedAt)} blijft gewoon werken.`);
         } else {
@@ -127,37 +136,64 @@ export function OfflineCard() {
         : 15 + progress.percent * 0.85
     : 0;
 
+  useEffect(() => {
+    const clamped = Math.min(100, Math.max(0, pct));
+    barPct.value = reduced ? clamped : withTiming(clamped, { duration: 220 });
+  }, [pct, reduced, barPct]);
+
+  const barStyle = useAnimatedStyle(() => ({
+    width: `${barPct.value}%`,
+  }));
+
+  const cardBg = isFull && !progress ? c.okBg : isPartial && !progress ? c.warnBg : c.paper;
+  const cardBorder = isFull && !progress ? c.okBorder : isPartial && !progress ? c.warnBorder : c.line;
+
   return (
     <View style={{ marginBottom: 12 }}>
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
-        style={[styles.card, isFull && !progress && styles.saved, isPartial && !progress && styles.partial]}
+        style={({ pressed }) => [
+          curve,
+          styles.card,
+          { backgroundColor: cardBg, borderColor: cardBorder },
+          pressed && !progress && { opacity: 0.85 },
+        ]}
         testID="offline-save"
       >
-        <Text style={[styles.icon, isPartial && !progress && styles.iconWarn]}>
-          {isFull && !progress ? "✓" : isPartial && !progress ? "!" : "↓"}
-        </Text>
+        <View style={styles.iconWrap}>
+          {isFull && !progress ? (
+            <IconCheckCircle
+              size={28}
+              color={c.ok}
+              animationSpec={reduced ? undefined : { effect: { type: "bounce" } }}
+            />
+          ) : isPartial && !progress ? (
+            <IconWarnCircle size={26} color={c.warn} />
+          ) : (
+            <IconDownload size={26} color={c.focus} />
+          )}
+        </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>{title}</Text>
-          <Text style={styles.sub}>{sub}</Text>
+          <Text style={[styles.title, { color: c.ink }]}>{title}</Text>
+          <Text style={[styles.sub, { color: c.ink3 }]}>{sub}</Text>
           {progress ? (
-            <View style={styles.track}>
-              <View style={[styles.bar, { width: `${Math.min(100, pct)}%` }]} />
+            <View style={[styles.track, { backgroundColor: c.track }]}>
+              <Animated.View style={[styles.bar, { backgroundColor: c.focus }, barStyle]} />
             </View>
           ) : null}
         </View>
       </Pressable>
       {error ? (
         <View style={styles.errorRow}>
-          <Text style={styles.error}>{error}</Text>
+          <Text style={[styles.error, { color: c.warn }]}>{error}</Text>
           <Pressable
             onPress={() => runSave(isPartial)}
             accessibilityRole="button"
-            style={styles.retryBtn}
+            style={[curve, styles.retryBtn, { backgroundColor: c.warnBg, borderColor: c.warnBorder }]}
             testID="offline-retry"
           >
-            <Text style={styles.retryText}>Opnieuw</Text>
+            <Text style={[styles.retryText, { color: c.warn }]}>Opnieuw</Text>
           </Pressable>
         </View>
       ) : null}
@@ -166,17 +202,14 @@ export function OfflineCard() {
 }
 
 const styles = StyleSheet.create({
-  card: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 14, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
-  saved: { backgroundColor: C.okBg, borderColor: "#bfe3cb" },
-  partial: { backgroundColor: C.warnBg, borderColor: "#f2cfa0" },
-  icon: { width: 32, height: 32, borderRadius: 16, textAlign: "center", lineHeight: 32, fontSize: 18, fontWeight: "800", color: "#fff", backgroundColor: C.ink, overflow: "hidden" },
-  iconWarn: { backgroundColor: C.warn },
-  title: { fontSize: 15, fontWeight: "700", color: C.ink },
-  sub: { fontSize: 13, color: C.ink3, marginTop: 1 },
-  track: { height: 6, borderRadius: 3, backgroundColor: C.track, marginTop: 8, overflow: "hidden" },
-  bar: { height: 6, backgroundColor: C.ink },
-  errorRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 6 },
-  error: { flex: 1, fontSize: 13, color: C.warn },
-  retryBtn: { minHeight: 36, justifyContent: "center", paddingHorizontal: 12, borderRadius: 10, backgroundColor: C.warnBg },
-  retryText: { fontSize: 13, fontWeight: "700", color: C.warn },
+  card: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: R.card, borderWidth: StyleSheet.hairlineWidth },
+  iconWrap: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
+  title: { fontSize: 15, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  sub: { fontSize: 13, marginTop: 2 },
+  track: { height: 6, borderRadius: 3, marginTop: 8, overflow: "hidden" },
+  bar: { height: 6, borderRadius: 3 },
+  errorRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8, paddingHorizontal: 2 },
+  error: { flex: 1, fontSize: 13, lineHeight: 18 },
+  retryBtn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
+  retryText: { fontSize: 14, fontWeight: "700" },
 });

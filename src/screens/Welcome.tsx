@@ -1,15 +1,16 @@
 import * as Location from "expo-location";
 import { useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { nearestArea } from "../../shared/data/skiAreas";
 import { distanceMeters } from "../../shared/data/elevation";
-import { areaPlace, composition } from "../../shared/ui/labels";
-import * as fmt from "../../shared/ui/format";
+import { nearestArea } from "../../shared/data/skiAreas";
 import type { SkiArea } from "../../shared/types";
+import * as fmt from "../../shared/ui/format";
+import { areaPlace, composition } from "../../shared/ui/labels";
 import { useApp } from "../state";
-import { C } from "../theme";
+import { useTheme } from "../theme";
 import { IconLocate } from "../ui/icons";
-import { Button, Fine, Notice, Row, SectionTitle, Title } from "../ui/kit";
+import { Button, Fine, Group, Notice, Row, SectionTitle, Title } from "../ui/kit";
+import { SkeletonList } from "../ui/Skeleton";
 
 export function MixBar({ area, height = 6 }: { area: SkiArea; height?: number }) {
   const comp = composition(area);
@@ -23,14 +24,30 @@ export function MixBar({ area, height = 6 }: { area: SkiArea; height?: number })
   );
 }
 
-export function AreaRow({ area, sub, onPress }: { area: SkiArea; sub?: string; onPress: () => void }) {
+export function AreaRow({
+  area,
+  sub,
+  mix,
+  last,
+  onPress,
+}: {
+  area: SkiArea;
+  sub?: string;
+  mix?: boolean;
+  last?: boolean;
+  onPress: () => void;
+}) {
+  const { c } = useTheme();
   return (
     <Row
       testID={`area-${area.id}`}
       title={area.n}
       sub={sub ?? areaPlace(area)}
+      below={mix ? <MixBar area={area} height={4} /> : undefined}
+      chevron
+      last={last}
       onPress={onPress}
-      right={<Text style={styles.km}>{fmt.km(area.km)}</Text>}
+      right={<Text style={[styles.km, { color: c.ink2 }]}>{fmt.km(area.km)}</Text>}
     />
   );
 }
@@ -41,6 +58,7 @@ export function WelcomeHead() {
 
 export function WelcomeBody() {
   const { s, a } = useApp();
+  const { c } = useTheme();
   const [near, setNear] = useState<{ status: "idle" | "busy" | "error"; msg?: string }>({ status: "idle" });
   const biggest = useMemo(() => (s.index ? [...s.index.areas].sort((x, y) => y.km - x.km).slice(0, 15) : []), [s.index]);
   const nearby = useMemo(() => {
@@ -76,13 +94,13 @@ export function WelcomeBody() {
         <Button label="Opnieuw proberen" onPress={a.retryIndex} />
       </View>
     );
-  if (!s.index) return <Notice busy>Skigebieden laden…</Notice>;
+  if (!s.index) return <SkeletonList rows={6} />;
   return (
     <View>
       <Button
         label={near.status === "busy" ? "Locatie zoeken…" : "Skigebieden bij mij in de buurt"}
         kind="secondary"
-        icon={<IconLocate size={16} />}
+        icon={<IconLocate size={16} color={c.focus} />}
         onPress={locate}
         disabled={near.status === "busy"}
         testID="locate-near"
@@ -91,25 +109,30 @@ export function WelcomeBody() {
       {nearby.length ? (
         <>
           <SectionTitle>Dichtbij</SectionTitle>
-          {nearby.map(({ area, km }) => (
-            <AreaRow key={area.id} area={area} sub={`${fmt.distance(km * 1000)} · ${areaPlace(area)}`} onPress={() => a.openArea(area)} />
-          ))}
+          <Group>
+            {nearby.map(({ area, km }, i) => (
+              <AreaRow
+                key={area.id}
+                area={area}
+                sub={`${fmt.distance(km * 1000)} · ${areaPlace(area)}`}
+                last={i === nearby.length - 1}
+                onPress={() => a.openArea(area)}
+              />
+            ))}
+          </Group>
         </>
       ) : null}
       <SectionTitle>Grootste skigebieden</SectionTitle>
-      {biggest.map((area) => (
-        <View key={area.id}>
-          <AreaRow area={area} onPress={() => a.openArea(area)} />
-          <View style={{ marginTop: -10, marginBottom: 8 }}>
-            <MixBar area={area} height={4} />
-          </View>
-        </View>
-      ))}
+      <Group>
+        {biggest.map((area, i) => (
+          <AreaRow key={area.id} area={area} mix last={i === biggest.length - 1} onPress={() => a.openArea(area)} />
+        ))}
+      </Group>
       <Fine>Kaartgegevens © OpenStreetMap-bijdragers, OpenSkiMap.org en OpenFreeMap.</Fine>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  km: { fontSize: 16, fontWeight: "700", color: C.ink2, fontVariant: ["tabular-nums"] },
+  km: { fontSize: 15, fontWeight: "700", fontVariant: ["tabular-nums"] },
 });

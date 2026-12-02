@@ -1,47 +1,63 @@
 import type { CameraRef } from "@maplibre/maplibre-react-native";
 import * as Location from "expo-location";
+import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
+import type { FeatureCollection } from "geojson";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Linking, Platform, Pressable, Settings, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Linking, Platform, Pressable, Settings, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { runStartEndpoint } from "./shared/data/routing";
 import { PISTE_COLORS } from "./shared/difficulty";
 import { elevationSampler } from "./src/data/dem";
 import { saveAreaOffline } from "./src/data/offline";
-
-const elevate = (lon: number, lat: number) => elevationSampler.elevation(lon, lat);
+import { FamilyProvider, useFamily } from "./src/family/FamilyProvider";
 import { SkiMap, type MapPick } from "./src/map/SkiMap";
 import { AreaBody, AreaHead } from "./src/screens/Area";
 import { LiftBody, LiftHead, PoiBody, PoiHead, RunBody, RunHead, autoOpen3d } from "./src/screens/Detail";
-import { RouteBody, RouteHead, routeLineColor } from "./src/screens/Route";
-import { WelcomeBody, WelcomeHead } from "./src/screens/Welcome";
-import type { FeatureCollection } from "geojson";
-import { AppProvider, useApp } from "./src/state";
-import { FamilyProvider, useFamily } from "./src/family/FamilyProvider";
 import { FamilyBody, FamilyHead } from "./src/screens/Family";
+import { RouteBody, RouteHead, routeLineColor } from "./src/screens/Route";
 import { TrackBody, TrackHead } from "./src/screens/Track";
+import { WelcomeBody, WelcomeHead } from "./src/screens/Welcome";
+import { AppProvider, useApp } from "./src/state";
+import { R, ThemeProvider, useTheme } from "./src/theme";
 import { isTracking, startTracking } from "./src/tracking/recorder";
-import Svg, { Circle, Path } from "react-native-svg";
-import { Text } from "react-native";
-import { C, shadow } from "./src/theme";
-import { IconLocate } from "./src/ui/icons";
+import { GlassGroup, GlassSurface } from "./src/ui/Glass";
+import { IconFamily, IconLocate, IconTrack } from "./src/ui/icons";
 import { SearchBar } from "./src/ui/SearchBar";
 import { Sheet, type SheetRef, type Snap } from "./src/ui/Sheet";
+import { ToastProvider } from "./src/ui/Toast";
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ fade: true, duration: 350 });
+
+const elevate = (lon: number, lat: number) => elevationSampler.elevation(lon, lat);
 
 export default function App() {
   const camera = useRef<CameraRef>(null);
   const sheet = useRef<SheetRef>(null);
   const snapSheet = useCallback((snap: Snap) => sheet.current?.snapTo(snap), []);
+  const splashHidden = useRef(false);
+
+  const onRootLayout = useCallback(() => {
+    if (splashHidden.current) return;
+    splashHidden.current = true;
+    SplashScreen.hideAsync().catch(() => {});
+  }, []);
+
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1 }} onLayout={onRootLayout}>
       <SafeAreaProvider>
-        <StatusBar style="dark" />
-        <AppProvider camera={camera} snapSheet={snapSheet}>
-          <FamilyLayer>
-            <Screen camera={camera} sheet={sheet} />
-          </FamilyLayer>
-        </AppProvider>
+        <ThemeProvider>
+          <ToastProvider>
+            <AppProvider camera={camera} snapSheet={snapSheet}>
+              <FamilyLayer>
+                <Screen camera={camera} sheet={sheet} />
+              </FamilyLayer>
+            </AppProvider>
+          </ToastProvider>
+        </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
@@ -53,11 +69,31 @@ function FamilyLayer({ children }: { children: React.ReactNode }) {
   return <FamilyProvider onPosition={onPosition}>{children}</FamilyProvider>;
 }
 
+/** Subtiele ademende opname-stip (respecteert Verminder beweging). */
+function RecordingDot() {
+  const { c } = useTheme();
+  const reduced = useReducedMotion();
+  const pulse = useSharedValue(1);
+
+  useEffect(() => {
+    if (reduced) {
+      pulse.value = 1;
+      return;
+    }
+    pulse.value = withRepeat(withTiming(0.35, { duration: 900 }), -1, true);
+  }, [reduced, pulse]);
+
+  const anim = useAnimatedStyle(() => ({ opacity: pulse.value }));
+  return <Animated.View style={[styles.rec, { backgroundColor: c.danger, borderColor: c.paper }, anim]} />;
+}
+
 function Screen({ camera, sheet }: { camera: React.RefObject<CameraRef | null>; sheet: React.RefObject<SheetRef | null> }) {
   const { s, a, mapData } = useApp();
+  const { c, shadow } = useTheme();
   const fam = useFamily();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+
   const familyMap = useMemo<FeatureCollection | null>(() => {
     const st = fam.state;
     if (!st) return null;
@@ -72,6 +108,7 @@ function Screen({ camera, sheet }: { camera: React.RefObject<CameraRef | null>; 
     if (st.meet) features.push({ type: "Feature", geometry: { type: "Point", coordinates: [st.meet.lon, st.meet.lat] }, properties: { meet: true, name: `${st.meet.time} ${st.meet.name}` } });
     return { type: "FeatureCollection", features };
   }, [fam.state]);
+
   const [recording, setRecording] = useState(false);
   useEffect(() => {
     isTracking().then(setRecording);
@@ -130,7 +167,7 @@ function Screen({ camera, sheet }: { camera: React.RefObject<CameraRef | null>; 
     if (!route || !s.area) return null;
     const lines: FeatureCollection = { type: "FeatureCollection", features: [] };
     const active = route.activeLeg !== null && route.outcome?.ok ? route.outcome.legs[route.activeLeg]?.coords : undefined;
-    const activeSet = new Set((active ?? []).map((c) => JSON.stringify(c[0])));
+    const activeSet = new Set((active ?? []).map((pt) => JSON.stringify(pt[0])));
     if (route.status === "ready" && route.outcome?.ok) {
       for (const l of route.outcome.result.lines) {
         lines.features.push({
@@ -165,9 +202,12 @@ function Screen({ camera, sheet }: { camera: React.RefObject<CameraRef | null>; 
   const view = s.trackOpen ? "track" : fam.open ? "family" : !s.area ? "welcome" : s.route ? "route" : sel?.kind === "run" ? "run" : sel?.kind === "lift" ? "lift" : sel?.kind === "poi" ? "poi" : "area";
   const attributionBottom = Math.max(10, Math.min(s.sheetVisible, Math.max(120, height - insets.top - 130)) + 10);
   const compassTop = insets.top + 70;
+  // Statusbalk blijft donker boven de lichte sneeuwkaart (ook in donkere modus).
+  const statusBarStyle = "dark";
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.snow }}>
+    <View style={{ flex: 1, backgroundColor: c.snow }}>
+      <StatusBar style={statusBarStyle} />
       <SkiMap
         ref={camera}
         areas={s.index?.areas ?? []}
@@ -188,49 +228,63 @@ function Screen({ camera, sheet }: { camera: React.RefObject<CameraRef | null>; 
         onMapPress={onMapPress}
       />
       <SearchBar />
-      <View style={[styles.controls, shadow, { top: insets.top + 70 }]}>
-        <Pressable
-          style={styles.ctrl}
-          onPress={() => {
-            if (fam.open) fam.setOpen(false);
-            a.setTrackOpen(!s.trackOpen);
-          }}
-          accessibilityLabel={recording ? "Mijn skidag, bezig met opnemen" : "Mijn skidag"}
-          testID="btn-track"
-        >
-          <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={C.ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-            <Circle cx="12" cy="13" r="8" />
-            <Path d="M12 9v4l2.5 2.5M9.5 2.5h5" />
-          </Svg>
-          {recording ? <View style={styles.rec} /> : null}
-        </Pressable>
-        <View style={styles.sep} />
-        <Pressable
-          style={styles.ctrl}
-          onPress={() => {
-            if (s.trackOpen) a.setTrackOpen(false);
-            fam.setOpen(!fam.open);
-            a.snapSheet("full");
-          }}
-          accessibilityLabel={fam.state ? `Familie, ${onMap} op de kaart` : "Familie"}
-          testID="btn-family"
-        >
-          <Svg width={22} height={22} viewBox="0 0 24 24" fill={fam.state ? C.focus : C.ink}>
-            <Circle cx="8.5" cy="8" r="3" />
-            <Circle cx="16.5" cy="9.5" r="2.5" />
-            <Path d="M3 19c0-3.3 2.5-5.5 5.5-5.5S14 15.7 14 19z" />
-            <Path d="M14.6 14.2c.6-.3 1.2-.4 1.9-.4 2.5 0 4.5 1.9 4.5 4.7h-5.3" />
-          </Svg>
-          {onMap ? (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{onMap}</Text>
-            </View>
-          ) : null}
-        </Pressable>
-        <View style={styles.sep} />
-        <Pressable style={styles.ctrl} onPress={locate} accessibilityLabel="Toon mijn locatie" testID="btn-locate">
-          <IconLocate />
-        </Pressable>
+      <View
+        style={[styles.controlsWrap, { top: insets.top + 70 }]}
+        pointerEvents={s.snap === "full" ? "none" : "box-none"}
+        accessibilityElementsHidden={s.snap === "full"}
+        importantForAccessibility={s.snap === "full" ? "no-hide-descendants" : "auto"}
+      >
+        <GlassGroup spacing={10} style={styles.controlsStack}>
+          <View style={shadow}>
+            <GlassSurface interactive style={styles.controlGroup}>
+              <Pressable
+                style={styles.ctrl}
+                onPress={() => {
+                  if (fam.open) fam.setOpen(false);
+                  a.setTrackOpen(!s.trackOpen);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={recording ? "Mijn skidag, bezig met opnemen" : "Mijn skidag"}
+                testID="btn-track"
+              >
+                <IconTrack size={21} color={s.trackOpen ? c.focus : c.ink} />
+                {recording ? <RecordingDot /> : null}
+              </Pressable>
+              <View style={[styles.sep, { backgroundColor: c.line }]} />
+              <Pressable
+                style={styles.ctrl}
+                onPress={() => {
+                  if (s.trackOpen) a.setTrackOpen(false);
+                  fam.setOpen(!fam.open);
+                  a.snapSheet("full");
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={fam.state ? `Familie, ${onMap} op de kaart` : "Familie"}
+                testID="btn-family"
+              >
+                <IconFamily size={21} color={fam.open || fam.state ? c.focus : c.ink} />
+                {onMap ? (
+                  <View style={[styles.badge, { backgroundColor: c.focus }]}>
+                    <Text style={[styles.badgeText, { color: c.primaryText }]}>{onMap}</Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            </GlassSurface>
+          </View>
+          <View style={shadow}>
+            <GlassSurface interactive style={styles.locatePill}>
+              <Pressable
+                style={styles.locateBtn}
+                onPress={locate}
+                accessibilityRole="button"
+                accessibilityLabel="Toon mijn locatie"
+                testID="btn-locate"
+              >
+                <IconLocate size={19} color={c.ink} />
+              </Pressable>
+            </GlassSurface>
+          </View>
+        </GlassGroup>
       </View>
       <Sheet
         ref={sheet}
@@ -252,6 +306,27 @@ function useDeepLinks() {
   const { s, a } = useApp();
   const fam = useFamily();
   const pending = useRef<string | null>(null);
+  const pendingSelect = useRef<{ kind: "run" | "lift" | "route"; key: string } | null>(null);
+
+  const applySelect = useCallback(
+    (p: { kind: "run" | "lift" | "route"; key: string }) => {
+      if (!s.loaded) return false;
+      const byRef = (k: string) => s.loaded!.groups.get(k) ?? s.loaded!.runs.find((r) => r.props.ref === k);
+      if (p.kind === "run") {
+        const g = byRef(p.key);
+        if (g) a.select({ kind: "run", group: g.key });
+      } else if (p.kind === "route") {
+        // route/<piste-van>-<piste-naar>: van het begin van de ene naar het begin van de andere piste.
+        const [f, t] = p.key.split("-").map(byRef);
+        if (f && t) Promise.all([runStartEndpoint(f, elevate), runStartEndpoint(t, elevate)]).then(([x, y]) => x && y && a.openRoute(y, x));
+      } else {
+        a.select({ kind: "lift", id: p.key });
+      }
+      return true;
+    },
+    [s.loaded, a],
+  );
+
   const handle = useCallback(
     (url: string | null | undefined) => {
       if (!url) return;
@@ -275,28 +350,36 @@ function useDeepLinks() {
       const m = /gebied\/([0-9a-f]+)(?:\/(piste|lift|route|bewaar|vlucht)\/?(.*))?/.exec(url);
       const area = m && s.index.byId.get(m[1]);
       if (!area) return;
-      if (s.area?.id !== area.id) a.openArea(area);
+      const sameArea = s.area?.id === area.id;
+      if (!sameArea) a.openArea(area);
       if (m[2] === "bewaar") {
         // Alleen voor de automatische test: meteen offline bewaren.
         saveAreaOffline(area, () => {}).catch(() => {});
         return;
       }
       if (m[2] === "vlucht") autoOpen3d.current = "fly";
-      if (m[2]) pendingSelect.current = { kind: m[2] === "piste" || m[2] === "vlucht" ? "run" : m[2] === "lift" ? "lift" : "route", key: decodeURIComponent(m[3]) };
+      if (m[2]) {
+        const next = { kind: (m[2] === "piste" || m[2] === "vlucht" ? "run" : m[2] === "lift" ? "lift" : "route") as "run" | "lift" | "route", key: decodeURIComponent(m[3]) };
+        if (sameArea && s.loaded) applySelect(next);
+        else pendingSelect.current = next;
+      } else if (sameArea) {
+        a.select(null);
+      }
     },
-    [s.index, s.area, a, fam],
+    [s.index, s.area, s.loaded, a, fam, applySelect],
   );
-  const pendingSelect = useRef<{ kind: "run" | "lift" | "route"; key: string } | null>(null);
+  const handleRef = useRef(handle);
+  handleRef.current = handle;
+
   useEffect(() => {
-    Linking.getInitialURL().then(handle);
+    Linking.getInitialURL().then((u) => handleRef.current(u));
     // Voor automatische tests: starten met het argument -skikaartStart "gebied/..." (iOS).
     if (Platform.OS === "ios") {
       const start = Settings.get("skikaartStart");
-      if (typeof start === "string" && start) handle(`skikaart://${start}`);
+      if (typeof start === "string" && start) handleRef.current(`skikaart://${start}`);
     }
-    const sub = Linking.addEventListener("url", (e) => handle(e.url));
+    const sub = Linking.addEventListener("url", (e) => handleRef.current(e.url));
     return () => sub.remove();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     if (s.index && pending.current) {
@@ -309,23 +392,19 @@ function useDeepLinks() {
     const p = pendingSelect.current;
     if (!p || !s.loaded) return;
     pendingSelect.current = null;
-    const byRef = (k: string) => s.loaded!.groups.get(k) ?? s.loaded!.runs.find((r) => r.props.ref === k);
-    if (p.kind === "run") {
-      const g = byRef(p.key);
-      if (g) a.select({ kind: "run", group: g.key });
-    } else if (p.kind === "route") {
-      // route/<piste-van>-<piste-naar>: van het begin van de ene naar het begin van de andere piste.
-      const [f, t] = p.key.split("-").map(byRef);
-      if (f && t) Promise.all([runStartEndpoint(f, elevate), runStartEndpoint(t, elevate)]).then(([x, y]) => x && y && a.openRoute(y, x));
-    } else a.select({ kind: "lift", id: p.key });
-  }, [s.loaded, a]);
+    applySelect(p);
+  }, [s.loaded, applySelect]);
 }
 
 const styles = StyleSheet.create({
-  controls: { position: "absolute", right: 12, borderRadius: 18, backgroundColor: C.glass, padding: 4 },
-  ctrl: { width: 46, height: 46, alignItems: "center", justifyContent: "center", borderRadius: 14 },
-  sep: { height: 1, marginHorizontal: 8, backgroundColor: C.line },
-  badge: { position: "absolute", top: 3, right: 3, minWidth: 17, height: 17, borderRadius: 9, backgroundColor: C.focus, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
-  badgeText: { color: "#fff", fontSize: 11, fontWeight: "800" },
-  rec: { position: "absolute", top: 6, right: 6, width: 10, height: 10, borderRadius: 5, backgroundColor: C.danger, borderWidth: 2, borderColor: "#fff" },
+  controlsWrap: { position: "absolute", right: 12 },
+  controlsStack: { alignItems: "center", gap: 10 },
+  controlGroup: { borderRadius: R.control, padding: 4 },
+  ctrl: { width: 46, height: 46, alignItems: "center", justifyContent: "center", borderRadius: 20 },
+  sep: { height: StyleSheet.hairlineWidth, marginHorizontal: 10 },
+  locatePill: { borderRadius: 25 },
+  locateBtn: { width: 50, height: 50, alignItems: "center", justifyContent: "center", borderRadius: 25 },
+  badge: { position: "absolute", top: 4, right: 4, minWidth: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
+  badgeText: { color: "#fff", fontSize: 11, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  rec: { position: "absolute", top: 6, right: 6, width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
 });

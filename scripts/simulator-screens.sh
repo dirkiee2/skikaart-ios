@@ -8,14 +8,25 @@ mkdir -p "$OUT"
 BUNDLE=nl.skikaart.app
 
 # Nieuwste iPhone die beschikbaar is (geen Plus/Pro Max: gewone schermgrootte).
-DEVICE=$(xcrun simctl list devices available -j | python3 -c '
+DEVICE_INFO=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
-devs = [d for rt, ds in json.load(sys.stdin)["devices"].items() if "iOS" in rt for d in ds]
-pick = [d for d in devs if d["name"].startswith("iPhone") and "Plus" not in d["name"] and "Max" not in d["name"] and "SE" not in d["name"]]
-print((pick or devs)[-1]["udid"])')
-echo "Simulator: $DEVICE"
+devs = [(rt, d) for rt, ds in json.load(sys.stdin)["devices"].items() if "iOS" in rt for d in ds]
+pick = [(rt, d) for rt, d in devs if d["name"].startswith("iPhone") and "Plus" not in d["name"] and "Max" not in d["name"] and "SE" not in d["name"]]
+rt, d = (pick or devs)[-1]
+print(d["udid"] + "|" + d["name"] + "|" + rt)')
+IFS='|' read -r DEVICE DEVICE_NAME DEVICE_RUNTIME <<< "$DEVICE_INFO"
+echo "Simulator: $DEVICE ($DEVICE_NAME · $DEVICE_RUNTIME)"
+{
+  echo "Device: $DEVICE_NAME ($DEVICE)"
+  echo "Runtime: $DEVICE_RUNTIME"
+  xcodebuild -version 2>/dev/null || true
+  xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null | sed 's/^/iOS Simulator SDK: /' || true
+  xcrun --sdk iphoneos --show-sdk-version 2>/dev/null | sed 's/^/iOS Device SDK: /' || true
+} > "$OUT/build-info.txt"
+
 xcrun simctl boot "$DEVICE" || true
 xcrun simctl bootstatus "$DEVICE" -b
+xcrun simctl ui "$DEVICE" appearance light || true
 xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 || true
 xcrun simctl location "$DEVICE" set 46.9645,10.2985 || true
 xcrun simctl install "$DEVICE" "$APP"
@@ -58,6 +69,14 @@ xcrun simctl spawn "$DEVICE" log show --last 2m --predicate 'process == "Skikaar
 # Offline bewaren van Gerlos, daarna het gebied openen: het kaartje moet "Offline bewaard" tonen.
 screen 8-bewaren "gebied/5372192bd888/bewaar" 90
 screen 9-bewaard "gebied/5372192bd888" 20
+
+# Donkere modus controleren op de kern-schermen (kaart blijft licht, UI + glas worden donker).
+xcrun simctl ui "$DEVICE" appearance dark || true
+screen 10-dark-ischgl "gebied/7c2f2690d339" 20
+screen 11-dark-piste "gebied/7c2f2690d339/piste/26" 20
+screen 12-dark-route "gebied/7c2f2690d339/route/26-14" 30
+screen 13-dark-familie "familie/ABC-123" 15
+xcrun simctl ui "$DEVICE" appearance light || true
 
 # Loopt de app nog? (Een crash zie je hier en in de systeemlog.)
 if xcrun simctl spawn "$DEVICE" launchctl list | grep -q "$BUNDLE"; then echo "App draait nog."; else echo "LET OP: app draait niet meer"; xcrun simctl spawn "$DEVICE" log show --last 2m --predicate 'process == "Skikaart"' --style compact | tail -n 80 > "$OUT/log.txt" || true; fi
