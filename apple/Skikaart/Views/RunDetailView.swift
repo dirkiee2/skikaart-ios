@@ -1,0 +1,236 @@
+import SwiftUI
+
+/// Piste-detailscherm: bordje, hoogteprofiel (Swift Charts), statistieken, routeactie en native ShareLink.
+struct RunDetailView: View {
+    @Bindable var model: AppModel
+    let run: RunSummary
+
+    @State private var stats: ProfileStats?
+    @State private var steepSegments: [SteepRunSegment] = []
+    @State private var featureCount = 1
+    @State private var startEndpoint: RouteEndpoint?
+    @State private var shareText: String?
+    @State private var loadFailed = false
+    @State private var isLoadingStats = true
+
+    private var titleText: String {
+        if !run.props.name.isEmpty { return run.props.name }
+        if !run.props.ref.isEmpty { return "Piste \(run.props.ref)" }
+        return run.kindLabel
+    }
+
+    private var lengthText: String {
+        if run.length >= 1000 {
+            return String(format: "%.1f km", run.length / 1000.0)
+        }
+        return "\(Int(run.length.rounded())) m"
+    }
+
+    var body: some View {
+        List {
+            Section {
+                HStack(spacing: 12) {
+                    PisteBadge(
+                        label: run.props.ref.isEmpty ? run.props.label : run.props.ref,
+                        colorHex: run.colorHex,
+                        shape: run.shape,
+                        accessibilityText: run.difficultyLabel
+                    )
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(titleText)
+                            .font(.headline)
+                        Text([run.kindLabel, model.activeArea?.n].compactMap { $0 }.joined(separator: " · "))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 2)
+
+                HStack(spacing: 10) {
+                    Button {
+                        if let ep = startEndpoint {
+                            model.openRoute(to: ep)
+                        } else if run.midpoint.count >= 2 {
+                            model.openRoute(to: RouteEndpoint(label: titleText, lon: run.midpoint[0], lat: run.midpoint[1]))
+                        }
+                    } label: {
+                        Label("Route naar begin", systemImage: "arrow.turn.up.right")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.regular)
+
+                    if let shareText {
+                        ShareLink(item: shareText) {
+                            Label("Deel", systemImage: "square.and.arrow.up")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.regular)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+
+            Section {
+                HStack {
+                    MetricColumn(label: "Lengte", value: lengthText)
+                    Divider()
+                    MetricColumn(
+                        label: "Hoogteverschil",
+                        value: stats.map { "\(Int($0.vertical.rounded())) m ↓" } ?? (loadFailed ? "–" : "…")
+                    )
+                    Divider()
+                    MetricColumn(
+                        label: "Steilste stuk",
+                        value: stats.map { "\(Int($0.maxGradient.rounded()))%" } ?? (loadFailed ? "–" : "…")
+                    )
+                }
+                .padding(.vertical, 4)
+
+                if run.props.groomed == "backcountry" || run.props.lit || featureCount > 1 {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) {
+                            if run.props.groomed == "backcountry" {
+                                Label("Niet geprepareerd", systemImage: "exclamationmark.triangle")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(SkikaartColor.warn)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(SkikaartColor.warnBg, in: .capsule)
+                            }
+                            if run.props.lit {
+                                Label("Verlicht", systemImage: "lightbulb.fill")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(.secondary.opacity(0.14), in: .capsule)
+                            }
+                            if featureCount > 1 {
+                                Text("\(featureCount) delen")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(.secondary.opacity(0.14), in: .capsule)
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                }
+            }
+
+            Section {
+                if let stats, stats.series.points.count > 1 {
+                    ProfileChartView(
+                        series: stats.series,
+                        steepSegments: steepSegments,
+                        onScrub: { pt in
+                            if let pt, pt.count >= 2 {
+                                model.setProfileCursor(lon: pt[0], lat: pt[1])
+                            } else {
+                                model.clearProfileCursor()
+                            }
+                        }
+                    )
+                } else if isLoadingStats {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        Text("Hoogteprofiel berekenen…")
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 12)
+                } else {
+                    Text("Hoogtegegevens konden niet worden geladen.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if let stats {
+                Section("Hoogte en helling") {
+                    LabeledContent("Top", value: "\(Int(stats.top.rounded())) m")
+                    LabeledContent("Dal", value: "\(Int(stats.bottom.rounded())) m")
+                    LabeledContent("Gemiddelde helling", value: "\(Int(stats.avgGradient.rounded()))%")
+                    LabeledContent("Steiler dan 30%", value: "\(Int(stats.steepShare.rounded()))%")
+                }
+                .monospacedDigit()
+            }
+
+            Section {
+                Text("Hoogtes en hellingen zijn berekend uit een hoogtemodel en kunnen afwijken van de borden in het gebied.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .safeAreaPadding(.bottom, 28)
+        .navigationTitle(titleText)
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: run.key) {
+            await loadRunData()
+        }
+        .onDisappear {
+            model.clearProfileCursor()
+        }
+    }
+
+    private func loadRunData() async {
+        guard let core = model.core else { return }
+        isLoadingStats = true
+        loadFailed = false
+
+        if let meta = try? await core.runMeta(key: run.key) {
+            featureCount = meta.featureCount
+            if let bbox = meta.bounds, bbox.count == 4 {
+                model.fitBounds(bbox, animated: true)
+                _ = await model.dem.preloadTiles(for: bbox, maxConcurrent: 4)
+            }
+        } else if let area = model.activeArea {
+            _ = await model.dem.preloadTiles(for: area.b, maxConcurrent: 4)
+        }
+
+        let elev = model.dem.syncElevationProvider()
+        if let loadedStats = try? await core.profileStatsForRun(runKey: run.key, downhill: true, elevation: elev) {
+            stats = loadedStats
+            steepSegments = (try? await core.steepRunsForSeries(loadedStats.series)) ?? []
+        } else {
+            loadFailed = true
+        }
+        isLoadingStats = false
+
+        if let ep = try? await core.runStartEndpoint(runKey: run.key, elevation: elev) {
+            startEndpoint = ep
+            let payload = SharedPayload(
+                kind: "plek",
+                lon: ep.lon,
+                lat: ep.lat,
+                name: titleText,
+                area: model.activeArea?.id
+            )
+            if let url = try? await core.sharedLink(base: AppConstants.webBase.absoluteString, payload: payload) {
+                let areaName = model.activeArea?.n ?? "Skikaart"
+                shareText = "\(titleText) (\(areaName)): \(url)"
+            }
+        }
+    }
+}
+
+struct MetricColumn: View {
+    let label: String
+    let value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.headline.weight(.bold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}

@@ -25,6 +25,7 @@ import { offlineBbox, tileRange } from "../../shared/data/offline";
 import { POI_KINDS, annotatePois, dedupePois, poisFromTile, searchPois, type Poi } from "../../shared/data/pois";
 import {
   buildGraph,
+  exceeds,
   findRoute,
   liftBottomEndpoint,
   runStartEndpoint,
@@ -54,7 +55,7 @@ import { skiLayers, worldAreaLayers } from "../../shared/map/skiLayers";
 import { baseStyle } from "../../shared/map/style";
 import type { LayerSpecification } from "../../shared/maplibre-types";
 import { describeNear, leaveBy, parseShared, sharedLink, suggestedMeetTime, type Landmark, type Shared } from "../../shared/share";
-import type { AreaData, LiftFeature, RunConvention, RunProps, SkiArea } from "../../shared/types";
+import type { AreaData, Difficulty, LiftFeature, RunConvention, RunProps, SkiArea } from "../../shared/types";
 import { count, distance, km, meters, minutes, percent } from "../../shared/ui/format";
 import { areaPlace, colorName, composition, runKind } from "../../shared/ui/labels";
 import { niceStep, profileSegments, steepRuns } from "../../shared/ui/profileShape";
@@ -100,6 +101,7 @@ let currentRuns: RunGroup[] = [];
 let currentLifts: LiftFeature[] = [];
 let currentEndHeights: EndHeights | null = null;
 let currentGraphs = new Map<MaxDifficulty, Graph>();
+let currentLandmarks: Landmark[] | null = null;
 
 function toRunSummary(g: RunGroup, rc: RunConvention): RunSummary {
   const st = difficultyStyle(g.props.difficulty, rc);
@@ -138,12 +140,34 @@ function setLoadedArea(areaId: string, data: AreaData, shape: AreaShape | null, 
   currentLifts = listedLifts(listData, inArea);
   currentEndHeights = null;
   currentGraphs = new Map();
+  currentLandmarks = null;
   return {
     areaId,
     runCount: currentRuns.length,
     liftCount: currentLifts.length,
     stationCount: listData.stations.features.length,
   };
+}
+
+function boundsOf(lines: Position[][]): [number, number, number, number] | null {
+  let w = 180;
+  let s = 90;
+  let e = -180;
+  let n = -90;
+  let any = false;
+  for (const l of lines) {
+    for (const [x, y] of l) {
+      any = true;
+      if (x < w) w = x;
+      if (x > e) e = x;
+      if (y < s) s = y;
+      if (y > n) n = y;
+    }
+  }
+  if (!any) return null;
+  const padX = Math.max(0, 0.004 - (e - w)) / 2;
+  const padY = Math.max(0, 0.0027 - (n - s)) / 2;
+  return [w - padX, s - padY, e + padX, n + padY];
 }
 
 const EMPTY_FC = { type: "FeatureCollection", features: [] };
@@ -335,11 +359,16 @@ const asyncMethods: Record<string, (args: unknown[], elev: SyncElevation) => Pro
     const [runKey, downhill = true] = args as [string, boolean?];
     const g = currentGroups.get(runKey);
     if (!g) return null;
-    const lines = g.features
-      .filter((f) => f.geometry.type === "LineString")
-      .map((f) => (f.geometry as GeoJSON.LineString).coordinates);
+    const lines = g.features.map((f) => (f.geometry.type === "Polygon" ? f.geometry.coordinates[0] : f.geometry.coordinates));
     if (!lines.length) return null;
     return profileStats(lines, { elevation: async (lon, lat) => elev(lon, lat) }, { downhill: !!downhill });
+  },
+
+  async profileStatsForLift(args, elev) {
+    const [liftId] = args as [string];
+    const lift = currentLifts.find((f) => f.properties.id === liftId) ?? currentData?.lifts.features.find((f) => f.properties.id === liftId);
+    if (!lift) return null;
+    return profileStats([lift.geometry.coordinates], { elevation: async (lon, lat) => elev(lon, lat) }, { downhill: false });
   },
 
   async profileStatsForLines(args, elev) {
@@ -356,9 +385,37 @@ const asyncMethods: Record<string, (args: unknown[], elev: SyncElevation) => Pro
 
   async liftBottomEndpoint(args, elev) {
     const [liftId] = args as [string];
-    const lift = currentData?.lifts.features.find((f) => f.properties.id === liftId);
+    const lift = currentLifts.find((f) => f.properties.id === liftId) ?? currentData?.lifts.features.find((f) => f.properties.id === liftId);
     if (!lift) return null;
     return liftBottomEndpoint(lift, async (lon, lat) => elev(lon, lat));
+  },
+
+  async describeNearCurrentArea(args, elev) {
+    const [lon, lat] = args as [number, number];
+    if (!currentData) return null;
+    if (!currentLandmarks) {
+      if (!currentEndHeights) {
+        currentEndHeights = await sampleEndHeights(currentData, async (x, y) => elev(x, y));
+      }
+      const marks: Landmark[] = [];
+      for (const f of currentData.lifts.features) {
+        const c = f.geometry.coordinates;
+        if (c.length < 2) continue;
+        const { start, end } = currentEndHeights(c);
+        const label = f.properties.label || "de lift";
+        const [bottom, top] = start <= end ? [c[0], c[c.length - 1]] : [c[c.length - 1], c[0]];
+        marks.push({ kind: "bottom", label, lon: bottom[0], lat: bottom[1] }, { kind: "top", label, lon: top[0], lat: top[1] });
+      }
+      for (const f of currentData.runs.features) {
+        if (f.geometry.type !== "LineString" || f.properties.outside || !(f.properties.name || f.properties.ref)) continue;
+        const label = `${runKind(f.properties, currentRc)} ${f.properties.label}`;
+        for (const p of densify(f.geometry.coordinates, 40).points) {
+          marks.push({ kind: "run", label, lon: p[0], lat: p[1] });
+        }
+      }
+      currentLandmarks = marks;
+    }
+    return describeNear(lon, lat, currentLandmarks);
   },
 
   async planRoute(args, elev): Promise<RoutePlanOutcome> {
@@ -472,6 +529,19 @@ export const SkiCore = {
     return JSON.stringify({ summary: toLiftSummary(f), feature: f });
   },
 
+  runMeta(key: string): string {
+    const g = currentGroups.get(key);
+    if (!g) return "null";
+    const lines = g.features.map((f) => (f.geometry.type === "Polygon" ? f.geometry.coordinates[0] : f.geometry.coordinates));
+    return JSON.stringify({ featureCount: g.features.length, bounds: boundsOf(lines) });
+  },
+
+  liftBounds(id: string): string {
+    const f = currentLifts.find((l) => l.properties.id === id) ?? currentData?.lifts.features.find((l) => l.properties.id === id);
+    if (!f) return "null";
+    return JSON.stringify(boundsOf([f.geometry.coordinates]));
+  },
+
   // Plekken (POIs)
   poisFromTileBase64(base64: string, z: number, x: number, y: number): string {
     return JSON.stringify(poisFromTile(base64ToBytes(base64), z, x, y));
@@ -507,6 +577,10 @@ export const SkiCore = {
     return JSON.stringify(searchPois(pois, query, limit, from));
   },
 
+  poiKindLabel(kind: string): string {
+    return POI_KINDS[kind as keyof typeof POI_KINDS]?.label ?? "Plek";
+  },
+
   // Kaartstijl & GeoJSON-bronnen voor MapLibre Native
   nativeBaseStyle(): string {
     return nativeBaseStyleJson();
@@ -524,6 +598,7 @@ export const SkiCore = {
     currentLifts = [];
     currentEndHeights = null;
     currentGraphs = new Map();
+    currentLandmarks = null;
   },
 
   runsGeoJSON(): string {
@@ -567,6 +642,49 @@ export const SkiCore = {
             food: p.kind === "restaurant" || p.kind === "hut" || p.kind === "cafe" || p.kind === "bar",
           },
         })),
+    });
+  },
+
+  routeGeoJSON(
+    outcomeJson: string | null,
+    activeLegIndex: number | null,
+    fromJson: string | null,
+    toJson: string | null,
+    rc: RunConvention,
+  ): string {
+    const outcome = outcomeJson ? (JSON.parse(outcomeJson) as RoutePlanOutcome) : null;
+    const from = fromJson ? (JSON.parse(fromJson) as Endpoint) : null;
+    const to = toJson ? (JSON.parse(toJson) as Endpoint) : null;
+    const activeCoords =
+      activeLegIndex !== null && outcome?.ok && outcome.legs && outcome.legs[activeLegIndex]?.coords
+        ? outcome.legs[activeLegIndex].coords!
+        : [];
+    const activeSet = new Set(activeCoords.map((pt) => JSON.stringify(pt[0])));
+
+    const lineFeatures: unknown[] = [];
+    if (outcome?.ok && outcome.result) {
+      for (const l of outcome.result.lines) {
+        const color =
+          l.kind === "lift" ? "#232a33" : l.kind === "walk" ? "#526478" : difficultyHex((l.difficulty as Difficulty) ?? "unknown", rc);
+        lineFeatures.push({
+          type: "Feature",
+          geometry: { type: "LineString", coordinates: l.coords },
+          properties: { kind: l.kind, color, active: activeSet.has(JSON.stringify(l.coords[0])) },
+        });
+      }
+    }
+
+    const pointFeatures: unknown[] = [];
+    if (from) {
+      pointFeatures.push({ type: "Feature", geometry: { type: "Point", coordinates: [from.lon, from.lat] }, properties: { color: "#1f9a4b" } });
+    }
+    if (to) {
+      pointFeatures.push({ type: "Feature", geometry: { type: "Point", coordinates: [to.lon, to.lat] }, properties: { color: "#d8283a" } });
+    }
+
+    return JSON.stringify({
+      lines: JSON.stringify({ type: "FeatureCollection", features: lineFeatures }),
+      points: JSON.stringify({ type: "FeatureCollection", features: pointFeatures }),
     });
   },
 
@@ -618,6 +736,18 @@ export const SkiCore = {
     return JSON.stringify(steepRuns(series, i, j));
   },
 
+  steepRunsForSeries(seriesJson: string): string {
+    const series = JSON.parse(seriesJson) as ProfileStats["series"];
+    const out: { seg: number; c: number; i: number; j: number }[] = [];
+    const segs = profileSegments(series.distances.length, series.breaks);
+    segs.forEach(([i, j], segIdx) => {
+      for (const r of steepRuns(series, i, j)) {
+        out.push({ seg: segIdx, c: r.c, i: r.i, j: r.j });
+      }
+    });
+    return JSON.stringify(out);
+  },
+
   frameAt(keysJson: string, dist: number): string {
     return JSON.stringify(frameAt(JSON.parse(keysJson) as FlightKey[], dist));
   },
@@ -627,6 +757,11 @@ export const SkiCore = {
     const d = difficulty as RunProps["difficulty"];
     const st = difficultyStyle(d, rc);
     return JSON.stringify({ ...st, hex: difficultyHex(d, rc) });
+  },
+
+  exceedsDifficulty(difficulty: string, max: MaxDifficulty): boolean {
+    if (difficulty === "unknown") return false;
+    return exceeds(difficulty as Difficulty, max);
   },
 
   colorName(color: PisteColor, rc: RunConvention): string {

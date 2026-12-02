@@ -63,20 +63,75 @@ struct AreaView: View {
                         Button {
                             model.openRoute()
                         } label: {
-                            Label("Route", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                            Label("Route", systemImage: "arrow.turn.up.right")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.regular)
 
+                        let offRec = model.offline.record(for: area.id)
                         Button {
                             model.openOffline()
                         } label: {
-                            Label("Bewaar", systemImage: "arrow.down.circle")
-                                .frame(maxWidth: .infinity)
+                            if offRec?.isFull == true {
+                                Label("Offline", systemImage: "checkmark.circle.fill")
+                                    .frame(maxWidth: .infinity)
+                            } else if offRec?.isPartial == true {
+                                Label("Deels offline", systemImage: "exclamationmark.triangle.fill")
+                                    .frame(maxWidth: .infinity)
+                            } else {
+                                Label("Bewaar", systemImage: "arrow.down.circle")
+                                    .frame(maxWidth: .infinity)
+                            }
                         }
                         .buttonStyle(.bordered)
+                        .tint(offRec?.isFull == true ? SkikaartColor.ok : (offRec?.isPartial == true ? SkikaartColor.warn : nil))
                         .controlSize(.regular)
+                    }
+
+                    Button {
+                        Task { await model.runWhereAmI() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if model.isLocatingWhereAmI {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Image(systemName: "location.magnifyingglass")
+                            }
+                            Text(model.isLocatingWhereAmI ? "Locatie bepalen…" : "Waar ben ik?")
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+                    .disabled(model.isLocatingWhereAmI)
+                    .alert(
+                        "Geen locatie",
+                        isPresented: Binding(
+                            get: { model.whereAmIError != nil },
+                            set: { if !$0 { model.whereAmIError = nil } }
+                        )
+                    ) {
+                        Button("OK", role: .cancel) {}
+                    } message: {
+                        Text(model.whereAmIError ?? "")
+                    }
+
+                    if let whereRes = model.whereAmIResult {
+                        HStack(spacing: 10) {
+                            Text(whereRes.text)
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(.primary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            ShareLink(item: "\(whereRes.text) \(whereRes.shareURL)") {
+                                Label("Deel", systemImage: "square.and.arrow.up")
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                        .padding(10)
+                        .background(.secondary.opacity(0.10), in: .rect(cornerRadius: 12))
                     }
                 }
                 .padding(.vertical, 4)

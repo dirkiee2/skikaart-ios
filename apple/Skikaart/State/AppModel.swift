@@ -61,11 +61,38 @@ public struct SearchResults: Sendable, Equatable {
     }
 }
 
+public enum RouteField: Hashable, Sendable {
+    case from
+    case to
+}
+
+public struct RouteDraft: Sendable, Equatable {
+    public var from: RouteEndpoint?
+    public var to: RouteEndpoint?
+    public var max: MaxDifficulty = .all
+    public var picking: RouteField?
+    public var mapPickActive = false
+    public var isCalculating = false
+    public var outcome: RoutePlanOutcome?
+    public var activeLegIndex: Int?
+    public var errorMessage: String?
+}
+
+public struct WhereAmIResult: Sendable, Equatable {
+    public let text: String
+    public let shareURL: String
+    public let lon: Double
+    public let lat: Double
+}
+
 /// Centrale appstatus (vervangt `src/state.tsx`). Draait op `@MainActor` met zwaar rekenwerk in `SkiCore`.
 @MainActor
 @Observable
 public final class AppModel {
     public let location = LocationService()
+    public let dem = DEMStore()
+    public let offline = OfflineStore()
+    private let files = FileStore.shared
     private let areaStore = AreaStore()
     private let placeStore = PlaceStore()
     public private(set) var core: SkiCore?
@@ -96,6 +123,12 @@ public final class AppModel {
     public var sheetDetent: PresentationDetent = .medium
     public var navPath: [SheetRoute] = []
 
+    // Routeplanner & "Waar ben ik?"
+    public var routeDraft = RouteDraft()
+    public var whereAmIResult: WhereAmIResult?
+    public var isLocatingWhereAmI = false
+    public var whereAmIError: String?
+
     // Zoeken
     public var isSearchActive = false
     public var searchQuery = ""
@@ -112,6 +145,7 @@ public final class AppModel {
     private var activeLoadTask: Task<Void, Never>?
     private var placesTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
+    private var routeTask: Task<Void, Never>?
 
     public var detentKind: SheetDetentKind {
         if sheetDetent == .large { return .large }
@@ -125,6 +159,11 @@ public final class AppModel {
             self.core = skiCore
             self.mapStyleJSON = try await skiCore.fullNativeMapStyleJSON(convention: .europe)
             self.mapStyleRevision += 1
+
+            await offline.loadRecords()
+            if let prefs: RoutePrefs = await files.readJSON("route-prefs.json", as: RoutePrefs.self) {
+                routeDraft.max = prefs.max
+            }
 
             let index = try await areaStore.loadIndex()
             self.areas = index.areas
@@ -378,16 +417,271 @@ public final class AppModel {
         navPath = [.poi(id: poi.id)]
     }
 
-    public func openRoute() {
+    public func fitBounds(_ bbox: [Double], animated: Bool = true) {
+        issueCamera(.fitBounds(bbox, animated: animated))
+    }
+
+    public func flyTo(lon: Double, lat: Double, zoom: Double, animated: Bool = true) {
+        issueCamera(.flyTo(lon: lon, lat: lat, zoom: zoom, animated: animated))
+    }
+
+    public func setProfileCursor(lon: Double, lat: Double) {
+        let json = """
+        {"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[\(lon),\(lat)]},"properties":{}}]}
+        """
+        mapSources.cursorJSON = json
+        mapSources.cursorRev += 1
+    }
+
+    public func clearProfileCursor() {
+        guard mapSources.cursorJSON != MapSourcesSnapshot.emptyGeoJSON else { return }
+        mapSources.cursorJSON = MapSourcesSnapshot.emptyGeoJSON
+        mapSources.cursorRev += 1
+    }
+
+    // MARK: - Routeplanner
+
+    public func openRoute(to: RouteEndpoint? = nil, from: RouteEndpoint? = nil) {
         isSearchActive = false
+        selectedKey = nil
+        clearProfileCursor()
+        if let from {
+            routeDraft.from = from
+        } else if routeDraft.from == nil, let coord = location.lastCoordinate {
+            routeDraft.from = RouteEndpoint(label: "Mijn locatie", lon: coord.longitude, lat: coord.latitude)
+        }
+        if let to {
+            routeDraft.to = to
+        }
+        routeDraft.picking = (routeDraft.from == nil) ? .from : (routeDraft.to == nil ? .to : nil)
+        routeDraft.mapPickActive = false
+        routeDraft.activeLegIndex = nil
+        routeDraft.errorMessage = nil
         sheetDetent = .medium
         navPath = [.route]
+        recomputeRouteIfReady()
     }
+
+    public func setRouteEndpoint(_ endpoint: RouteEndpoint, for field: RouteField) {
+        switch field {
+        case .from: routeDraft.from = endpoint
+        case .to: routeDraft.to = endpoint
+        }
+        routeDraft.picking = nil
+        routeDraft.mapPickActive = false
+        routeDraft.activeLegIndex = nil
+        routeDraft.errorMessage = nil
+        sheetDetent = .medium
+        recomputeRouteIfReady()
+    }
+
+    public func swapRouteEndpoints() {
+        let oldFrom = routeDraft.from
+        routeDraft.from = routeDraft.to
+        routeDraft.to = oldFrom
+        routeDraft.activeLegIndex = nil
+        recomputeRouteIfReady()
+    }
+
+    public func setRouteMax(_ max: MaxDifficulty) {
+        guard routeDraft.max != max else { return }
+        routeDraft.max = max
+        routeDraft.activeLegIndex = nil
+        Task { [files] in
+            try? await files.writeJSON(RoutePrefs(max: max), to: "route-prefs.json")
+        }
+        recomputeRouteIfReady()
+    }
+
+    public func startRouteMapPick(for field: RouteField) {
+        routeDraft.picking = field
+        routeDraft.mapPickActive = true
+        sheetDetent = .height(152)
+    }
+
+    public func handleMapTap(lon: Double, lat: Double) {
+        guard routeDraft.mapPickActive, let field = routeDraft.picking else { return }
+        setRouteEndpoint(RouteEndpoint(label: "Punt op de kaart", lon: lon, lat: lat), for: field)
+    }
+
+    public func selectRouteLeg(_ index: Int) {
+        routeDraft.activeLegIndex = (routeDraft.activeLegIndex == index) ? nil : index
+        if let leg = routeDraft.outcome?.legs?[safe: index], let coords = leg.coords {
+            let pts = coords.flatMap { $0 }
+            if let bbox = Self.boundsFromPoints(pts) {
+                issueCamera(.fitBounds(bbox, animated: true))
+            }
+        }
+        Task { await syncRouteOverlay() }
+    }
+
+    public func recomputeRouteIfReady() {
+        routeTask?.cancel()
+        guard let from = routeDraft.from, let to = routeDraft.to, let area = activeArea, let core else {
+            routeDraft.outcome = nil
+            routeDraft.isCalculating = false
+            Task { await syncRouteOverlay() }
+            return
+        }
+
+        let maxDiff = routeDraft.max
+        routeDraft.isCalculating = true
+        routeDraft.errorMessage = nil
+        routeDraft.activeLegIndex = nil
+
+        routeTask = Task { [weak self] in
+            guard let self else { return }
+            let padded = OfflineStore.paddedBounds(for: area)
+            _ = await self.dem.preloadTiles(for: padded, maxConcurrent: 6)
+            if Task.isCancelled { return }
+            let elev = self.dem.syncElevationProvider()
+            do {
+                let outcome = try await core.planRoute(from: from, to: to, max: maxDiff, elevation: elev)
+                if Task.isCancelled { return }
+                self.routeDraft.isCalculating = false
+                self.routeDraft.outcome = outcome
+                if !outcome.ok {
+                    self.routeDraft.errorMessage = Self.routeErrorMessage(outcome.error)
+                }
+                await self.syncRouteOverlay()
+                if outcome.ok, let lines = outcome.result?.lines {
+                    let pts = lines.flatMap { $0.coords }
+                    if let bbox = Self.boundsFromPoints(pts) {
+                        self.issueCamera(.fitBounds(bbox, animated: true))
+                    }
+                }
+            } catch {
+                if Task.isCancelled { return }
+                self.routeDraft.isCalculating = false
+                self.routeDraft.errorMessage = "Route berekenen mislukt."
+            }
+        }
+    }
+
+    public func clearRouteOverlay() {
+        routeTask?.cancel()
+        routeDraft.mapPickActive = false
+        routeDraft.picking = nil
+        routeDraft.activeLegIndex = nil
+        if mapSources.routeLinesJSON != MapSourcesSnapshot.emptyGeoJSON || mapSources.routePointsJSON != MapSourcesSnapshot.emptyGeoJSON {
+            mapSources.routeLinesJSON = MapSourcesSnapshot.emptyGeoJSON
+            mapSources.routePointsJSON = MapSourcesSnapshot.emptyGeoJSON
+            mapSources.routeRev += 1
+        }
+    }
+
+    private func syncRouteOverlay() async {
+        guard let core, let area = activeArea else { return }
+        if let geo = try? await core.routeGeoJSON(
+            outcome: routeDraft.outcome,
+            activeLegIndex: routeDraft.activeLegIndex,
+            from: routeDraft.from,
+            to: routeDraft.to,
+            convention: area.rc
+        ) {
+            mapSources.routeLinesJSON = geo.lines
+            mapSources.routePointsJSON = geo.points
+            mapSources.routeRev += 1
+        }
+    }
+
+    private static func routeErrorMessage(_ code: String?) -> String {
+        switch code {
+        case "too-far-from": return "Het beginpunt ligt te ver van de pistes en liften."
+        case "too-far-to": return "De bestemming ligt te ver van de pistes en liften."
+        case "same-spot": return "Beginpunt en bestemming liggen op dezelfde plek."
+        default: return "Geen route gevonden tussen deze twee punten."
+        }
+    }
+
+    private static func boundsFromPoints(_ pts: [[Double]]) -> [Double]? {
+        guard !pts.isEmpty else { return nil }
+        var w = 180.0, s = 90.0, e = -180.0, n = -90.0
+        for p in pts where p.count >= 2 {
+            w = min(w, p[0]); e = max(e, p[0])
+            s = min(s, p[1]); n = max(n, p[1])
+        }
+        return [w - 0.002, s - 0.0013, e + 0.002, n + 0.0013]
+    }
+
+    // MARK: - "Waar ben ik?"
+
+    public func runWhereAmI() async {
+        isLocatingWhereAmI = true
+        whereAmIError = nil
+        defer { isLocatingWhereAmI = false }
+
+        guard let coord = await location.requestCurrentLocation() else {
+            whereAmIError = "Zet locatie aan voor de Skikaart in Instellingen."
+            return
+        }
+        issueCamera(.flyTo(lon: coord.longitude, lat: coord.latitude, zoom: 15.0, animated: true))
+
+        var desc: String?
+        let ele = await dem.elevation(lon: coord.longitude, lat: coord.latitude)
+        if let core {
+            if let area = activeArea {
+                _ = await dem.preloadTiles(for: area.b, maxConcurrent: 4)
+                let elev = dem.syncElevationProvider()
+                desc = try? await core.describeNearCurrentArea(lon: coord.longitude, lat: coord.latitude, elevation: elev)
+            }
+            let whereText = desc ?? (activeArea.map { "in \($0.n)" } ?? "hier")
+            let eleText: String
+            if let ele {
+                let formatted = (try? await core.formatMeters(ele)) ?? "\(Int(ele.rounded())) m"
+                eleText = ", op \(formatted)"
+            } else {
+                eleText = ""
+            }
+            let sentence = "Ik ben \(whereText)\(eleText)."
+            let cleanedName: String
+            if let desc {
+                cleanedName = desc
+                    .replacingOccurrences(of: "bij ", with: "")
+                    .replacingOccurrences(of: "op ", with: "")
+            } else {
+                cleanedName = "Hier"
+            }
+            let payload = SharedPayload(
+                kind: "waar",
+                lon: coord.longitude,
+                lat: coord.latitude,
+                name: cleanedName,
+                area: activeArea?.id
+            )
+            let url = (try? await core.sharedLink(base: AppConstants.webBase.absoluteString, payload: payload))
+                ?? AppConstants.webBase.absoluteString
+            whereAmIResult = WhereAmIResult(text: sentence, shareURL: url, lon: coord.longitude, lat: coord.latitude)
+        }
+    }
+
+    // MARK: - Offline acties
 
     public func openOffline() {
         isSearchActive = false
         sheetDetent = .medium
         navPath = [.offline]
+    }
+
+    public func saveActiveAreaOffline() {
+        guard let area = activeArea, let core else { return }
+        Task {
+            await offline.saveArea(area, core: core, areaStore: areaStore, placeStore: placeStore, demStore: dem)
+        }
+    }
+
+    public func retryActiveAreaOfflineMissing() {
+        guard let area = activeArea, let core else { return }
+        Task {
+            await offline.retryMissing(area, core: core, areaStore: areaStore, placeStore: placeStore, demStore: dem)
+        }
+    }
+
+    public func removeActiveAreaOffline() {
+        guard let area = activeArea else { return }
+        Task {
+            await offline.removeArea(area.id)
+        }
     }
 
     public func openTrack() {
@@ -408,14 +702,23 @@ public final class AppModel {
             if case .lift = $0 { return true }
             return false
         }
-        if !keepsSelection && selectedKey != nil {
-            selectedKey = nil
+        if !keepsSelection {
+            if selectedKey != nil { selectedKey = nil }
+            clearProfileCursor()
+        }
+        let keepsRoute = navPath.contains {
+            if case .route = $0 { return true }
+            return false
+        }
+        if !keepsRoute {
+            clearRouteOverlay()
         }
     }
 
     // MARK: - Kaartinteractie & Locatie
 
     public func handleMapPick(_ pick: MapPick) {
+        if routeDraft.mapPickActive { return }
         switch pick {
         case let .area(id):
             if let found = areas.first(where: { $0.id == id }) {
@@ -467,7 +770,6 @@ public final class AppModel {
                activeArea?.id != nearest.area.id {
                 openArea(nearest.area)
             }
-            // Werk "In de buurt" bij voor het Welkom-scherm
             var computed: [NearbyAreaEntry] = []
             for a in areas {
                 guard a.p.count >= 2 else { continue }
@@ -490,6 +792,8 @@ public final class AppModel {
         guard let head = parts.first else { return }
 
         switch head {
+        case "zoek":
+            openSearch()
         case "gebied":
             guard parts.count >= 2 else { return }
             let areaId = parts[1]
@@ -501,26 +805,40 @@ public final class AppModel {
                     if sub == "zoek" {
                         openSearch()
                     } else if sub == "piste", parts.count >= 4 {
-                        let key = parts[3]
+                        let key = parts[3].removingPercentEncoding ?? parts[3]
                         if let run = runs.first(where: { $0.key == key || $0.props.ref == key }) {
                             selectRun(run)
                         }
                     } else if sub == "lift", parts.count >= 4 {
-                        let id = parts[3]
+                        let id = parts[3].removingPercentEncoding ?? parts[3]
                         if let lift = lifts.first(where: { $0.id == id || $0.props.ref == id }) {
                             selectLift(lift)
                         }
                     } else if sub == "route" {
+                        if parts.count >= 4, let core {
+                            let pair = (parts[3].removingPercentEncoding ?? parts[3]).split(separator: "-").map(String.init)
+                            if pair.count >= 2,
+                               let fromRun = runs.first(where: { $0.key == pair[0] || $0.props.ref == pair[0] }),
+                               let toRun = runs.first(where: { $0.key == pair[1] || $0.props.ref == pair[1] }) {
+                                _ = await dem.preloadTiles(for: OfflineStore.paddedBounds(for: found), maxConcurrent: 6)
+                                let elev = dem.syncElevationProvider()
+                                let fromEp = try? await core.runStartEndpoint(runKey: fromRun.key, elevation: elev)
+                                let toEp = try? await core.runStartEndpoint(runKey: toRun.key, elevation: elev)
+                                openRoute(to: toEp, from: fromEp)
+                                return
+                            }
+                        }
                         openRoute()
                     } else if sub == "bewaar" {
                         openOffline()
+                        saveActiveAreaOffline()
                     }
                 }
             }
         case "skidag":
             openTrack()
         case "familie":
-            let code = parts.count >= 2 ? parts[1] : nil
+            let code = parts.count >= 2 ? parts[1].uppercased() : nil
             openFamily(code: code)
         default:
             break
@@ -541,5 +859,11 @@ public final class AppModel {
             mapSources.worldAreasJSON = geo
             mapSources.worldRev += 1
         }
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
     }
 }

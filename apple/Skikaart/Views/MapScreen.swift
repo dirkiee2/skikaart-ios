@@ -19,13 +19,14 @@ struct MapScreen: View {
                         selectedKey: model.selectedKey,
                         colorFilterHex: model.colorFilterHex,
                         showUserLocation: model.location.showsUserLocation,
+                        isPickingRoutePoint: model.routeDraft.mapPickActive,
                         sheetBottomInset: bottomInset,
                         cameraCommand: model.cameraCommand,
                         onPick: { pick in
                             model.handleMapPick(pick)
                         },
-                        onEmptyTap: { _, _ in
-                            // In fase 5 gebruikt voor "Kies op de kaart" in de routeplanner.
+                        onEmptyTap: { lon, lat in
+                            model.handleMapTap(lon: lon, lat: lat)
                         }
                     )
                     .ignoresSafeArea()

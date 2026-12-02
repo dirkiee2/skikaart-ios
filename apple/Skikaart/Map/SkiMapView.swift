@@ -78,6 +78,7 @@ struct SkiMapView: UIViewRepresentable {
     let selectedKey: String?
     let colorFilterHex: String?
     let showUserLocation: Bool
+    let isPickingRoutePoint: Bool
     let sheetBottomInset: CGFloat
     let cameraCommand: CameraCommand?
     let onPick: (MapPick) -> Void
@@ -160,6 +161,7 @@ struct SkiMapView: UIViewRepresentable {
         let c = context.coordinator
         c.onPick = onPick
         c.onEmptyTap = onEmptyTap
+        c.isPickingRoutePoint = isPickingRoutePoint
         c.sheetBottomInset = sheetBottomInset
 
         if mapView.showsUserLocation != showUserLocation {
@@ -217,6 +219,7 @@ struct SkiMapView: UIViewRepresentable {
     final class Coordinator: NSObject, MLNMapViewDelegate, UIGestureRecognizerDelegate {
         var onPick: (MapPick) -> Void
         var onEmptyTap: (Double, Double) -> Void
+        var isPickingRoutePoint = false
 
         var loadedStyleRevision = 0
         var styleReady = false
@@ -407,6 +410,11 @@ struct SkiMapView: UIViewRepresentable {
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
             guard gesture.state == .ended, let mapView = gesture.view as? MLNMapView else { return }
             let point = gesture.location(in: mapView)
+            if isPickingRoutePoint {
+                let coord = mapView.convert(point, toCoordinateFrom: mapView)
+                onEmptyTap(coord.longitude, coord.latitude)
+                return
+            }
             let rect = CGRect(x: point.x - 18, y: point.y - 18, width: 36, height: 36)
 
             // 1. Plekken (hutten, restaurants, toppen)

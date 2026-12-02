@@ -252,3 +252,64 @@ public struct FlightKey: Codable, Sendable, Equatable {
     public let targetAlt: Double
     public let ahead: Double
 }
+
+public struct RunMeta: Codable, Sendable, Equatable {
+    public let featureCount: Int
+    public let bounds: [Double]?
+}
+
+public struct SteepRunSegment: Codable, Sendable, Equatable {
+    public let seg: Int
+    public let c: Int
+    public let i: Int
+    public let j: Int
+}
+
+public struct RouteMapGeoJSON: Codable, Sendable, Equatable {
+    public let lines: String
+    public let points: String
+}
+
+public struct RoutePrefs: Codable, Sendable, Equatable {
+    public let max: MaxDifficulty
+}
+
+public struct OfflineRecord: Codable, Sendable, Equatable, Identifiable {
+    public var id: String { areaId }
+    public let areaId: String
+    public let name: String
+    public let packId: String
+    public let savedAt: Double
+    public let bytes: Int64
+    public let complete: Bool
+    public let placesOk: Bool?
+    public let demTotal: Int?
+    public let demFailed: Int?
+    public let pendingPackId: String?
+
+    public var issues: [String] {
+        guard complete else { return [] }
+        var out: [String] = []
+        if placesOk == false {
+            out.append("plekken")
+        }
+        let failed = demFailed ?? 0
+        if failed > 0 {
+            if let total = demTotal {
+                out.append("hoogtes (\(failed) van \(total) tegels)")
+            } else {
+                out.append("hoogtes")
+            }
+        }
+        return out
+    }
+
+    public var isFull: Bool {
+        complete && issues.isEmpty
+    }
+
+    public var isPartial: Bool {
+        complete && !issues.isEmpty
+    }
+}
+

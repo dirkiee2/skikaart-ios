@@ -47,8 +47,13 @@ shot() {
 
 shot 1-native-start light "" 15
 shot 2-native-ischgl light "gebied/7c2f2690d339" 18
-shot 3-native-dark-ischgl dark "gebied/7c2f2690d339" 15
-shot 4-native-zoek light "gebied/7c2f2690d339/zoek" 15
+shot 3-native-piste light "gebied/7c2f2690d339/piste/26" 22
+shot 4-native-route light "gebied/7c2f2690d339/route/26-14" 28
+shot 5-native-dark-ischgl dark "gebied/7c2f2690d339" 15
+shot 6-native-dark-piste dark "gebied/7c2f2690d339/piste/26" 20
+shot 7-native-dark-route dark "gebied/7c2f2690d339/route/26-14" 25
+shot 8-native-zoek light "gebied/7c2f2690d339/zoek" 15
+shot 9-native-bewaar light "gebied/5372192bd888/bewaar" 25
 xcrun simctl ui "$DEVICE" appearance light || true
 
 RUNNING=$(xcrun simctl spawn "$DEVICE" launchctl list 2>/dev/null || true)

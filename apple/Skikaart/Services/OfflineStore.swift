@@ -1,0 +1,402 @@
+import CoreLocation
+import Foundation
+import MapLibre
+import Observation
+import UIKit
+
+public enum OfflinePhase: String, Sendable, Equatable {
+    case data
+    case map
+}
+
+public enum OfflineDownloadMode: String, Sendable, Equatable {
+    case full
+    case missing
+}
+
+public struct OfflineProgressState: Sendable, Equatable {
+    public let areaId: String
+    public let mode: OfflineDownloadMode
+    public let phase: OfflinePhase
+    public let percent: Int
+    public let bytes: Int64
+
+    public var overallFraction: Double {
+        if mode == .missing {
+            return min(1.0, max(0.0, Double(percent) / 100.0))
+        }
+        if phase == .data {
+            return min(0.15, max(0.0, Double(percent) * 0.0015))
+        }
+        return min(1.0, max(0.15, 0.15 + Double(percent) * 0.0085))
+    }
+}
+
+private struct PackContextPayload: Codable {
+    let packId: String
+    let areaId: String
+    let name: String
+}
+
+/// Beheert offline kaarten (`MLNOfflineStorage` zoom 10–15) plus pistes, plekken en hoogtetegels.
+/// Bij verversen blijft een eerder compleet pakket intact tot de nieuwe 100% klaar is.
+@MainActor
+@Observable
+public final class OfflineStore: NSObject {
+    public static let minZoom: Double = 10
+    public static let maxZoom: Double = 15
+    private static let recordsPath = "offline-areas.json"
+
+    public private(set) var records: [String: OfflineRecord] = [:]
+    public private(set) var progress: OfflineProgressState?
+    public var errorByArea: [String: String] = [:]
+
+    private let files: FileStore
+    private var activePackId: String?
+    private var activePackContinuation: CheckedContinuation<Int64, Error>?
+
+    public init(files: FileStore = .shared) {
+        self.files = files
+        super.init()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(onPackProgressNotification(_:)),
+            name: .MLNOfflinePackProgressChanged,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(onPackErrorNotification(_:)),
+            name: .MLNOfflinePackError,
+            object: nil
+        )
+    }
+
+    public func loadRecords() async {
+        if let saved: [String: OfflineRecord] = await files.readJSON(Self.recordsPath, as: [String: OfflineRecord].self) {
+            records = saved
+        }
+    }
+
+    public func record(for areaId: String) -> OfflineRecord? {
+        records[areaId]
+    }
+
+    /// Gebiedsgrenzen met extra marge rondom zodat omliggende dalen ook offline werken.
+    public static func paddedBounds(for area: SkiArea) -> [Double] {
+        guard area.b.count == 4 else { return area.b }
+        let w = area.b[0], s = area.b[1], e = area.b[2], n = area.b[3]
+        let px = max((e - w) * 0.15, 0.01)
+        let py = max((n - s) * 0.15, 0.007)
+        return [w - px, s - py, e + px, n + py]
+    }
+
+    /// Ruwe grootteschatting in MB (vectortegels ±25 kB, reliëf ±60 kB per tegel).
+    public static func estimateMB(for area: SkiArea) -> Int {
+        let bbox = paddedBounds(for: area)
+        var tiles = 0
+        for z in Int(minZoom)...Int(maxZoom) {
+            tiles += DEMStore.tileCoords(for: bbox, zoom: z).count
+        }
+        return max(5, Int((Double(tiles) * 85.0 / 1024.0).rounded()))
+    }
+
+    /// Bewaart kaart, pistes, plekken en hoogtetegels voor een skigebied.
+    public func saveArea(
+        _ area: SkiArea,
+        core: SkiCore,
+        areaStore: AreaStore,
+        placeStore: PlaceStore,
+        demStore: DEMStore
+    ) async {
+        guard progress == nil else { return }
+        errorByArea[area.id] = nil
+        let existing = records[area.id]
+
+        // Ruim eventueel achtergebleven pakket van een eerder afgebroken verversing op.
+        if let pending = existing?.pendingPackId, pending != existing?.packId {
+            await removeNativePack(packId: pending)
+        }
+        var validOld: OfflineRecord?
+        if let existing, existing.complete, !existing.packId.isEmpty {
+            validOld = OfflineRecord(
+                areaId: existing.areaId,
+                name: existing.name,
+                packId: existing.packId,
+                savedAt: existing.savedAt,
+                bytes: existing.bytes,
+                complete: true,
+                placesOk: existing.placesOk,
+                demTotal: existing.demTotal,
+                demFailed: existing.demFailed,
+                pendingPackId: nil
+            )
+            if existing.pendingPackId != nil, let validOld {
+                await persistRecord(validOld)
+            }
+        } else if let existing, !existing.packId.isEmpty {
+            await removeNativePack(packId: existing.packId)
+        }
+
+        progress = OfflineProgressState(areaId: area.id, mode: .full, phase: .data, percent: 0, bytes: 0)
+
+        do {
+            // 1. Pistes/liften, plekken en zoom-12 hoogtetegels
+            _ = try await areaStore.loadAreaData(areaId: area.id)
+            let places = await placeStore.loadPlaces(area: area, core: core)
+            let placesOk = !places.isEmpty
+
+            let padded = Self.paddedBounds(for: area)
+            let areaId = area.id
+            let (demTotal, demFailed) = await demStore.preloadTiles(for: padded, maxConcurrent: 6) { done, total in
+                let pct = Int((Double(done) / Double(max(1, total)) * 100.0).rounded())
+                Task { @MainActor [weak self] in
+                    guard let self, self.progress?.areaId == areaId else { return }
+                    self.progress = OfflineProgressState(areaId: areaId, mode: .full, phase: .data, percent: pct, bytes: 0)
+                }
+            }
+
+            // 2. MapLibre offline kaartpakket (nieuw pakket naast het oude)
+            let newPackId = UUID().uuidString
+            if let validOld {
+                let withPending = OfflineRecord(
+                    areaId: validOld.areaId,
+                    name: validOld.name,
+                    packId: validOld.packId,
+                    savedAt: validOld.savedAt,
+                    bytes: validOld.bytes,
+                    complete: true,
+                    placesOk: validOld.placesOk,
+                    demTotal: validOld.demTotal,
+                    demFailed: validOld.demFailed,
+                    pendingPackId: newPackId
+                )
+                await persistRecord(withPending)
+            }
+
+            progress = OfflineProgressState(areaId: area.id, mode: .full, phase: .map, percent: 0, bytes: 0)
+            let bytes = try await downloadMapPack(area: area, bounds: padded, packId: newPackId, core: core)
+
+            let completed = OfflineRecord(
+                areaId: area.id,
+                name: area.n,
+                packId: newPackId,
+                savedAt: Date().timeIntervalSince1970 * 1000.0,
+                bytes: bytes,
+                complete: true,
+                placesOk: placesOk,
+                demTotal: demTotal,
+                demFailed: demFailed,
+                pendingPackId: nil
+            )
+            await persistRecord(completed)
+
+            // Oude kaartpakket pas verwijderen nadat het nieuwe 100% bewaard is.
+            if let oldId = validOld?.packId, oldId != newPackId {
+                await removeNativePack(packId: oldId)
+            }
+
+            progress = nil
+            UINotificationFeedbackGenerator().notificationOccurred(completed.isFull ? .success : .warning)
+        } catch {
+            if let failedId = activePackId {
+                await removeNativePack(packId: failedId)
+            }
+            activePackId = nil
+            progress = nil
+            if let validOld {
+                await persistRecord(validOld)
+                errorByArea[area.id] = "Bijwerken is niet gelukt (\(error.localizedDescription)). Je eerder bewaarde versie blijft gewoon werken."
+            } else {
+                errorByArea[area.id] = "Bewaren is niet helemaal gelukt (\(error.localizedDescription)). Probeer het opnieuw met een goede verbinding."
+            }
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+        }
+    }
+
+    /// Haalt alleen ontbrekende plekken of hoogtetegels opnieuw op zonder het kaartpakket opnieuw te downloaden.
+    public func retryMissing(
+        _ area: SkiArea,
+        core: SkiCore,
+        areaStore: AreaStore,
+        placeStore: PlaceStore,
+        demStore: DEMStore
+    ) async {
+        guard progress == nil else { return }
+        guard let existing = records[area.id], existing.complete, !existing.packId.isEmpty else {
+            await saveArea(area, core: core, areaStore: areaStore, placeStore: placeStore, demStore: demStore)
+            return
+        }
+
+        errorByArea[area.id] = nil
+        progress = OfflineProgressState(areaId: area.id, mode: .missing, phase: .data, percent: 0, bytes: 0)
+
+        do {
+            _ = try await areaStore.loadAreaData(areaId: area.id)
+            var placesOk = existing.placesOk ?? true
+            if !placesOk {
+                let places = await placeStore.loadPlaces(area: area, core: core)
+                placesOk = !places.isEmpty
+            }
+
+            var demTotal = existing.demTotal ?? 0
+            var demFailed = existing.demFailed ?? 0
+            if demFailed > 0 || existing.demTotal == nil {
+                let padded = Self.paddedBounds(for: area)
+                let areaId = area.id
+                let res = await demStore.preloadTiles(for: padded, maxConcurrent: 6) { done, total in
+                    let pct = Int((Double(done) / Double(max(1, total)) * 100.0).rounded())
+                    Task { @MainActor [weak self] in
+                        guard let self, self.progress?.areaId == areaId else { return }
+                        self.progress = OfflineProgressState(areaId: areaId, mode: .missing, phase: .data, percent: pct, bytes: 0)
+                    }
+                }
+                demTotal = res.total
+                demFailed = res.failed
+            }
+
+            let updated = OfflineRecord(
+                areaId: existing.areaId,
+                name: existing.name,
+                packId: existing.packId,
+                savedAt: Date().timeIntervalSince1970 * 1000.0,
+                bytes: existing.bytes,
+                complete: true,
+                placesOk: placesOk,
+                demTotal: demTotal,
+                demFailed: demFailed,
+                pendingPackId: nil
+            )
+            await persistRecord(updated)
+            progress = nil
+            UINotificationFeedbackGenerator().notificationOccurred(updated.isFull ? .success : .warning)
+        } catch {
+            progress = nil
+            errorByArea[area.id] = "Aanvullen is niet gelukt (\(error.localizedDescription))."
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+        }
+    }
+
+    public func removeArea(_ areaId: String) async {
+        if let rec = records[areaId] {
+            if !rec.packId.isEmpty {
+                await removeNativePack(packId: rec.packId)
+            }
+            if let pending = rec.pendingPackId, pending != rec.packId {
+                await removeNativePack(packId: pending)
+            }
+        }
+        records.removeValue(forKey: areaId)
+        errorByArea.removeValue(forKey: areaId)
+        try? await files.writeJSON(records, to: Self.recordsPath)
+    }
+
+    // MARK: - MapLibre MLNOfflineStorage
+
+    private func downloadMapPack(area: SkiArea, bounds: [Double], packId: String, core: SkiCore) async throws -> Int64 {
+        let baseStyleJSON = try await core.nativeBaseStyleJSON()
+        try await files.writeString(baseStyleJSON, to: "style-offline-base.json")
+        let styleURL = await files.url(for: "style-offline-base.json")
+
+        let coordBounds = MLNCoordinateBounds(
+            sw: CLLocationCoordinate2D(latitude: bounds[1], longitude: bounds[0]),
+            ne: CLLocationCoordinate2D(latitude: bounds[3], longitude: bounds[2])
+        )
+        let region = MLNTilePyramidOfflineRegion(
+            styleURL: styleURL,
+            bounds: coordBounds,
+            fromZoomLevel: Self.minZoom,
+            toZoomLevel: Self.maxZoom
+        )
+        let contextData = try JSONEncoder().encode(PackContextPayload(packId: packId, areaId: area.id, name: area.n))
+
+        activePackId = packId
+        return try await withCheckedThrowingContinuation { continuation in
+            self.activePackContinuation = continuation
+            MLNOfflineStorage.shared.addPack(for: region, withContext: contextData) { [weak self] pack, error in
+                let errMsg = error?.localizedDescription
+                let hasPack = pack != nil
+                pack?.resume()
+                if !hasPack {
+                    Task { @MainActor [weak self] in
+                        self?.finishActivePack(with: .failure(NSError(
+                            domain: "OfflineStore",
+                            code: -1,
+                            userInfo: [NSLocalizedDescriptionKey: errMsg ?? "Kon offline kaartpakket niet aanmaken."]
+                        )))
+                    }
+                }
+            }
+        }
+    }
+
+    private func removeNativePack(packId: String) async {
+        guard let packs = MLNOfflineStorage.shared.packs else { return }
+        for pack in packs {
+            if let ctx = try? JSONDecoder().decode(PackContextPayload.self, from: pack.context),
+               ctx.packId == packId {
+                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                    MLNOfflineStorage.shared.removePack(pack) { _ in
+                        cont.resume()
+                    }
+                }
+            }
+        }
+    }
+
+    private func persistRecord(_ rec: OfflineRecord) async {
+        records[rec.areaId] = rec
+        try? await files.writeJSON(records, to: Self.recordsPath)
+    }
+
+    private func finishActivePack(with result: Result<Int64, Error>) {
+        guard let cont = activePackContinuation else { return }
+        activePackContinuation = nil
+        activePackId = nil
+        cont.resume(with: result)
+    }
+
+    @objc nonisolated private func onPackProgressNotification(_ note: Notification) {
+        guard let pack = note.object as? MLNOfflinePack,
+              pack.state != .invalid,
+              let ctx = try? JSONDecoder().decode(PackContextPayload.self, from: pack.context) else {
+            return
+        }
+        let packId = ctx.packId
+        let areaId = ctx.areaId
+        let state = pack.state
+        let prog = pack.progress
+        let completed = prog.countOfResourcesCompleted
+        let expected = prog.countOfResourcesExpected
+        let bytes = Int64(prog.countOfBytesCompleted)
+        let pct: Int = expected > 0 ? min(100, Int((Double(completed) / Double(expected) * 100.0).rounded())) : 0
+
+        Task { @MainActor [weak self] in
+            guard let self, self.activePackId == packId else { return }
+            self.progress = OfflineProgressState(areaId: areaId, mode: .full, phase: .map, percent: pct, bytes: bytes)
+            if state == .complete || (expected > 0 && completed >= expected && prog.maximumResourcesExpected == expected) {
+                self.finishActivePack(with: .success(bytes))
+            }
+        }
+    }
+
+    @objc nonisolated private func onPackErrorNotification(_ note: Notification) {
+        guard let pack = note.object as? MLNOfflinePack,
+              pack.state != .invalid,
+              let ctx = try? JSONDecoder().decode(PackContextPayload.self, from: pack.context) else {
+            return
+        }
+        let packId = ctx.packId
+        let message = (note.userInfo?.values.first(where: { $0 is Error }) as? Error)?.localizedDescription
+            ?? "Download onderbroken"
+
+        Task { @MainActor [weak self] in
+            guard let self, self.activePackId == packId else { return }
+            self.finishActivePack(with: .failure(NSError(
+                domain: "OfflineStore",
+                code: -2,
+                userInfo: [NSLocalizedDescriptionKey: message]
+            )))
+        }
+    }
+}
