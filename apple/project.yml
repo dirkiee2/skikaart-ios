@@ -1,0 +1,69 @@
+name: Skikaart
+options:
+  bundleIdPrefix: nl.skikaart
+  deploymentTarget:
+    iOS: "26.0"
+  xcodeVersion: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+targets:
+  Skikaart:
+    type: application
+    platform: iOS
+    sources:
+      - path: Skikaart
+        excludes:
+          - Info.plist
+          - Resources/SkiCore.js
+      - path: Skikaart/Resources/SkiCore.js
+        buildPhase: resources
+    settings:
+      base:
+        INFOPLIST_FILE: Skikaart/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: nl.skikaart.app
+        PRODUCT_NAME: Skikaart
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
+        SWIFT_STRICT_CONCURRENCY: complete
+        ENABLE_TESTABILITY: YES
+  SkikaartTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: SkikaartTests
+      - path: core/fixtures/mini-area.json
+        buildPhase: resources
+      - path: core/fixtures/golden.json
+        buildPhase: resources
+    dependencies:
+      - target: Skikaart
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: nl.skikaart.app.tests
+        SWIFT_STRICT_CONCURRENCY: complete
+schemes:
+  Skikaart:
+    build:
+      targets:
+        Skikaart: all
+        SkikaartTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - name: SkikaartTests
+    profile:
+      config: Release
+    archive:
+      config: Release

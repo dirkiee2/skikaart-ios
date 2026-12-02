@@ -6,5 +6,5 @@
     "types": ["geojson"]
   },
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules", "ios", "android"]
+  "exclude": ["node_modules", "ios", "android", "apple/core/golden.test.ts"]
 }

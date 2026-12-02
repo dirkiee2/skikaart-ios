@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Installeert de native SwiftUI-app in een iPhone-simulator en maakt licht- & donkermodus schermafdrukken.
+# Gebruik: scripts/simulator-native-screens.sh <pad/naar/Skikaart.app> <uitvoermap>
+set -euo pipefail
+APP="$1"
+OUT="$2"
+mkdir -p "$OUT"
+BUNDLE=nl.skikaart.app
+
+DEVICE_INFO=$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+devs = [(rt, d) for rt, ds in json.load(sys.stdin)["devices"].items() if "iOS" in rt for d in ds]
+pick = [(rt, d) for rt, d in devs if d["name"].startswith("iPhone") and "Plus" not in d["name"] and "Max" not in d["name"] and "SE" not in d["name"]]
+rt, d = (pick or devs)[-1]
+print(d["udid"] + "|" + d["name"] + "|" + rt)
+')
+IFS="|" read -r DEVICE DEVICE_NAME RUNTIME <<< "$DEVICE_INFO"
+echo "Simulator (native): $DEVICE_NAME ($DEVICE) · $RUNTIME"
+
+{
+  echo "Device: $DEVICE_NAME ($DEVICE)"
+  echo "Runtime: $RUNTIME"
+  xcodebuild -version 2>/dev/null || true
+  echo "iOS Simulator SDK: $(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null || echo unknown)"
+  echo "iOS Device SDK: $(xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || echo unknown)"
+} > "$OUT/build-info.txt"
+
+xcrun simctl boot "$DEVICE" || true
+xcrun simctl bootstatus "$DEVICE" -b
+xcrun simctl status_bar "$DEVICE" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+xcrun simctl install "$DEVICE" "$APP"
+xcrun simctl privacy "$DEVICE" grant location-always "$BUNDLE" || true
+
+shot() {
+  local name="$1" mode="$2" start="${3:-}" wait="${4:-5}"
+  xcrun simctl ui "$DEVICE" appearance "$mode" || true
+  xcrun simctl terminate "$DEVICE" "$BUNDLE" 2>/dev/null || true
+  if [ -n "$start" ]; then
+    xcrun simctl launch "$DEVICE" "$BUNDLE" -skikaartStart "$start"
+  else
+    xcrun simctl launch "$DEVICE" "$BUNDLE"
+  fi
+  sleep "$wait"
+  xcrun simctl io "$DEVICE" screenshot "$OUT/$name.png"
+  echo "Schermafdruk: $name ($mode)"
+}
+
+shot 1-native-light light "" 5
+shot 2-native-dark dark "gebied/ischgl-mini" 5
+xcrun simctl ui "$DEVICE" appearance light || true
+
+RUNNING=$(xcrun simctl spawn "$DEVICE" launchctl list 2>/dev/null || true)
+if printf '%s\n' "$RUNNING" | grep -q "$BUNDLE"; then
+  echo "Native app draait nog."
+else
+  echo "LET OP: native app draait niet meer"
+fi

@@ -49,3 +49,7 @@ build/
 shots/
 Payload/
 *.ipa
+
+# Gegenereerde bestanden voor de SwiftUI-app (apple/)
+apple/*.xcodeproj/
+apple/Skikaart/Resources/SkiCore.js

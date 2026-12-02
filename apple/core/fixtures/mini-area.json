@@ -1,0 +1,217 @@
+{
+  "areas": [
+    {
+      "id": "ischgl-mini",
+      "n": "Silvretta Arena Ischgl/Samnaun",
+      "c": "AT",
+      "r": "Tyrol",
+      "l": ["Ischgl", "Samnaun"],
+      "p": [10.295, 47.008],
+      "b": [10.28, 46.995, 10.315, 47.022],
+      "rc": "e",
+      "km": 239,
+      "runs": {
+        "easy": [12, 47],
+        "intermediate": [35, 143],
+        "advanced": [14, 49]
+      },
+      "lifts": 45,
+      "lt": { "gondola": 6, "chair_lift": 25 },
+      "top": 2872,
+      "bot": 1377
+    },
+    {
+      "id": "kappl-mini",
+      "n": "Kappl",
+      "c": "AT",
+      "r": "Tyrol",
+      "l": ["Kappl"],
+      "p": [10.375, 47.062],
+      "b": [10.355, 47.048, 10.395, 47.078],
+      "rc": "e",
+      "km": 42,
+      "runs": {
+        "easy": [5, 11],
+        "intermediate": [11, 25],
+        "advanced": [3, 6]
+      },
+      "lifts": 10,
+      "lt": { "gondola": 1, "chair_lift": 5 },
+      "top": 2690,
+      "bot": 1180
+    }
+  ],
+  "areaData": {
+    "source": "openskimap",
+    "runs": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [10.295, 47.012],
+              [10.293, 47.006],
+              [10.290, 47.000]
+            ]
+          },
+          "properties": {
+            "kind": "run",
+            "id": "r-1a",
+            "group": "1",
+            "pisteType": "downhill",
+            "difficulty": "easy",
+            "name": "Idalp Abfahrt",
+            "ref": "1",
+            "label": "1 · Idalp Abfahrt",
+            "isArea": false,
+            "groomed": "classic",
+            "lit": false
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [10.302, 47.020],
+              [10.299, 47.016],
+              [10.295, 47.012]
+            ]
+          },
+          "properties": {
+            "kind": "run",
+            "id": "r-14",
+            "group": "14",
+            "pisteType": "downhill",
+            "difficulty": "intermediate",
+            "name": "Pardatschgrat",
+            "ref": "14",
+            "label": "14 · Pardatschgrat",
+            "isArea": false,
+            "groomed": "classic",
+            "lit": false
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [10.302, 47.020],
+              [10.306, 47.010],
+              [10.290, 47.000]
+            ]
+          },
+          "properties": {
+            "kind": "run",
+            "id": "r-34",
+            "group": "34",
+            "pisteType": "downhill",
+            "difficulty": "advanced",
+            "name": "Lange Wand",
+            "ref": "34",
+            "label": "34 · Lange Wand",
+            "isArea": false,
+            "groomed": "classic",
+            "lit": false
+          }
+        }
+      ]
+    },
+    "lifts": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [10.290, 47.000],
+              [10.295, 47.012]
+            ]
+          },
+          "properties": {
+            "kind": "lift",
+            "id": "l-a1",
+            "liftType": "gondola",
+            "name": "Silvrettabahn",
+            "ref": "A1",
+            "label": "A1 · Silvrettabahn",
+            "occupancy": 24,
+            "capacity": 3440,
+            "duration": 9,
+            "heating": true,
+            "bubble": false,
+            "detachable": true
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [10.295, 47.012],
+              [10.302, 47.020]
+            ]
+          },
+          "properties": {
+            "kind": "lift",
+            "id": "l-b2",
+            "liftType": "chair_lift",
+            "name": "Flimjochbahn",
+            "ref": "B2",
+            "label": "B2 · Flimjochbahn",
+            "occupancy": 8,
+            "capacity": 3200,
+            "duration": 7,
+            "heating": true,
+            "bubble": true,
+            "detachable": true
+          }
+        }
+      ]
+    },
+    "stations": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [10.295, 47.012]
+          },
+          "properties": {
+            "kind": "station",
+            "id": "s-idalp",
+            "name": "Idalp"
+          }
+        }
+      ]
+    }
+  },
+  "pois": [
+    {
+      "id": "restaurant:1",
+      "name": "Idalp Restaurant",
+      "kind": "restaurant",
+      "lon": 10.2951,
+      "lat": 47.0121
+    },
+    {
+      "id": "hut:2",
+      "name": "Paznauner Taja",
+      "kind": "hut",
+      "lon": 10.3018,
+      "lat": 47.0199
+    },
+    {
+      "id": "viewpoint:3",
+      "name": "Pardatschgrat Panorama",
+      "kind": "viewpoint",
+      "lon": 10.312,
+      "lat": 47.021
+    }
+  ]
+}
