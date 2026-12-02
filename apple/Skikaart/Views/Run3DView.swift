@@ -129,7 +129,7 @@ private struct Run3DWebView: UIViewRepresentable {
     """
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onLoadFinished: onLoadFinished, onError: onError, onCrash: onCrash)
+        Coordinator(targetURL: url, onLoadFinished: onLoadFinished, onError: onError, onCrash: onCrash)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -153,6 +153,7 @@ private struct Run3DWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
+        context.coordinator.targetURL = url
         context.coordinator.onLoadFinished = onLoadFinished
         context.coordinator.onError = onError
         context.coordinator.onCrash = onCrash
@@ -170,13 +171,15 @@ private struct Run3DWebView: UIViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+        var targetURL: URL
         var onLoadFinished: () -> Void
         var onError: (String) -> Void
         var onCrash: () -> Void
         var lastReloadTrigger = 0
         var didAutoRetry = false
 
-        init(onLoadFinished: @escaping () -> Void, onError: @escaping (String) -> Void, onCrash: @escaping () -> Void) {
+        init(targetURL: URL, onLoadFinished: @escaping () -> Void, onError: @escaping (String) -> Void, onCrash: @escaping () -> Void) {
+            self.targetURL = targetURL
             self.onLoadFinished = onLoadFinished
             self.onError = onError
             self.onCrash = onCrash
@@ -200,9 +203,13 @@ private struct Run3DWebView: UIViewRepresentable {
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            Run3DWebView.logger.notice("[3D] process terminated (didAutoRetry=\(self.didAutoRetry))")
             if !didAutoRetry {
                 didAutoRetry = true
-                webView.reload()
+                // Laad altijd de oorspronkelijke #embed3d-URL opnieuw; webView.reload() zou een door de web-app
+                // overschreven hash (#gebied=...) herladen zonder embed3d-modus.
+                Run3DWebView.logger.notice("[3D] auto-retry: \(self.targetURL.absoluteString, privacy: .public)")
+                webView.load(URLRequest(url: targetURL))
                 return
             }
             onCrash()
