@@ -189,16 +189,17 @@ struct SkiMapView: UIViewRepresentable {
         }
 
         nonisolated func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
+            nonisolated(unsafe) let loadedStyle = style
             MainActor.assumeIsolated {
                 if let arrow = UIImage(named: "lift-arrow") {
-                    style.setImage(arrow, forName: "lift-arrow")
+                    loadedStyle.setImage(arrow, forName: "lift-arrow")
                 }
                 self.styleReady = true
                 self.appliedSelectedKey = "__uninitialized__"
                 self.appliedColorFilterHex = "__uninitialized__"
-                self.syncSources(style: style)
-                self.applySelectionIfNeeded(style: style)
-                self.applyColorFilterIfNeeded(style: style)
+                self.syncSources(style: loadedStyle)
+                self.applySelectionIfNeeded(style: loadedStyle)
+                self.applyColorFilterIfNeeded(style: loadedStyle)
                 self.applyPendingCamera(mapView: mapView)
             }
         }
