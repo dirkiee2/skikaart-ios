@@ -4,6 +4,7 @@ import {
   computeKeyboardOverlap,
   computeMapPadding,
   computeSheetGeometry,
+  computeSheetMorph,
   computeSheetScrollBottom,
 } from "./sheetLayout";
 
@@ -49,5 +50,20 @@ describe("sheetLayout", () => {
   it("keeps attribution right above the visible sheet edge", () => {
     expect(computeAttributionBottom({ windowHeight: 852, insetTop: 59, sheetVisible: 184 })).toBe(194);
     expect(computeAttributionBottom({ windowHeight: 852, insetTop: 59, sheetVisible: 785 })).toBe(731);
+  });
+
+  it("morphs smoothly from edge-to-edge solid full sheet to detached 36pt concentric floating card", () => {
+    const atFull = computeSheetMorph(0, 360);
+    expect(atFull).toEqual({ detached: 0, sideInset: 0, topRadius: 28, solidOpacity: 1 });
+
+    const atMid = computeSheetMorph(180, 360);
+    expect(atMid).toEqual({ detached: 0.5, sideInset: 4, topRadius: 32, solidOpacity: 0.5 });
+
+    const atHalf = computeSheetMorph(360, 360);
+    expect(atHalf).toEqual({ detached: 1, sideInset: 8, topRadius: 36, solidOpacity: 0 });
+
+    // Clamps cleanly at peek and negative overscroll
+    expect(computeSheetMorph(600, 360)).toEqual({ detached: 1, sideInset: 8, topRadius: 36, solidOpacity: 0 });
+    expect(computeSheetMorph(-20, 360)).toEqual({ detached: 0, sideInset: 0, topRadius: 28, solidOpacity: 1 });
   });
 });

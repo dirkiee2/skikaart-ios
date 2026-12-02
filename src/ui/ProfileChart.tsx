@@ -1,18 +1,23 @@
-import { useMemo, useRef, useState } from "react";
-import { StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { runOnJS } from "react-native-reanimated";
 import Svg, { Circle, G, Line, Path, Text as SvgText } from "react-native-svg";
 import type { ProfileSeries } from "../../shared/data/elevation";
 import * as fmt from "../../shared/ui/format";
 import { PROFILE, STEEPNESS, niceStep, profileSegments, steepClass, steepRuns } from "../../shared/ui/profileShape";
 import { curve, R, useTheme } from "../theme";
 import { haptic } from "./haptics";
+import { useSheetGesture } from "./Sheet";
 
 /**
  * Hoogteprofiel: hoogte tegen afstand vanaf de top, met de steilheid als vulling.
  * Schuif met je vinger over de grafiek; de stip op de kaart loopt mee (onScrub).
+ * Gebruikt een native Pan-gebaar dat harde voorrang krijgt op paneel-slepen en verticaal scrollen.
  */
 export function ProfileChart({ series, onScrub }: { series: ProfileSeries; onScrub?: (index: number | null) => void }) {
   const { c } = useTheme();
+  const { bodyDragBlocked, bodyPan } = useSheetGesture();
   const { w, h, l, r, t, b } = PROFILE;
   const [width, setWidth] = useState(0);
   const [cursor, setCursor] = useState<number | null>(null);
@@ -47,24 +52,45 @@ export function ProfileChart({ series, onScrub }: { series: ProfileSeries; onScr
     return { total, x, y, base, fills, line, grid, minH, maxH };
   }, [series, w, h, l, r, t, b]);
 
-  const scrub = (e: GestureResponderEvent) => {
-    if (!width) return;
-    const vx = (e.nativeEvent.locationX / width) * w;
-    const dist = Math.max(0, Math.min(geo.total, ((vx - l) / (w - l - r)) * geo.total));
-    let i = series.distances.findIndex((v) => v >= dist);
-    if (i < 0) i = series.distances.length - 1;
-    const sc = steepClass(series.gradients[i]);
-    // Alleen subtiele haptiek bij overgang naar een andere steilheidsklasse (niet per pixel).
-    if (lastClass.current !== null && lastClass.current !== sc) haptic.selection();
-    lastClass.current = sc;
-    setCursor(i);
-    onScrub?.(i);
-  };
-  const end = () => {
+  const scrubX = useCallback(
+    (localX: number) => {
+      if (!width) return;
+      const vx = (localX / width) * w;
+      const dist = Math.max(0, Math.min(geo.total, ((vx - l) / (w - l - r)) * geo.total));
+      let i = series.distances.findIndex((v) => v >= dist);
+      if (i < 0) i = series.distances.length - 1;
+      const sc = steepClass(series.gradients[i]);
+      // Alleen subtiele haptiek bij overgang naar een andere steilheidsklasse (niet per pixel).
+      if (lastClass.current !== null && lastClass.current !== sc) haptic.selection();
+      lastClass.current = sc;
+      setCursor(i);
+      onScrub?.(i);
+    },
+    [width, w, l, r, geo.total, series, onScrub],
+  );
+
+  const end = useCallback(() => {
     lastClass.current = null;
     setCursor(null);
     onScrub?.(null);
-  };
+  }, [onScrub]);
+
+  const scrubGesture = useMemo(() => {
+    const g = Gesture.Pan()
+      .minDistance(0)
+      .onBegin((e) => {
+        if (bodyDragBlocked) bodyDragBlocked.value = true;
+        runOnJS(scrubX)(e.x);
+      })
+      .onUpdate((e) => {
+        runOnJS(scrubX)(e.x);
+      })
+      .onFinalize(() => {
+        if (bodyDragBlocked) bodyDragBlocked.value = false;
+        runOnJS(end)();
+      });
+    return bodyPan ? g.blocksExternalGesture(bodyPan) : g;
+  }, [bodyDragBlocked, bodyPan, scrubX, end]);
 
   const ci = cursor;
   const cursorRatio = ci !== null ? geo.x(series.distances[ci]) / w : 0.5;
@@ -76,59 +102,51 @@ export function ProfileChart({ series, onScrub }: { series: ProfileSeries; onScr
         <Text style={[styles.caption, { color: c.ink }]}>Hoogteprofiel</Text>
         <Text style={[styles.captionSub, { color: c.ink3 }]}>Schuif over de grafiek</Text>
       </View>
-      <View
-        style={styles.plotWrap}
-        onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
-        onStartShouldSetResponder={() => true}
-        onMoveShouldSetResponder={() => true}
-        onResponderTerminationRequest={() => false}
-        onResponderGrant={scrub}
-        onResponderMove={scrub}
-        onResponderRelease={end}
-        onResponderTerminate={end}
-      >
-        <Svg width="100%" height={(width || w) * (h / w)} viewBox={`0 0 ${w} ${h}`}>
-          {geo.grid.map((v) => (
-            <G key={v}>
-              <Line x1={l} x2={w - r} y1={geo.y(v)} y2={geo.y(v)} stroke={c.line} strokeWidth={0.9} />
-              <SvgText x={l - 6} y={geo.y(v) + 3.5} fontSize={10} fill={c.ink3} textAnchor="end">
-                {fmt.count(v)}
-              </SvgText>
-            </G>
-          ))}
-          {geo.fills.map((f, k) => (
-            <Path key={k} d={f.d} fill={c.steepness[f.c] ?? c.steepness[0]} />
-          ))}
-          <Path d={geo.line} stroke={c.ink} strokeWidth={2.2} fill="none" strokeLinejoin="round" />
-          <SvgText x={l} y={h - 6} fontSize={10} fill={c.ink3}>
-            top
-          </SvgText>
-          <SvgText x={w - r} y={h - 6} fontSize={10} fill={c.ink3} textAnchor="end">
-            {fmt.distance(geo.total)}
-          </SvgText>
+      <GestureDetector gesture={scrubGesture}>
+        <View style={styles.plotWrap} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
+          <Svg width="100%" height={(width || w) * (h / w)} viewBox={`0 0 ${w} ${h}`}>
+            {geo.grid.map((v) => (
+              <G key={v}>
+                <Line x1={l} x2={w - r} y1={geo.y(v)} y2={geo.y(v)} stroke={c.line} strokeWidth={0.9} />
+                <SvgText x={l - 6} y={geo.y(v) + 3.5} fontSize={10} fill={c.ink3} textAnchor="end">
+                  {fmt.count(v)}
+                </SvgText>
+              </G>
+            ))}
+            {geo.fills.map((f, k) => (
+              <Path key={k} d={f.d} fill={c.steepness[f.c] ?? c.steepness[0]} />
+            ))}
+            <Path d={geo.line} stroke={c.ink} strokeWidth={2.2} fill="none" strokeLinejoin="round" />
+            <SvgText x={l} y={h - 6} fontSize={10} fill={c.ink3}>
+              top
+            </SvgText>
+            <SvgText x={w - r} y={h - 6} fontSize={10} fill={c.ink3} textAnchor="end">
+              {fmt.distance(geo.total)}
+            </SvgText>
+            {ci !== null ? (
+              <G>
+                <Line x1={geo.x(series.distances[ci])} x2={geo.x(series.distances[ci])} y1={t} y2={geo.base} stroke={c.focus} strokeWidth={1.4} strokeDasharray="3 3" />
+                <Circle cx={geo.x(series.distances[ci])} cy={geo.y(series.heights[ci])} r={5} fill={c.focus} stroke={c.paper} strokeWidth={2.2} />
+              </G>
+            ) : null}
+          </Svg>
           {ci !== null ? (
-            <G>
-              <Line x1={geo.x(series.distances[ci])} x2={geo.x(series.distances[ci])} y1={t} y2={geo.base} stroke={c.focus} strokeWidth={1.4} strokeDasharray="3 3" />
-              <Circle cx={geo.x(series.distances[ci])} cy={geo.y(series.heights[ci])} r={5} fill={c.focus} stroke={c.paper} strokeWidth={2.2} />
-            </G>
+            <View
+              pointerEvents="none"
+              style={[
+                curve,
+                styles.tip,
+                { backgroundColor: c.primaryBg },
+                tipLeft !== undefined ? { left: tipLeft } : { alignSelf: "center" },
+              ]}
+            >
+              <Text style={[styles.tipText, { color: c.primaryText }]}>
+                {fmt.distance(series.distances[ci])} · {fmt.meters(series.heights[ci])} · {Math.round(series.gradients[ci])}%
+              </Text>
+            </View>
           ) : null}
-        </Svg>
-        {ci !== null ? (
-          <View
-            pointerEvents="none"
-            style={[
-              curve,
-              styles.tip,
-              { backgroundColor: c.primaryBg },
-              tipLeft !== undefined ? { left: tipLeft } : { alignSelf: "center" },
-            ]}
-          >
-            <Text style={[styles.tipText, { color: c.primaryText }]}>
-              {fmt.distance(series.distances[ci])} · {fmt.meters(series.heights[ci])} · {Math.round(series.gradients[ci])}%
-            </Text>
-          </View>
-        ) : null}
-      </View>
+        </View>
+      </GestureDetector>
       <View style={styles.legend}>
         {STEEPNESS.map((st, idx) => (
           <View key={st.label} style={styles.legendItem}>

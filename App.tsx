@@ -319,6 +319,7 @@ function Screen({ camera, sheet }: { camera: React.RefObject<CameraRef | null>; 
       <Sheet
         ref={sheet}
         peekHeight={view === "welcome" || view === "area" ? 156 : 124}
+        viewKey={s.searchOpen ? "search" : `${view}:${s.area?.id ?? ""}`}
         onSnap={a.sheetChanged}
         head={sheetHead}
       >

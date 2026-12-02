@@ -62,9 +62,29 @@ xcrun simctl location "$DEVICE" start --speed=8 --interval=2 46.9770,10.2930 46.
 screen 7-skidag "skidag/start" 70
 xcrun simctl location "$DEVICE" clear || true
 
+# macOS heeft standaard geen GNU timeout; begrens simctl log show zodat een hangende logd nooit de build blokkeert.
+log_show_to() {
+  python3 - "$DEVICE" "$1" "$2" "$3" <<'PY' || true
+import subprocess, sys
+device, pattern, limit, out = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+try:
+    r = subprocess.run(
+        ["xcrun", "simctl", "spawn", device, "log", "show", "--last", "2m", "--predicate", 'process == "Skikaart"', "--style", "compact"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=25,
+    )
+    lines = r.stdout.splitlines()
+    if pattern:
+        lines = [ln for ln in lines if pattern.lower() in ln.lower()]
+    with open(out, "w") as f:
+        f.write("\n".join(lines[-limit:]) + ("\n" if lines else ""))
+except Exception:
+    pass
+PY
+}
+
 # 3D-vlucht over piste 1 (via de ingebedde web-weergave).
 screen 7b-vlucht "gebied/7c2f2690d339/vlucht/1" 50
-xcrun simctl spawn "$DEVICE" log show --last 2m --predicate 'process == "Skikaart"' --style compact 2>/dev/null | grep -i "\[3D\]" | tail -n 40 > "$OUT/3d-log.txt" || true
+log_show_to "[3D]" 40 "$OUT/3d-log.txt"
 
 # Offline bewaren van Gerlos, daarna het gebied openen: het kaartje moet "Offline bewaard" tonen.
 screen 8-bewaren "gebied/5372192bd888/bewaar" 90
@@ -82,4 +102,4 @@ xcrun simctl ui "$DEVICE" appearance light || true
 screen 14-zoek "gebied/7c2f2690d339/zoek" 20
 
 # Loopt de app nog? (Een crash zie je hier en in de systeemlog.)
-if xcrun simctl spawn "$DEVICE" launchctl list | grep -q "$BUNDLE"; then echo "App draait nog."; else echo "LET OP: app draait niet meer"; xcrun simctl spawn "$DEVICE" log show --last 2m --predicate 'process == "Skikaart"' --style compact | tail -n 80 > "$OUT/log.txt" || true; fi
+if xcrun simctl spawn "$DEVICE" launchctl list | grep -q "$BUNDLE"; then echo "App draait nog."; else echo "LET OP: app draait niet meer"; log_show_to "" 80 "$OUT/log.txt"; fi
