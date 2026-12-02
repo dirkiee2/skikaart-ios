@@ -63,8 +63,11 @@ struct AreaView: View {
                         Button {
                             model.openRoute()
                         } label: {
-                            Label("Route", systemImage: "arrow.turn.up.right")
-                                .frame(maxWidth: .infinity)
+                            HStack(spacing: 6) {
+                                Image(systemName: "arrow.turn.up.right")
+                                Text("Route")
+                            }
+                            .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.regular)

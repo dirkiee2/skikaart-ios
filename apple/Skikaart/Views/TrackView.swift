@@ -20,8 +20,11 @@ struct TrackView: View {
                             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                             recorder.stop()
                         } label: {
-                            Label("Stop met opnemen", systemImage: "stop.circle.fill")
-                                .frame(maxWidth: .infinity)
+                            HStack(spacing: 6) {
+                                Image(systemName: "stop.circle.fill")
+                                Text("Stop met opnemen")
+                            }
+                            .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.large)
@@ -32,8 +35,11 @@ struct TrackView: View {
                                 _ = await recorder.start(areaId: model.activeArea?.id)
                             }
                         } label: {
-                            Label("Start skidag", systemImage: "record.circle")
-                                .frame(maxWidth: .infinity)
+                            HStack(spacing: 6) {
+                                Image(systemName: "record.circle")
+                                Text("Start skidag")
+                            }
+                            .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)

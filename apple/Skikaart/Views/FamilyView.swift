@@ -137,8 +137,11 @@ struct FamilyView: View {
             LabeledContent("Leden", value: "\(st.members.count)")
             if let shareText = fam.inviteShareText {
                 ShareLink(item: shareText) {
-                    Label("Nodig familie uit", systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity)
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.and.arrow.up")
+                        Text("Nodig familie uit")
+                    }
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
             }
@@ -158,8 +161,11 @@ struct FamilyView: View {
                         Button {
                             model.openRoute(to: RouteEndpoint(label: meet.name, lon: meet.lon, lat: meet.lat))
                         } label: {
-                            Label("Route hierheen", systemImage: "arrow.turn.up.right")
-                                .frame(maxWidth: .infinity)
+                            HStack(spacing: 6) {
+                                Image(systemName: "arrow.turn.up.right")
+                                Text("Route hierheen")
+                            }
+                            .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
                         .disabled(model.activeArea == nil)
@@ -277,7 +283,10 @@ struct FamilyView: View {
             Button(role: .destructive) {
                 confirmLeave = true
             } label: {
-                Label("Groep verlaten", systemImage: "rectangle.portrait.and.arrow.right")
+                HStack(spacing: 6) {
+                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                    Text("Groep verlaten")
+                }
             }
             .confirmationDialog("Groep verlaten?", isPresented: $confirmLeave, titleVisibility: .visible) {
                 Button("Verlaten", role: .destructive) {
