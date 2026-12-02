@@ -22,7 +22,7 @@ import {
 } from "../../shared/data/groups";
 import { areasInView, mergeAreaData, nearbyAreas } from "../../shared/data/multiArea";
 import { offlineBbox, tileRange } from "../../shared/data/offline";
-import { annotatePois, dedupePois, poisFromTile, searchPois, type Poi } from "../../shared/data/pois";
+import { POI_KINDS, annotatePois, dedupePois, poisFromTile, searchPois, type Poi } from "../../shared/data/pois";
 import {
   buildGraph,
   findRoute,
@@ -128,23 +128,36 @@ function toLiftSummary(f: LiftFeature): LiftSummary {
   };
 }
 
-function setLoadedArea(areaId: string, data: AreaData, shape: AreaShape | null, rc: RunConvention) {
+function setLoadedArea(areaId: string, data: AreaData, shape: AreaShape | null, rc: RunConvention, listData: AreaData = data) {
   currentAreaId = areaId;
   currentData = data;
   currentRc = rc;
-  currentGroups = groupRuns(data);
+  currentGroups = groupRuns(listData);
   const inArea: AreaTest = shape ? (p: Position) => pointInShape(shape, p[0], p[1]) : null;
   currentRuns = listedRuns(currentGroups, inArea);
-  currentLifts = listedLifts(data, inArea);
+  currentLifts = listedLifts(listData, inArea);
   currentEndHeights = null;
   currentGraphs = new Map();
   return {
     areaId,
     runCount: currentRuns.length,
     liftCount: currentLifts.length,
-    stationCount: data.stations.features.length,
+    stationCount: listData.stations.features.length,
   };
 }
+
+const EMPTY_FC = { type: "FeatureCollection", features: [] };
+const SHOWN_PLACES = new Set(["restaurant", "hut", "cafe", "bar", "viewpoint", "peak", "toilets", "medical"]);
+const PLACE_COLORS: Record<string, string> = {
+  restaurant: "#b5541d",
+  hut: "#b5541d",
+  cafe: "#b5541d",
+  bar: "#7a3e9d",
+  viewpoint: "#2c4a70",
+  peak: "#5b6b7c",
+  toilets: "#1a66d1",
+  medical: "#d8283a",
+};
 
 function nativeBaseStyleJson(): string {
   const style = baseStyle("", DEM_TILE_URL);
@@ -155,6 +168,155 @@ function nativeBaseStyleJson(): string {
     sources,
     layers: style.layers.filter((l) => !("source" in l) || l.source !== "contours"),
   });
+}
+
+/**
+ * Volledige MapLibre-stijl voor iOS met alle lege GeoJSON-bronnen en lagen al in de juiste z-volgorde.
+ * MapLibre Native parseert alle expressies, filters, halo's en clustering rechtstreeks in C++.
+ */
+function fullNativeMapStyleJson(rc: RunConvention): string {
+  const base = baseStyle("", DEM_TILE_URL);
+  const sources: Record<string, unknown> = { ...base.sources };
+  delete sources.contours;
+  sources["world-areas"] = { type: "geojson", data: EMPTY_FC, cluster: true, clusterMaxZoom: 5, clusterRadius: 38 };
+  sources["runs"] = { type: "geojson", data: EMPTY_FC };
+  sources["lifts"] = { type: "geojson", data: EMPTY_FC };
+  sources["stations"] = { type: "geojson", data: EMPTY_FC };
+  sources["places"] = { type: "geojson", data: EMPTY_FC };
+  sources["track"] = { type: "geojson", data: EMPTY_FC };
+  sources["route-lines"] = { type: "geojson", data: EMPTY_FC };
+  sources["route-points"] = { type: "geojson", data: EMPTY_FC };
+  sources["family"] = { type: "geojson", data: EMPTY_FC };
+  sources["profile-cursor"] = { type: "geojson", data: EMPTY_FC };
+
+  const baseLayers = base.layers.filter((l) => !("source" in l) || l.source !== "contours");
+  const ski = skiLayers(rc);
+  const isLabel = (l: LayerSpecification) => l.type === "symbol" && l.id !== "lift-direction";
+  const underPeaks = ski.filter((l) => !isLabel(l));
+  const overPeaks = ski.filter((l) => isLabel(l));
+
+  const peaksIndex = baseLayers.findIndex((l) => l.id === "peaks");
+  const mergedLayers: unknown[] =
+    peaksIndex >= 0
+      ? [...baseLayers.slice(0, peaksIndex), ...underPeaks, ...baseLayers.slice(peaksIndex), ...overPeaks]
+      : [...baseLayers, ...underPeaks, ...overPeaks];
+
+  mergedLayers.push(...worldAreaLayers());
+  mergedLayers.push(
+    {
+      id: "places-dots",
+      type: "circle",
+      source: "places",
+      minzoom: 12.5,
+      paint: {
+        "circle-radius": ["case", ["get", "food"], 6, 5],
+        "circle-color": ["get", "color"],
+        "circle-stroke-color": "#ffffff",
+        "circle-stroke-width": 2,
+      },
+    },
+    {
+      id: "places-labels",
+      type: "symbol",
+      source: "places",
+      minzoom: 14,
+      layout: {
+        "text-field": ["get", "name"],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": 11,
+        "text-offset": [0, 1],
+        "text-anchor": "top",
+        "text-max-width": 8,
+        "text-optional": true,
+      },
+      paint: { "text-color": "#3e4a59", "text-halo-color": "#ffffff", "text-halo-width": 1.5 },
+    },
+    {
+      id: "track-casing",
+      type: "line",
+      source: "track",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#ffffff", "line-width": 6 },
+    },
+    {
+      id: "track-line",
+      type: "line",
+      source: "track",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#7a3e9d", "line-width": 3.5 },
+    },
+    {
+      id: "route-casing",
+      type: "line",
+      source: "route-lines",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#ffffff", "line-width": 10, "line-opacity": 0.95 },
+    },
+    {
+      id: "route-line",
+      type: "line",
+      source: "route-lines",
+      filter: ["!=", ["get", "kind"], "walk"],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": ["get", "color"], "line-width": ["case", ["get", "active"], 7, 5] },
+    },
+    {
+      id: "route-walk",
+      type: "line",
+      source: "route-lines",
+      filter: ["==", ["get", "kind"], "walk"],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#526478", "line-width": 4, "line-dasharray": [1, 1.6] },
+    },
+    {
+      id: "route-points",
+      type: "circle",
+      source: "route-points",
+      paint: { "circle-radius": 8, "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 },
+    },
+    {
+      id: "family-dots",
+      type: "circle",
+      source: "family",
+      filter: ["!", ["has", "meet"]],
+      paint: {
+        "circle-radius": 9,
+        "circle-color": ["get", "color"],
+        "circle-opacity": ["case", ["get", "stale"], 0.45, 1],
+        "circle-stroke-color": "#ffffff",
+        "circle-stroke-width": 3,
+      },
+    },
+    {
+      id: "family-meet",
+      type: "circle",
+      source: "family",
+      filter: ["has", "meet"],
+      paint: { "circle-radius": 10, "circle-color": "#d8283a", "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 },
+    },
+    {
+      id: "family-labels",
+      type: "symbol",
+      source: "family",
+      layout: {
+        "text-field": ["get", "name"],
+        "text-font": ["Noto Sans Bold"],
+        "text-size": 13,
+        "text-offset": [0, 1.4],
+        "text-anchor": "top",
+        "text-allow-overlap": true,
+      },
+      paint: { "text-color": "#1d3550", "text-halo-color": "#ffffff", "text-halo-width": 2 },
+    },
+    {
+      id: "profile-cursor",
+      type: "circle",
+      source: "profile-cursor",
+      paint: { "circle-radius": 7, "circle-color": "#12263c", "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 },
+    },
+  );
+
+  return JSON.stringify({ ...base, sources, layers: mergedLayers });
 }
 
 function skiLayersBySourceJson(rc: RunConvention): string {
@@ -276,8 +438,9 @@ export const SkiCore = {
   loadMergedAreas(entriesJson: string, primaryAreaId: string, primaryShapeJson: string | null, rc: RunConvention): string {
     const entries = JSON.parse(entriesJson) as { area: SkiArea; data: AreaData }[];
     const merged = mergeAreaData(entries);
+    const primary = entries.find((e) => e.area.id === primaryAreaId)?.data ?? merged;
     const shape = primaryShapeJson ? (JSON.parse(primaryShapeJson) as AreaShape) : null;
-    const summary = setLoadedArea(primaryAreaId, merged, shape, rc);
+    const summary = setLoadedArea(primaryAreaId, merged, shape, rc, primary);
     return JSON.stringify({ summary, data: merged });
   },
 
@@ -344,9 +507,67 @@ export const SkiCore = {
     return JSON.stringify(searchPois(pois, query, limit, from));
   },
 
-  // Kaartstijl & offline-tegelberekening
+  // Kaartstijl & GeoJSON-bronnen voor MapLibre Native
   nativeBaseStyle(): string {
     return nativeBaseStyleJson();
+  },
+
+  fullNativeMapStyle(rc: RunConvention): string {
+    return fullNativeMapStyleJson(rc);
+  },
+
+  clearLoadedArea(): void {
+    currentAreaId = null;
+    currentData = null;
+    currentGroups = new Map();
+    currentRuns = [];
+    currentLifts = [];
+    currentEndHeights = null;
+    currentGraphs = new Map();
+  },
+
+  runsGeoJSON(): string {
+    return JSON.stringify(currentData?.runs ?? EMPTY_FC);
+  },
+
+  liftsGeoJSON(): string {
+    return JSON.stringify(currentData?.lifts ?? EMPTY_FC);
+  },
+
+  stationsGeoJSON(): string {
+    return JSON.stringify(currentData?.stations ?? EMPTY_FC);
+  },
+
+  worldAreasGeoJSON(hiddenAreaId: string | null = null): string {
+    return JSON.stringify({
+      type: "FeatureCollection",
+      features: areas
+        .filter((a) => a.id !== hiddenAreaId)
+        .map((a) => ({
+          type: "Feature",
+          geometry: { type: "Point", coordinates: a.p },
+          properties: { id: a.id, name: a.n, km: a.km },
+        })),
+    });
+  },
+
+  placesGeoJSON(poisJson: string): string {
+    const pois = JSON.parse(poisJson) as Poi[];
+    return JSON.stringify({
+      type: "FeatureCollection",
+      features: pois
+        .filter((p) => SHOWN_PLACES.has(p.kind))
+        .map((p) => ({
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [p.lon, p.lat] },
+          properties: {
+            id: p.id,
+            name: p.name !== POI_KINDS[p.kind]?.label ? p.name : "",
+            color: PLACE_COLORS[p.kind] ?? "#526478",
+            food: p.kind === "restaurant" || p.kind === "hut" || p.kind === "cafe" || p.kind === "bar",
+          },
+        })),
+    });
   },
 
   skiLayersBySource(rc: RunConvention): string {

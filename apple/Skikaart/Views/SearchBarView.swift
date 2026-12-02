@@ -1,0 +1,146 @@
+import SwiftUI
+
+/// Zoekveld bovenin de sheet (inhoudslaag — geen glas op het veld zelf, want het staat al op de glazen sheet).
+struct SheetSearchHeader: View {
+    @Bindable var model: AppModel
+    @FocusState private var isFocused: Bool
+
+    private var prompt: String {
+        model.activeArea != nil ? "Zoek piste, lift, hut of gebied" : "Zoek skigebied of dorp"
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                TextField(prompt, text: Binding(
+                    get: { model.searchQuery },
+                    set: { model.updateSearch(query: $0) }
+                ))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused($isFocused)
+                .onChange(of: isFocused) { _, focused in
+                    if focused {
+                        model.openSearch()
+                    }
+                }
+                .onChange(of: model.isSearchActive) { _, active in
+                    if !active && isFocused {
+                        isFocused = false
+                    }
+                }
+
+                if !model.searchQuery.isEmpty {
+                    Button {
+                        model.updateSearch(query: "")
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Wis zoektekst")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(.secondary.opacity(0.14), in: .capsule)
+
+            if model.isSearchActive {
+                Button("Annuleer") {
+                    isFocused = false
+                    model.closeSearch()
+                }
+                .font(.body.weight(.medium))
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .padding(.bottom, 6)
+    }
+}
+
+/// Zoekresultaten in de sheet: pistes, liften, plekken en skigebieden.
+struct SearchResultsList: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        List {
+            if model.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Section(model.activeArea != nil ? "Skigebieden in de buurt" : "Populaire skigebieden") {
+                    let suggestions = model.activeArea != nil ? model.nearbyAreas : Array(model.biggestAreas.prefix(8))
+                    ForEach(suggestions) { area in
+                        Button {
+                            model.openArea(area)
+                        } label: {
+                            AreaSummaryRow(area: area)
+                        }
+                        .tint(.primary)
+                    }
+                }
+            } else if model.searchResults.isEmpty {
+                ContentUnavailableView.search(text: model.searchQuery)
+                    .listRowBackground(Color.clear)
+            } else {
+                if !model.searchResults.runs.isEmpty {
+                    Section("Pistes") {
+                        ForEach(model.searchResults.runs) { run in
+                            Button {
+                                model.selectRun(run)
+                            } label: {
+                                RunListRow(run: run)
+                            }
+                            .tint(.primary)
+                        }
+                    }
+                }
+
+                if !model.searchResults.lifts.isEmpty {
+                    Section("Liften") {
+                        ForEach(model.searchResults.lifts) { lift in
+                            Button {
+                                model.selectLift(lift)
+                            } label: {
+                                LiftListRow(lift: lift)
+                            }
+                            .tint(.primary)
+                        }
+                    }
+                }
+
+                if !model.searchResults.places.isEmpty {
+                    Section("Plekken") {
+                        ForEach(model.searchResults.places) { poi in
+                            Button {
+                                model.selectPoi(poi)
+                            } label: {
+                                PoiListRow(poi: poi)
+                            }
+                            .tint(.primary)
+                        }
+                    }
+                }
+
+                if !model.searchResults.areas.isEmpty {
+                    Section("Skigebieden") {
+                        ForEach(model.searchResults.areas) { area in
+                            Button {
+                                model.openArea(area)
+                            } label: {
+                                AreaSummaryRow(area: area)
+                            }
+                            .tint(.primary)
+                        }
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaPadding(.bottom, 24)
+    }
+}

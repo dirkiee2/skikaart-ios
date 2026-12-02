@@ -57,6 +57,13 @@ jobs:
           xcodebuild -version
           brew install xcodegen
           cd apple && xcodegen generate
+      - name: Swift-pakketten ophalen (met herhaling bij netwerkfouten)
+        run: |
+          for i in 1 2 3 4; do
+            xcodebuild -resolvePackageDependencies -project apple/Skikaart.xcodeproj -scheme Skikaart -derivedDataPath build-native && exit 0
+            echo "Poging $i mislukt, opnieuw over 20 s"; sleep 20
+          done
+          exit 1
       - name: Native Swift-tests (SkiCore gouden testen)
         run: |
           set -o pipefail
