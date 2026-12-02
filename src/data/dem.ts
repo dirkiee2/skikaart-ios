@@ -10,7 +10,7 @@ async function loadTile(z: number, x: number, y: number): Promise<Float32Array> 
     const res = await fetch(DEM_TILE_URL.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y)));
     if (!res.ok) throw new Error(`Hoogtetegel ${res.status}`);
     bytes = new Uint8Array(await res.arrayBuffer());
-    void writeBytes(name, bytes);
+    await writeBytes(name, bytes);
   }
   const img = UPNG.decode(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
   const rgba = new Uint8Array(UPNG.toRGBA8(img)[0]);

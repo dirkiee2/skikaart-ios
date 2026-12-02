@@ -39,6 +39,10 @@ interface Props {
   colorFilter: string | null;
   /** Opgenomen skidag. */
   track: Position[] | null;
+  /** Hoogte vanaf de onderrand waarboven de kaartattributie zichtbaar blijft (boven het paneel). */
+  attributionBottom?: number;
+  /** Afstand vanaf de bovenrand voor het kompas (links, vrij van zoekbalk en knoppen). */
+  compassTop?: number;
   onPick: (pick: MapPick) => void;
   /** Tik op de kaart zelf (niet op een piste of lift), bijv. voor "Kies op de kaart". */
   onMapPress?: (at: Position) => void;
@@ -52,7 +56,10 @@ function withSelection(layer: LayerSpecification, selected: string | null): Laye
 }
 
 export const SkiMap = memo(
-  forwardRef<CameraRef, Props>(function SkiMap({ areas, data, rc, hiddenArea, selectedKey, cursor, showUser, route, family, places, track, colorFilter, onPick, onMapPress }, cameraRef) {
+  forwardRef<CameraRef, Props>(function SkiMap(
+    { areas, data, rc, hiddenArea, selectedKey, cursor, showUser, route, family, places, track, colorFilter, attributionBottom = 10, compassTop = 120, onPick, onMapPress },
+    cameraRef,
+  ) {
     const bySource = useMemo(() => skiLayersBySource(rc), [rc]);
     const world = useMemo<FeatureCollection<Point>>(
       () => ({
@@ -94,7 +101,8 @@ export const SkiMap = memo(
         logo={false}
         compass
         compassHiddenFacingNorth
-        attributionPosition={{ bottom: 8, left: 8 }}
+        compassPosition={{ top: Math.round(compassTop), left: 12 }}
+        attributionPosition={{ bottom: Math.round(attributionBottom), left: 10 }}
         touchPitch
         onPress={(e) => onMapPress?.(e.nativeEvent.lngLat)}
       >

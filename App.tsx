@@ -2,7 +2,7 @@ import type { CameraRef } from "@maplibre/maplibre-react-native";
 import * as Location from "expo-location";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Linking, Platform, Pressable, Settings, StyleSheet, View } from "react-native";
+import { Linking, Platform, Pressable, Settings, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { runStartEndpoint } from "./shared/data/routing";
@@ -57,6 +57,7 @@ function Screen({ camera, sheet }: { camera: React.RefObject<CameraRef | null>; 
   const { s, a, mapData } = useApp();
   const fam = useFamily();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const familyMap = useMemo<FeatureCollection | null>(() => {
     const st = fam.state;
     if (!st) return null;
@@ -162,6 +163,8 @@ function Screen({ camera, sheet }: { camera: React.RefObject<CameraRef | null>; 
   const sel = s.selection;
   const selectedKey = s.area && sel && sel.kind !== "poi" ? `${s.area.id}|${sel.kind === "run" ? sel.group : sel.id}` : null;
   const view = s.trackOpen ? "track" : fam.open ? "family" : !s.area ? "welcome" : s.route ? "route" : sel?.kind === "run" ? "run" : sel?.kind === "lift" ? "lift" : sel?.kind === "poi" ? "poi" : "area";
+  const attributionBottom = Math.max(10, Math.min(s.sheetVisible, Math.max(120, height - insets.top - 130)) + 10);
+  const compassTop = insets.top + 70;
 
   return (
     <View style={{ flex: 1, backgroundColor: C.snow }}>
@@ -179,6 +182,8 @@ function Screen({ camera, sheet }: { camera: React.RefObject<CameraRef | null>; 
         places={s.places?.status === "ready" ? s.places.list : null}
         track={s.trackLine}
         colorFilter={s.colorFilter ? PISTE_COLORS[s.colorFilter] : null}
+        attributionBottom={attributionBottom}
+        compassTop={compassTop}
         onPick={onPick}
         onMapPress={onMapPress}
       />

@@ -21,7 +21,7 @@ export async function loadPlaces(area: SkiArea, data: AreaData): Promise<Poi[]> 
     }
     const list = annotatePois(raw, lines);
     memory.set(area.id, list);
-    void writeJson(name, list);
+    await writeJson(name, list);
     return list;
   } catch (err) {
     const saved = await readJson<Poi[]>(name);

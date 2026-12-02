@@ -81,7 +81,7 @@ export async function cachedJson<T>(url: string, name: string, timeoutMs = 12000
     clearTimeout(timer);
     if (!res.ok) throw new Error(`Status ${res.status}`);
     const data = (await res.json()) as T;
-    void writeJson(name, data);
+    await writeJson(name, data);
     return data;
   } catch (err) {
     const saved = await readJson<T>(name);
