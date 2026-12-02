@@ -1,0 +1,168 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+import { describe, expect, it } from "vitest";
+import type { SkiCore as SkiCoreType } from "./entry";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = resolve(here, "../..");
+const bundlePath = resolve(root, "apple/Skikaart/Resources/SkiCore.js");
+const fixturePath = resolve(here, "fixtures/mini-area.json");
+const goldenPath = resolve(here, "fixtures/golden.json");
+
+/** Deterministische hoogtemodel-functie (exact gelijk aan Swift in SkiCoreTests.swift). */
+function syntheticElevation(_lon: number, lat: number): number {
+  return 1500 + (lat - 47.0) * 40_000;
+}
+
+function loadBareCore(): typeof SkiCoreType {
+  if (!existsSync(bundlePath)) {
+    throw new Error("SkiCore.js ontbreekt; draai eerst `npm run build:core`.");
+  }
+  const code = readFileSync(bundlePath, "utf8");
+  // Kale ECMAScript-sandbox (zonder TextDecoder, URLSearchParams, fetch, Buffer of console),
+  // zoals een lege JavaScriptCore JSContext op iOS.
+  const sandbox = vm.createContext({});
+  vm.runInContext(code, sandbox, { filename: "SkiCore.js" });
+  return (sandbox as unknown as { SkiCore: typeof SkiCoreType }).SkiCore;
+}
+
+function callAsync(core: typeof SkiCoreType, method: string, args: unknown[]): Promise<unknown> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    core.callAsync(
+      method,
+      JSON.stringify(args),
+      syntheticElevation,
+      (json) => resolvePromise(JSON.parse(json)),
+      (err) => rejectPromise(new Error(err)),
+    );
+  });
+}
+
+function round(n: number, digits = 4): number {
+  const f = 10 ** digits;
+  return Math.round(n * f) / f;
+}
+
+describe("SkiCore (kale JavaScriptCore-sandbox & gouden uitkomsten)", () => {
+  it("draait zonder Web-API-globals en levert exacte gouden uitkomsten", async () => {
+    const core = loadBareCore();
+    const fixture = JSON.parse(readFileSync(fixturePath, "utf8"));
+
+    const loadedAreaCount = core.loadAreas(JSON.stringify(fixture.areas));
+    const searchIschgl = JSON.parse(core.searchAreas("ischgl", 10)).map((a: { id: string }) => a.id);
+    const nearest = JSON.parse(core.nearestArea(10.295, 47.008));
+    const nearby = JSON.parse(core.nearbyAreas("ischgl-mini", 6, 25)).map((a: { id: string }) => a.id);
+    const placeText = core.areaPlace(JSON.stringify(fixture.areas[0]));
+    const comp = JSON.parse(core.composition(JSON.stringify(fixture.areas[0])));
+
+    const loadSummary = JSON.parse(core.loadArea("ischgl-mini", JSON.stringify(fixture.areaData), null, "e"));
+    const runs = JSON.parse(core.listedRuns());
+    const lifts = JSON.parse(core.listedLifts());
+    const filteredRedRuns = JSON.parse(core.filterRuns("rood")).map((r: { key: string }) => r.key);
+    const filteredLifts = JSON.parse(core.filterLifts("flimjoch")).map((l: { id: string }) => l.id);
+
+    const profile14 = (await callAsync(core, "profileStatsForRun", ["14", true])) as {
+      length: number;
+      top: number;
+      bottom: number;
+      vertical: number;
+      avgGradient: number;
+      maxGradient: number;
+      series: { distances: number[]; heights: number[] };
+    };
+    const start14 = await callAsync(core, "runStartEndpoint", ["14"]);
+    const bottomA1 = await callAsync(core, "liftBottomEndpoint", ["l-a1"]);
+
+    const routeAll = (await callAsync(core, "planRoute", [
+      { label: "Dalstation", lon: 10.29, lat: 47.0 },
+      { label: "Pardatschgrat", lon: 10.302, lat: 47.02 },
+      "all",
+    ])) as { ok: boolean; result?: { seconds: number }; legs?: { kind: string; meters: number }[] };
+
+    const routeDownEasy = (await callAsync(core, "planRoute", [
+      { label: "Top", lon: 10.302, lat: 47.02 },
+      { label: "Dal", lon: 10.29, lat: 47.0 },
+      "easy",
+    ])) as { ok: boolean; result?: { seconds: number }; legs?: { kind: string; hardest?: string; meters: number }[] };
+
+    const annotatedPois = JSON.parse(core.annotatePois(JSON.stringify(fixture.pois), 150));
+    const searchedPois = JSON.parse(core.searchPois(JSON.stringify(annotatedPois), "eten", 10, 10.295, 47.012));
+
+    const link = core.sharedLink(
+      "https://ski-app.skikaart.workers.dev/",
+      JSON.stringify({ kind: "ontmoet", lon: 10.295, lat: 47.012, name: "Idalp Restaurant", area: "ischgl-mini", time: "12:30" }),
+    );
+    const parsedLink = JSON.parse(core.parseShared(link.split("#")[1] ?? ""));
+
+    const style = JSON.parse(core.nativeBaseStyle());
+    const diffBlue = JSON.parse(core.difficultyStyle("easy", "e"));
+    const liftLabel = core.liftTypeLabel("chair_lift", 8);
+    const tiles12 = JSON.parse(core.tileRange(JSON.stringify(fixture.areas[0].b), 12));
+
+    const actual = {
+      loadedAreaCount,
+      searchIschgl,
+      nearestAreaId: nearest?.area?.id ?? null,
+      nearby,
+      placeText,
+      compositionKeys: comp.map((c: { key: string; km: number }) => ({ key: c.key, km: c.km })),
+      loadSummary,
+      runKeys: runs.map((r: { key: string }) => r.key),
+      liftIds: lifts.map((l: { id: string }) => l.id),
+      filteredRedRuns,
+      filteredLifts,
+      profile14: {
+        length: round(profile14.length, 2),
+        top: round(profile14.top, 2),
+        bottom: round(profile14.bottom, 2),
+        vertical: round(profile14.vertical, 2),
+        avgGradient: round(profile14.avgGradient, 2),
+        pointCount: profile14.series.distances.length,
+      },
+      start14,
+      bottomA1,
+      routeAll: {
+        ok: routeAll.ok,
+        seconds: round(routeAll.result?.seconds ?? 0, 1),
+        legKinds: (routeAll.legs ?? []).map((l) => l.kind),
+      },
+      routeDownEasy: {
+        ok: routeDownEasy.ok,
+        seconds: round(routeDownEasy.result?.seconds ?? 0, 1),
+        legKinds: (routeDownEasy.legs ?? []).map((l) => l.kind),
+        hardest: routeDownEasy.legs?.find((l) => l.kind === "ski")?.hardest ?? null,
+      },
+      annotatedOnSlopeIds: annotatedPois.filter((p: { onSlope?: boolean }) => p.onSlope).map((p: { id: string }) => p.id),
+      searchedPoiIds: searchedPois.map((p: { id: string }) => p.id),
+      sharedLink: link,
+      parsedLink,
+      baseStyleHasContours: "contours" in style.sources,
+      baseStyleLayerCount: style.layers.length,
+      diffBlue,
+      liftLabel,
+      tiles12Count: tiles12.length,
+    };
+
+    if (process.env.UPDATE_GOLDEN === "1" || !existsSync(goldenPath)) {
+      writeFileSync(goldenPath, `${JSON.stringify(actual, null, 2)}\n`, "utf8");
+    }
+
+    const expected = JSON.parse(readFileSync(goldenPath, "utf8"));
+    expect(actual).toEqual(expected);
+
+    // Extra sanity assertions zodat de gouden uitkomst niet per ongeluk leeg is.
+    expect(actual.loadedAreaCount).toBe(2);
+    expect(actual.runKeys).toEqual(["1", "14", "34"]);
+    expect(actual.liftIds).toEqual(["l-a1", "l-b2"]);
+    expect(actual.filteredRedRuns).toEqual(["14"]);
+    expect(actual.routeAll.ok).toBe(true);
+    expect(actual.routeAll.legKinds).toEqual(["lift", "lift"]);
+    expect(actual.routeDownEasy.ok).toBe(true);
+    expect(actual.routeDownEasy.legKinds).toEqual(["ski"]);
+    expect(actual.baseStyleHasContours).toBe(false);
+    expect(actual.parsedLink?.kind).toBe("ontmoet");
+    expect(actual.parsedLink?.time).toBe("12:30");
+  });
+});

@@ -1,0 +1,24 @@
+import SwiftUI
+
+enum AppConstants {
+    static let webBase = URL(string: "https://ski-app.skikaart.workers.dev/")!
+    static let startArgumentKey = "skikaartStart"
+}
+
+enum SkikaartColor {
+    static let ink = Color("Ink")
+    static let ink2 = Color("Ink2")
+    static let ink3 = Color("Ink3")
+    static let sheet = Color("Sheet")
+    static let paper = Color("Paper")
+    static let surface = Color("Surface")
+    static let snow = Color("Snow")
+    static let line = Color("Line")
+    static let track = Color("Track")
+    static let ok = Color("Ok")
+    static let okBg = Color("OkBg")
+    static let warn = Color("Warn")
+    static let warnBg = Color("WarnBg")
+    static let danger = Color("Danger")
+    static let dangerBg = Color("DangerBg")
+}

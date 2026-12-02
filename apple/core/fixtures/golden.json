@@ -1,0 +1,107 @@
+{
+  "loadedAreaCount": 2,
+  "searchIschgl": [
+    "ischgl-mini"
+  ],
+  "nearestAreaId": "ischgl-mini",
+  "nearby": [
+    "kappl-mini"
+  ],
+  "placeText": "Oostenrijk, Tyrol",
+  "compositionKeys": [
+    {
+      "key": "blue",
+      "km": 47
+    },
+    {
+      "key": "red",
+      "km": 143
+    },
+    {
+      "key": "black",
+      "km": 49
+    }
+  ],
+  "loadSummary": {
+    "areaId": "ischgl-mini",
+    "runCount": 3,
+    "liftCount": 2,
+    "stationCount": 1
+  },
+  "runKeys": [
+    "1",
+    "14",
+    "34"
+  ],
+  "liftIds": [
+    "l-a1",
+    "l-b2"
+  ],
+  "filteredRedRuns": [
+    "14"
+  ],
+  "filteredLifts": [
+    "l-b2"
+  ],
+  "profile14": {
+    "length": 1037.88,
+    "top": 2300,
+    "bottom": 1980,
+    "vertical": 320,
+    "avgGradient": 30.83,
+    "pointCount": 53
+  },
+  "start14": {
+    "label": "Begin van Pardatschgrat",
+    "lon": 10.302,
+    "lat": 47.02
+  },
+  "bottomA1": {
+    "label": "Dalstation A1 · Silvrettabahn",
+    "lon": 10.29,
+    "lat": 47
+  },
+  "routeAll": {
+    "ok": true,
+    "seconds": 1200,
+    "legKinds": [
+      "lift",
+      "lift"
+    ]
+  },
+  "routeDownEasy": {
+    "ok": true,
+    "seconds": 328.2,
+    "legKinds": [
+      "ski"
+    ],
+    "hardest": "intermediate"
+  },
+  "annotatedOnSlopeIds": [
+    "restaurant:1",
+    "hut:2"
+  ],
+  "searchedPoiIds": [
+    "restaurant:1",
+    "hut:2"
+  ],
+  "sharedLink": "https://ski-app.skikaart.workers.dev/#ontmoet=10.29500%2C47.01200&naam=Idalp+Restaurant&tijd=12%3A30&gebied=ischgl-mini",
+  "parsedLink": {
+    "kind": "ontmoet",
+    "lon": 10.295,
+    "lat": 47.012,
+    "name": "Idalp Restaurant",
+    "area": "ischgl-mini",
+    "time": "12:30"
+  },
+  "baseStyleHasContours": false,
+  "baseStyleLayerCount": 13,
+  "diffBlue": {
+    "color": "blue",
+    "shape": "disc",
+    "label": "Blauw",
+    "hex": "#1f6fd6"
+  },
+  "liftLabel": "Stoeltjeslift, 8 personen",
+  "tiles12Count": 2
+}
