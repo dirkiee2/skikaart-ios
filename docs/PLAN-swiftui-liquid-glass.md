@@ -4,7 +4,8 @@
 > niet geïnstalleerd heeft. Alles wat je nodig hebt staat in dit bestand en in de map
 > [`docs/liquid-glass/`](liquid-glass/) (een kopie van de skill, MIT-licentie, zie `docs/liquid-glass/LICENSE`).
 >
-> **Status:** plan, nog niets gebouwd. Opgesteld op 2 december 2026.
+> **Status:** plan, nog niets gebouwd. Opgesteld op 2 december 2026, dezelfde dag bijgewerkt: de eigenaar heeft nu een
+> **betaald Apple Developer-account** (zie §3, §9.2 en fase 12).
 >
 > **Taal:** de app, de commits en de README zijn Nederlands. Code-identifiers en API-namen zijn Engels.
 
@@ -99,9 +100,18 @@ De React Native-app bewaart alles als bestanden in **`Documents/skikaart/`** (zi
 `route-prefs.json`, `family.json`, `family-prefs.json`, `family-state.json`, `tracking.json`, `days-index.json`,
 `offline-areas.json`, hoogtetegels in `dem/`, en gebieds- en plekbestanden.
 De SwiftUI-app krijgt **dezelfde bundle-id (`nl.skikaart.app`)** en leest **dezelfde bestanden in hetzelfde formaat**.
-Een gebruiker die de nieuwe `.ipa` over de oude heen installeert, houdt zo zijn familiegroep, skidagen en offline gebieden.
-De offline kaarttegels staan in de offline-database van MapLibre Native. React Native gebruikte dezelfde
-native bibliotheek, dus die zou ook moeten blijven werken. Controleer dat (§11).
+
+**Maar ga er niet van uit dat de bestanden vanzelf meekomen.** De huidige app is getekend met een gratis Apple ID
+(via Sideloadly), de nieuwe wordt getekend met het betaalde account van een ander team. iOS staat een update over een app
+van een ander team waarschijnlijk niet toe. Dan moet de oude app eerst weg, en met hem zijn bestanden. Sideloadly past bij
+gratis accounts bovendien soms de bundle-id aan. Ga van verlies uit, tenzij een test op een echte iPhone het tegendeel laat zien. Daarom:
+1. **In de React Native-app** (met akkoord van de eigenaar, liefst vroeg, zodat iedereen hem nog krijgt): een knop
+   "Exporteer mijn gegevens". Die deelt de JSON-bestanden uit `Documents/skikaart/` als één bestand, zonder tegels.
+2. **In de SwiftUI-app** (fase 10): dat bestand importeren via "Open met" / `.fileImporter`.
+3. De familiegroep kan ook gewoon opnieuw: deelnemen met de groepscode. Offline gebieden bewaar je gewoon opnieuw.
+
+De offline kaarttegels staan in de offline-database van MapLibre Native. Komen de bestanden wel mee, dan zou die database
+ook moeten werken, omdat React Native dezelfde native bibliotheek gebruikte. Controleer dat (§11).
 
 ### Huidige kleuren (`src/theme.ts`)
 
@@ -118,12 +128,17 @@ inhoud, niet op het glas (§5).
 
 ## 3. Beperkingen waar je rekening mee moet houden
 
-1. **De eigenaar heeft geen Mac en geen betaald Apple-account.** De app wordt gebouwd op een macOS-runner van
-   GitHub Actions: een ongetekende `.ipa` die de eigenaar op Windows met Sideloadly installeert (zie README).
-   Dat moet zo blijven. Daaruit volgt:
-   - geen pushmeldingen (die eisen een betaald account), alleen lokale meldingen;
-   - geen app-extensies zoals widgets of Live Activities in versie 1 (elke extensie telt mee voor de limiet van 3 app-id's van een gratis account);
-   - geen universal links, alleen het eigen schema `skikaart://`.
+1. **De eigenaar heeft geen Mac, maar wel een betaald Apple Developer-account** (sinds december 2026).
+   Bouwen gebeurt nog steeds op een macOS-runner van GitHub Actions. Met het account:
+   - wordt de app **getekend en via TestFlight verspreid** (§9.2). De eigenaar en de familie installeren met de TestFlight-app op de iPhone.
+     Windows, Sideloadly en het verlopen na 7 dagen zijn dan niet meer nodig. De App Store kan later (§9.3);
+   - kan de eigenaar **elke fase op de echte iPhone testen.** Dat is belangrijk voor locatie op de achtergrond, meldingen en prestaties,
+     die je in de simulator maar half kunt testen;
+   - worden **pushmeldingen** mogelijk. Daarvoor is ook werk aan de familieserver nodig, in de web-app-repo (§7.7);
+   - worden **app-extensies** mogelijk: een Live Activity voor Mijn skidag op het toegangsscherm en in het Dynamic Island, en widgets;
+   - worden **universal links** mogelijk: gedeelde links openen dan de app in plaats van Safari (§7.9).
+
+   **Versie 1 (fase 0–11) gebruikt van het account alleen tekenen en TestFlight.** De extra's komen in fase 12, zodat de ombouw zelf niet groter wordt.
 2. **Jij kunt waarschijnlijk geen Swift bouwen.** Een cloudsessie draait op Linux, zonder Xcode en zonder SwiftUI.
    Je enige compiler is de CI-workflow. Elke push kost een build van 10 tot 20 minuten. Daarom:
    - kleine commits, vaak pushen, en de CI-log lezen (`gh api repos/<owner>/<repo>/actions/runs?branch=<branch>`, daarna de jobs en logs van die run);
@@ -606,8 +621,14 @@ Maak in fase 3 eerst een **proefversie van twee varianten** en kies met de scher
 
 - `FamilyClient`: porteer `src/family/api.ts` (`URLSession`, zelfde paden en JSON). `FamilyProvider.tsx` wordt een `@Observable FamilyModel`
   (peilen, eigen positie versturen, ontmoetingspunt, dagplanning). Tijdens het opnemen gaat de positie ook op de achtergrond mee.
-- Lokale meldingen bij nieuws (`UNUserNotificationCenter`). **Geen push-entitlement**: voeg geen `aps-environment` toe
-  (dat doet `plugins/withoutPushEntitlement.js` nu voor Expo).
+- **Versie 1:** lokale meldingen bij nieuws (`UNUserNotificationCenter`), zoals nu. Ze werken zolang de app draait, ook op de
+  achtergrond tijdens het opnemen. Nog zonder push-entitlement.
+- **Fase 12: echte pushmeldingen** (APNs), zodat nieuws in de groep ook binnenkomt als de app dicht is. Wat nodig is:
+  - de Push Notifications-capability in `project.yml` (entitlement `aps-environment`);
+  - een APNs-sleutel (`.p8`) in het account;
+  - de app registreert zijn apparaattoken bij de familieserver;
+  - de familieserver verstuurt de meldingen. **Dat is code in de web-app-repo (`Ski-app`), niet in deze repo.**
+    Controleer of die server (een Cloudflare Worker op `workers.dev`) APNs kan aanroepen. APNs eist HTTP/2 en een JWT die met ES256 is ondertekend.
 - Uitnodigingslinks `skikaart://familie/<CODE>`.
 
 ### 7.8 3D en vlucht
@@ -624,6 +645,10 @@ Maak in fase 3 eerst een **proefversie van twee varianten** en kies met de scher
 - `-skikaartStart "gebied/…"` lees je met `UserDefaults.standard.string(forKey: "skikaartStart")`. Een launch-argument komt in het argumentdomein
   van `UserDefaults`. Zo blijft `scripts/simulator-screens.sh` werken.
 - URL-schema `skikaart` in Info.plist.
+- **Fase 12: universal links.** Links naar de web-app (zie `sharedLink` in `shared/share.ts`) openen dan de app. Nodig: de
+  capability Associated Domains (`applinks:<domein>`) en een bestand `/.well-known/apple-app-site-association` dat de web-app
+  serveert, met daarin team-id en bundle-id. Dat is werk in `Ski-app`. Een eigen domein is waarschijnlijk netter dan `workers.dev`
+  (open vraag, §11). De app vertaalt de web-URL (hash-formaat van `parseShared`) naar dezelfde acties als de `skikaart://`-links.
 
 ---
 
@@ -634,7 +659,7 @@ De React Native-app blijft in elke fase gewoon bouwen.
 
 | Fase | Wat | Klaar als |
 |---|---|---|
-| **0. Fundering** | `apple/project.yml` (XcodeGen, target iOS 26.0, bundle-id `nl.skikaart.app`, iPhone, staand), lege `SkikaartApp`, AccentColor en kleuren, app-icoon uit `assets/icon.png`, CI-job `native` (§9) die een ongetekende `.ipa` en een schermafdruk maakt | Artifact `Skikaart-native-ipa` en een schermafdruk van een leeg scherm in CI; Xcode-versie vastgezet |
+| **0. Fundering** | `apple/project.yml` (XcodeGen, target iOS 26.0, bundle-id `nl.skikaart.app`, team-id, iPhone, staand), lege `SkikaartApp`, AccentColor en kleuren, app-icoon uit `assets/icon.png`, CI-job `native` (§9): tests, simulator-schermafdruk, **getekende build naar TestFlight** (§9.2) | Schermafdruk van een leeg scherm in CI; de eigenaar installeert de lege app via TestFlight; Xcode-versie vastgezet |
 | **1. SkiCore** | `apple/core/` (entry, build, gouden tests), `SkiCore`-actor, Codable-typen | Vitest maakt gouden uitkomsten; de Swift-tests in CI geven exact dezelfde resultaten |
 | **2. Kaart** | `SkiMapView` met basisstijl, wereldgebieden, een gebied openen, pistes en liften in kleur, tikken, eigen locatie | Schermafdruk van `-skikaartStart gebied/<id>` toont het gebied zoals de huidige app |
 | **3. Schil** | Altijd-open sheet met drie detents, `NavigationStack`, zoeken (proef a/b, §6.3), glazen kaartknoppen (§6.4), Welkom en Gebied (tabs, kleurfilter, buurgebieden) | Zoeken, gebied openen en sluiten, kleurfilter werken; de checklist (§10) is groen voor deze schermen |
@@ -644,14 +669,17 @@ De React Native-app blijft in elke fase gewoon bouwen.
 | **7. Skidag** | Opnemen op de achtergrond, statistiek, dagen, meldingstoestemming | `skikaart://skidag/start` + gesimuleerde route geeft afdalingen en kilometers; Swift-tests overgenomen uit `stats.test.ts` slagen |
 | **8. Familie** | Groep aanmaken en bijwerken, uitnodiging, leden op de kaart, ontmoetingspunt, dagplanning, lokale meldingen | Werkt met dezelfde groep als de web-app |
 | **9. 3D** | `fullScreenCover` met WKWebView, vlucht, foutafhandeling | Deep link `…/vlucht/<groep>` toont de vlucht |
-| **10. Afronding** | Overname van bestaande gegevens getest, toegankelijkheid (§5.5), volledige checklist (§10), README bijgewerkt | Alle punten van §10 afgevinkt |
-| **11. Overstap** *(alleen na akkoord van de eigenaar)* | CI bouwt alleen nog native onder de oude artifactnamen (`Skikaart-ipa`, `Schermafdrukken`), de React Native-code gaat weg, `AGENTS.md` beschrijft het nieuwe project | De eigenaar heeft de nieuwe app op de iPhone geïnstalleerd en goedgekeurd |
+| **10. Afronding** | Import van het exportbestand (§2), toegankelijkheid (§5.5), volledige checklist (§10), README bijgewerkt (installeren via TestFlight) | Alle punten van §10 afgevinkt |
+| **11. Overstap** *(alleen na akkoord van de eigenaar)* | CI bouwt alleen nog native (TestFlight-upload en schermafdrukken), de React Native-code en de Sideloadly-instructies gaan weg, `AGENTS.md` beschrijft het nieuwe project | De eigenaar en de familie gebruiken de nieuwe app via TestFlight en de eigenaar keurt goed |
+| **12. Extra's met het betaalde account** *(elk los, na akkoord)* | a) **Live Activity voor Mijn skidag**: ActivityKit plus een widget-extensie, met de tijd, afdalingen en kilometers op het toegangsscherm en in het Dynamic Island; gedeelde gegevens via een App Group. b) **Pushmeldingen familie** (§7.7). c) **Universal links** (§7.9). d) Eventueel een widget "Mijn skidag vandaag" | Per onderdeel getest op de iPhone van de eigenaar |
 
 Volgorde: 0 → 1 → 2 → 3 moeten na elkaar. Daarna kunnen 4 tot en met 9 in elke volgorde, maar 5 en 6 hangen van 4 af (hoogtes).
 
 ---
 
 ## 9. Build en CI
+
+### 9.1 De CI-job
 
 Breid `.github/workflows/ios.yml` uit met een job `native`. Laat de bestaande jobs staan tot fase 11.
 
@@ -697,7 +725,42 @@ Controleer wat `--strict` doet met `--help` voordat je het aanzet.
 Aandachtspunten:
 - Haal SPM-pakketten op met herhaling bij netwerkfouten, zoals de huidige job doet (`-resolvePackageDependencies` in een lus).
 - `scripts/simulator-screens.sh` installeert de app, geeft toestemmingen en start met `-skikaartStart`. Pas het aan voor het pad van de native build en hergebruik de rest.
-- Artifactnamen: in de overgangsfase `Skikaart-native-ipa` en `Schermafdrukken-native`. Bij de overstap (fase 11) worden het weer `Skikaart-ipa` en `Schermafdrukken`, zodat de README klopt.
+- Artifactnamen in de overgangsfase: `Schermafdrukken-native`. De ongetekende `.ipa` is niet meer nodig zodra TestFlight werkt (§9.2).
+
+### 9.2 Tekenen en TestFlight (betaald account)
+
+Doel: elke push naar `main` (of een handmatige run) zet een getekende build in TestFlight. Pull requests en andere branches bouwen
+alleen voor de simulator. Die hebben geen geheimen nodig.
+
+**Eenmalig, door de eigenaar** (een agent kan dit niet en hoort de waarden niet te zien):
+1. In App Store Connect een app aanmaken: naam "Skikaart", bundle-id `nl.skikaart.app`. Registreer de bundle-id eerst onder
+   Certificates, Identifiers & Profiles als dat niet automatisch gaat.
+2. Een **App Store Connect API-sleutel** maken (Users and Access → Integrations, rol App Manager). Noteer de Issuer ID en de Key ID, en download de `.p8`.
+3. In GitHub, bij de repo-instellingen → Secrets and variables → Actions, deze geheimen toevoegen: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`
+   (de inhoud van het `.p8`-bestand). De team-id is niet geheim en komt in `project.yml` (`DEVELOPMENT_TEAM`).
+4. In TestFlight testers toevoegen. **Interne testers** (gebruikers van het eigen App Store Connect-team, tot 100) kunnen meteen testen.
+   **Externe testers** (bijvoorbeeld familie via een openbare link) hebben eerst een korte Beta App Review van Apple nodig.
+
+**In de workflow** (controleer elke vlag in `man xcodebuild` en de documentatie van Apple voordat je hem gebruikt):
+- Het `.p8`-geheim naar een tijdelijk bestand schrijven, en dat bestand aan het eind van de job weer verwijderen.
+- Buildnummer: `CURRENT_PROJECT_VERSION=${{ github.run_number }}`. Versie uit `project.yml` (`MARKETING_VERSION`).
+- `xcodebuild archive … -allowProvisioningUpdates -authenticationKeyPath <p8> -authenticationKeyID … -authenticationKeyIssuerID …`
+  met automatische signing, daarna `xcodebuild -exportArchive -exportOptionsPlist <plist>`. In die plist: `method` = `app-store-connect`
+  en `destination` = `upload`. Zo komt de build in App Store Connect en daarna in TestFlight.
+- `ITSAppUsesNonExemptEncryption = NO` in Info.plist (staat nu al in `app.json`). Dan vraagt TestFlight niet bij elke build naar encryptie.
+- Alternatief: **Xcode Cloud** (bij het account inbegrepen, met een beperkt aantal rekenuren per maand). Niet nodig. GitHub Actions werkt al,
+  en Xcode Cloud instellen kan grotendeels alleen vanuit Xcode op een Mac.
+
+### 9.3 Later naar de App Store (optioneel)
+
+Niet nodig voor familiegebruik: TestFlight is genoeg (een build blijft 90 dagen geldig, en elke push maakt een nieuwe).
+Gaat de app ooit de App Store in, dan zijn er extra eisen:
+- een privacymanifest `PrivacyInfo.xcprivacy` met de verplichte redenen voor bijvoorbeeld `UserDefaults` en bestandsdatums;
+- privacylabels in App Store Connect: locatie en de gegevens van de familiegroep;
+- een duidelijke reden voor locatie "Altijd" (de teksten uit `app.json` zijn een goed begin);
+- schermafdrukken;
+- de naamsvermelding van de kaartbronnen;
+- volgens de skill: **vanaf april 2027 de iOS 27-SDK** (Xcode 27) en schermafdrukken voor iPhone Duo.
 
 ---
 
@@ -739,7 +802,7 @@ Voor elke fase vanaf 3 de checklist uit `docs/liquid-glass/checklists/pre-ship-c
 
 **Gelijkwaardigheid met de huidige app**
 - [ ] Alle punten uit "Wat de app kan" (§2) werken, inclusief alle deep links en `-skikaartStart`.
-- [ ] Een installatie over de React Native-app heen behoudt familie, skidagen, routevoorkeur en offline gebieden.
+- [ ] Bestaande gegevens (familie, skidagen, routevoorkeur) komen over: via een installatie over de oude app heen als dat kan, anders via export en import (§2).
 
 ---
 
@@ -753,7 +816,9 @@ Voor elke fase vanaf 3 de checklist uit `docs/liquid-glass/checklists/pre-ship-c
 | JavaScriptCore te traag of mist iets | Route of profiel traag, of de bundel draait niet | Meten in fase 1 en 5. Als het echt niet gaat: alleen dat ene stuk (bijvoorbeeld `routing.ts`) naar Swift porten, met de gouden tests als vangnet |
 | Altijd-open systeemsheet gedraagt zich anders dan het eigen paneel (bijv. bij toetsenbord, of bij een tweede sheet) | Navigatie voelt raar | Proef in fase 3; een tweede sheet altijd vanuit de inhoud openen; fullScreenCover voor 3D |
 | MapLibre Native-API anders dan hier beschreven | Compileerfouten | Officiële MapLibre iOS-documentatie volgen, niet dit plan of je geheugen |
-| Offline-database van MapLibre niet overgenomen na de overstap | Offline kaart moet opnieuw | In fase 10 testen (oude app installeren, gebied bewaren, nieuwe app eroverheen) en anders in de app melden dat de gebruiker opnieuw moet bewaren |
+| Teamwissel (gratis → betaald account): de nieuwe app kan niet over de oude heen | Familiecode, skidagen en offline gebieden weg | Export in de React Native-app en import in de SwiftUI-app (§2); offline gebieden opnieuw bewaren |
+| Offline-database van MapLibre niet overgenomen na de overstap | Offline kaart moet opnieuw | Op de iPhone testen; anders in de app melden dat de gebruiker opnieuw moet bewaren |
+| Geheimen voor tekenen lekken | Iemand kan builds uploaden onder het account | Alleen als GitHub-secrets; nooit in de repo, logs of chat; het `.p8`-bestand na de job verwijderen; geen TestFlight-upload vanuit pull requests |
 | Xcode op de runner te oud voor iOS 27-API's | Build faalt | Xcode-versie vastzetten; iOS 27-API's achter gates zodat Xcode 26 ook werkt |
 
 **Open vragen voor de eigenaar** (stel ze aan het begin van fase 0, en ga door met de standaard als er geen antwoord komt):
@@ -761,6 +826,10 @@ Voor elke fase vanaf 3 de checklist uit `docs/liquid-glass/checklists/pre-ship-c
 2. **Donkere modus?** *Standaard: eerst alleen licht, zoals nu; donker later als losse stap.*
 3. **Zoeken bovenin de sheet** (zoals Kaarten) in plaats van een zwevende balk bovenin? *Standaard: ja.*
 4. **Mag de React Native-app weg** zodra de native app gelijkwaardig is (fase 11)? *Standaard: pas na expliciet akkoord.*
+5. **Alleen TestFlight, of later de App Store?** *Standaard: alleen TestFlight.*
+6. **Welke extra's uit fase 12, en in welke volgorde?** *Standaard: eerst de Live Activity voor Mijn skidag (alleen werk in deze repo), daarna push en universal links (die vragen ook werk in `Ski-app`).*
+7. **Een eigen domein** voor de web-app (netter voor universal links dan `workers.dev`)? *Standaard: eerst testen met het huidige adres.*
+8. **Exportknop in de huidige React Native-app** toevoegen (§2), zodat gegevens meekunnen naar de nieuwe app? *Standaard: ja, als eerste kleine stap.*
 
 ---
 
@@ -775,4 +844,5 @@ Voor elke fase vanaf 3 de checklist uit `docs/liquid-glass/checklists/pre-ship-c
 - **Bronnen gaan boven geheugen.** Apple: developer.apple.com/documentation en de HIG. MapLibre: de iOS-documentatie van MapLibre Native.
   De skill in `docs/liquid-glass/` citeert Apple waar hij een regel stelt.
 - **Eerlijk rapporteren:** zeg wat in CI is getest en wat niet. Toestemming, achtergrondlocatie en meldingen kun je in de simulator maar deels testen.
-  Vraag de eigenaar dat op de iPhone te controleren.
+  Vraag de eigenaar dat op de iPhone te controleren, met de TestFlight-build van die fase.
+- **Geheimen:** vraag de eigenaar nooit om sleutels, wachtwoorden of `.p8`-inhoud in de chat. Leg uit welke GitHub-secret nodig is en laat de eigenaar die zelf toevoegen.
