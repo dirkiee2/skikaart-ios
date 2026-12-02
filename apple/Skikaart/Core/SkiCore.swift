@@ -146,6 +146,14 @@ public actor SkiCore {
         return try invokeAsyncJSON("profileStatsForRun", argsJson: argsJson, elevation: elevation)
     }
 
+    public func profileStatsForLift(
+        liftId: String,
+        elevation: @escaping ElevationProvider
+    ) throws -> ProfileStats? {
+        let idJson = try encodeJSON(liftId)
+        return try invokeAsyncJSON("profileStatsForLift", argsJson: "[\(idJson)]", elevation: elevation)
+    }
+
     public func runStartEndpoint(
         runKey: String,
         elevation: @escaping ElevationProvider
@@ -160,6 +168,15 @@ public actor SkiCore {
     ) throws -> RouteEndpoint? {
         let idJson = try encodeJSON(liftId)
         return try invokeAsyncJSON("liftBottomEndpoint", argsJson: "[\(idJson)]", elevation: elevation)
+    }
+
+    public func describeNearCurrentArea(
+        lon: Double,
+        lat: Double,
+        elevation: @escaping ElevationProvider
+    ) throws -> String? {
+        let argsJson = try encodeJSON([lon, lat])
+        return try invokeAsyncJSON("describeNearCurrentArea", argsJson: argsJson, elevation: elevation)
     }
 
     public func planRoute(
@@ -292,6 +309,52 @@ public actor SkiCore {
     public func liftTypeLabel(_ liftType: String, occupancy: Int? = nil) throws -> String {
         let occArg: Any = occupancy ?? NSNull()
         return try invokeString("liftTypeLabel", [liftType, occArg])
+    }
+
+    public func runMeta(key: String) throws -> RunMeta? {
+        try invokeJSON("runMeta", [key])
+    }
+
+    public func liftBounds(id: String) throws -> [Double]? {
+        try invokeJSON("liftBounds", [id])
+    }
+
+    public func poiKindLabel(_ kind: String) throws -> String {
+        try invokeString("poiKindLabel", [kind])
+    }
+
+    public func routeGeoJSON(
+        outcome: RoutePlanOutcome?,
+        activeLegIndex: Int?,
+        from: RouteEndpoint?,
+        to: RouteEndpoint?,
+        convention: RunConvention
+    ) throws -> RouteMapGeoJSON {
+        let outcomeArg: Any = try outcome.map { try encodeJSON($0) } ?? NSNull()
+        let activeArg: Any = activeLegIndex ?? NSNull()
+        let fromArg: Any = try from.map { try encodeJSON($0) } ?? NSNull()
+        let toArg: Any = try to.map { try encodeJSON($0) } ?? NSNull()
+        return try invokeJSON("routeGeoJSON", [outcomeArg, activeArg, fromArg, toArg, convention.rawValue])
+    }
+
+    public func steepRunsForSeries(_ series: ProfileSeries) throws -> [SteepRunSegment] {
+        try invokeJSON("steepRunsForSeries", [try encodeJSON(series)])
+    }
+
+    public func exceedsDifficulty(_ difficulty: String, max: MaxDifficulty) throws -> Bool {
+        (try invoke("exceedsDifficulty", [difficulty, max.rawValue])).toBool()
+    }
+
+    public func formatPercent(_ value: Double) throws -> String {
+        try invokeString("formatPercent", [value])
+    }
+
+    public func formatCount(_ value: Double) throws -> String {
+        try invokeString("formatCount", [value])
+    }
+
+    public func distanceMeters(lon1: Double, lat1: Double, lon2: Double, lat2: Double) throws -> Double {
+        (try invoke("distanceMeters", [lon1, lat1, lon2, lat2])).toDouble()
     }
 
     public func sharedLink(base: String, payload: SharedPayload) throws -> String {

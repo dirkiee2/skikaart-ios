@@ -60,34 +60,26 @@ struct SheetRootView: View {
         switch route {
         case let .run(key):
             if let run = model.runs.first(where: { $0.key == key }) {
-                RunPreviewStubView(run: run)
+                RunDetailView(model: model, run: run)
             } else {
                 ContentUnavailableView("Piste niet gevonden", systemImage: "figure.skiing.downhill")
             }
         case let .lift(id):
             if let lift = model.lifts.first(where: { $0.id == id }) {
-                LiftPreviewStubView(lift: lift)
+                LiftDetailView(model: model, lift: lift)
             } else {
                 ContentUnavailableView("Lift niet gevonden", systemImage: "cablecar.fill")
             }
         case let .poi(id):
             if let poi = model.pois.first(where: { $0.id == id }) {
-                PoiPreviewStubView(poi: poi)
+                PoiDetailView(model: model, poi: poi)
             } else {
                 ContentUnavailableView("Plek niet gevonden", systemImage: "mappin.circle.fill")
             }
         case .route:
-            PlaceholderFeatureView(
-                title: "Routeplanner",
-                symbol: "arrow.triangle.turn.up.right.diamond.fill",
-                message: "De routeplanner wordt in de volgende fase geactiveerd."
-            )
+            RouteView(model: model)
         case .offline:
-            PlaceholderFeatureView(
-                title: "Offline bewaren",
-                symbol: "arrow.down.circle",
-                message: "Offline kaarten bewaren wordt in de volgende fase geactiveerd."
-            )
+            OfflineView(model: model)
         case .track:
             PlaceholderFeatureView(
                 title: "Mijn skidag",
@@ -101,79 +93,6 @@ struct SheetRootView: View {
                 message: "Familie delen wordt in fase 8 geactiveerd."
             )
         }
-    }
-}
-
-private struct RunPreviewStubView: View {
-    let run: RunSummary
-
-    var body: some View {
-        List {
-            Section {
-                HStack(spacing: 12) {
-                    PisteBadge(
-                        label: run.props.ref.isEmpty ? run.props.label : run.props.ref,
-                        colorHex: run.colorHex,
-                        shape: run.shape,
-                        accessibilityText: run.difficultyLabel
-                    )
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(run.props.name.isEmpty ? run.kindLabel : run.props.name)
-                            .font(.headline)
-                        Text("\(run.difficultyLabel) · \(Int(run.length.rounded())) m")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-        }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .navigationTitle(run.props.name.isEmpty ? "Piste \(run.props.ref)" : run.props.name)
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-private struct LiftPreviewStubView: View {
-    let lift: LiftSummary
-
-    var body: some View {
-        List {
-            Section {
-                LabeledContent("Type", value: lift.typeLabel)
-                if let occ = lift.props.occupancy {
-                    LabeledContent("Personen", value: "\(occ)")
-                }
-                if let cap = lift.props.capacity {
-                    LabeledContent("Capaciteit", value: "\(cap) p/uur")
-                }
-            }
-        }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .navigationTitle(lift.props.name.isEmpty ? lift.typeLabel : lift.props.name)
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-private struct PoiPreviewStubView: View {
-    let poi: Poi
-
-    var body: some View {
-        List {
-            Section {
-                if let near = poi.near {
-                    LabeledContent("Dichtstbij", value: near)
-                }
-                if let ele = poi.ele {
-                    LabeledContent("Hoogte", value: "\(ele) m")
-                }
-            }
-        }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .navigationTitle(poi.name)
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
