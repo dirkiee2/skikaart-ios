@@ -260,6 +260,22 @@ public actor SkiCore {
         try invokeString("runsGeoJSON", [])
     }
 
+    public func skiedRunsGeoJSON(keys: [String]) throws -> String {
+        try invokeString("skiedRunsGeoJSON", [try encodeJSON(keys)])
+    }
+
+    public func matchTrackSegments(_ segments: [TrackSegmentInputPayload]) throws -> [TrackSegmentMatch] {
+        try invokeJSON("matchTrackSegments", [try encodeJSON(segments)])
+    }
+
+    public func matchTrackSegments(
+        areaDataJSON: String,
+        convention: RunConvention,
+        segments: [TrackSegmentInputPayload]
+    ) throws -> [TrackSegmentMatch] {
+        try invokeJSON("matchTrackSegmentsWithAreaData", [areaDataJSON, convention.rawValue, try encodeJSON(segments)])
+    }
+
     public func liftsGeoJSON() throws -> String {
         try invokeString("liftsGeoJSON", [])
     }

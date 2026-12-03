@@ -49,6 +49,9 @@ public struct MapSourcesSnapshot: Sendable, Equatable {
     public var stationsJSON: String = emptyGeoJSON
     public var areaRev: Int = 0
 
+    public var skiedRunsJSON: String = emptyGeoJSON
+    public var skiedRunsRev: Int = 0
+
     public var placesJSON: String = emptyGeoJSON
     public var placesRev: Int = 0
 
@@ -194,6 +197,7 @@ struct SkiMapView: UIViewRepresentable {
             c.styleReady = false
             c.appliedWorldRev = -1
             c.appliedAreaRev = -1
+            c.appliedSkiedRunsRev = -1
             c.appliedPlacesRev = -1
             c.appliedTrackRev = -1
             c.appliedRouteRev = -1
@@ -246,6 +250,7 @@ struct SkiMapView: UIViewRepresentable {
         var pendingSources = MapSourcesSnapshot()
         var appliedWorldRev = -1
         var appliedAreaRev = -1
+        var appliedSkiedRunsRev = -1
         var appliedPlacesRev = -1
         var appliedTrackRev = -1
         var appliedRouteRev = -1
@@ -323,6 +328,7 @@ struct SkiMapView: UIViewRepresentable {
             self.styleReady = true
             self.appliedWorldRev = -1
             self.appliedAreaRev = -1
+            self.appliedSkiedRunsRev = -1
             self.appliedPlacesRev = -1
             self.appliedTrackRev = -1
             self.appliedRouteRev = -1
@@ -348,6 +354,10 @@ struct SkiMapView: UIViewRepresentable {
                 setShape(s.runsJSON, on: "runs", in: style)
                 setShape(s.liftsJSON, on: "lifts", in: style)
                 setShape(s.stationsJSON, on: "stations", in: style)
+            }
+            if appliedSkiedRunsRev != s.skiedRunsRev {
+                appliedSkiedRunsRev = s.skiedRunsRev
+                setShape(s.skiedRunsJSON, on: "skied-runs", in: style)
             }
             if appliedPlacesRev != s.placesRev {
                 appliedPlacesRev = s.placesRev
