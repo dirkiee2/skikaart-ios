@@ -28,6 +28,9 @@ struct MapScreen: View {
                         },
                         onEmptyTap: { lon, lat in
                             model.handleMapTap(lon: lon, lat: lat)
+                        },
+                        onViewportChange: { viewport in
+                            model.handleViewportChange(viewport)
                         }
                     )
                     .ignoresSafeArea()
@@ -65,6 +68,9 @@ struct MapScreen: View {
                         withAnimation {
                             model.recenterOnActiveArea()
                         }
+                    },
+                    on3D: {
+                        model.openMap3D()
                     }
                 )
                 .padding(.top, 8)

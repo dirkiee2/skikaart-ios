@@ -8,8 +8,19 @@ public enum MapPick: Sendable, Equatable {
     case run(area: String, group: String)
     case lift(area: String, id: String)
     case area(id: String)
-    case poi(id: String)
+    case poi(area: String, id: String)
     case cluster(lon: Double, lat: Double)
+}
+
+/// Huidig kaartbeeld, gemeld na elke camerabeweging (voor pistes zonder geopend gebied en de 3D-kaart).
+public struct MapViewport: Sendable, Equatable {
+    public let lon: Double
+    public let lat: Double
+    public let zoom: Double
+    public let bearing: Double
+    public let pitch: Double
+    /// Zichtbaar gebied als [west, zuid, oost, noord].
+    public let bounds: [Double]
 }
 
 public enum CameraCommandKind: Sendable, Equatable {
@@ -83,6 +94,7 @@ struct SkiMapView: UIViewRepresentable {
     let cameraCommand: CameraCommand?
     let onPick: (MapPick) -> Void
     let onEmptyTap: (Double, Double) -> Void
+    let onViewportChange: (MapViewport) -> Void
 
     private static let logger = Logger(subsystem: "nl.skikaart.app", category: "Map")
 
@@ -102,7 +114,7 @@ struct SkiMapView: UIViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onPick: onPick, onEmptyTap: onEmptyTap)
+        Coordinator(onPick: onPick, onEmptyTap: onEmptyTap, onViewportChange: onViewportChange)
     }
 
     func makeUIView(context: Context) -> SkikaartMLNMapView {
@@ -161,6 +173,7 @@ struct SkiMapView: UIViewRepresentable {
         let c = context.coordinator
         c.onPick = onPick
         c.onEmptyTap = onEmptyTap
+        c.onViewportChange = onViewportChange
         c.isPickingRoutePoint = isPickingRoutePoint
         c.sheetBottomInset = sheetBottomInset
 
@@ -219,6 +232,7 @@ struct SkiMapView: UIViewRepresentable {
     final class Coordinator: NSObject, MLNMapViewDelegate, UIGestureRecognizerDelegate {
         var onPick: (MapPick) -> Void
         var onEmptyTap: (Double, Double) -> Void
+        var onViewportChange: (MapViewport) -> Void
         var isPickingRoutePoint = false
 
         var loadedStyleRevision = 0
@@ -243,9 +257,39 @@ struct SkiMapView: UIViewRepresentable {
         var pendingCameraCommand: CameraCommand?
         var appliedCameraCommandId = -1
 
-        init(onPick: @escaping (MapPick) -> Void, onEmptyTap: @escaping (Double, Double) -> Void) {
+        init(
+            onPick: @escaping (MapPick) -> Void,
+            onEmptyTap: @escaping (Double, Double) -> Void,
+            onViewportChange: @escaping (MapViewport) -> Void
+        ) {
             self.onPick = onPick
             self.onEmptyTap = onEmptyTap
+            self.onViewportChange = onViewportChange
+        }
+
+        @objc(mapView:regionDidChangeAnimated:)
+        nonisolated func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
+            MainActor.assumeIsolated {
+                self.reportViewport(mapView)
+            }
+        }
+
+        func reportViewport(_ mapView: MLNMapView) {
+            guard mapView.bounds.width > 50, mapView.bounds.height > 50 else { return }
+            let visible = mapView.visibleCoordinateBounds
+            let center = mapView.centerCoordinate
+            let viewport = MapViewport(
+                lon: center.longitude,
+                lat: center.latitude,
+                zoom: mapView.zoomLevel,
+                bearing: mapView.direction,
+                pitch: Double(mapView.camera.pitch),
+                bounds: [visible.sw.longitude, visible.sw.latitude, visible.ne.longitude, visible.ne.latitude]
+            )
+            // Altijd buiten de lopende SwiftUI-update melden (deze functie kan vanuit `updateUIView` komen).
+            Task { @MainActor [weak self] in
+                self?.onViewportChange(viewport)
+            }
         }
 
         @objc(mapView:didFinishLoadingStyle:)
@@ -271,6 +315,9 @@ struct SkiMapView: UIViewRepresentable {
             if let arrow = UIImage(named: "lift-arrow") {
                 style.setImage(arrow, forName: "lift-arrow")
             }
+            for kind in PoiMapIcons.kinds {
+                style.setImage(PoiMapIcons.image(for: kind), forName: "poi-\(kind)")
+            }
             self.styleReady = true
             self.appliedWorldRev = -1
             self.appliedAreaRev = -1
@@ -285,6 +332,7 @@ struct SkiMapView: UIViewRepresentable {
             self.applySelectionIfNeeded(style: style)
             self.applyColorFilterIfNeeded(style: style)
             self.applyPendingCamera(mapView: mapView)
+            self.reportViewport(mapView)
         }
 
         func syncSources(style: MLNStyle) {
@@ -419,7 +467,8 @@ struct SkiMapView: UIViewRepresentable {
             // 1. Plekken (hutten, restaurants, toppen)
             if let poiFeature = mapView.visibleFeatures(in: rect, styleLayerIdentifiers: ["places-dots", "places-labels"]).first,
                let id = poiFeature.attribute(forKey: "id") as? String {
-                onPick(.poi(id: id))
+                let area = (poiFeature.attribute(forKey: "area") as? String) ?? ""
+                onPick(.poi(area: area, id: id))
                 return
             }
 

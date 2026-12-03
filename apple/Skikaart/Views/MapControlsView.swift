@@ -9,6 +9,7 @@ struct MapControlsView: View {
     let onFamily: () -> Void
     let onLocate: () -> Void
     let onRecenterArea: () -> Void
+    let on3D: () -> Void
 
     @Namespace private var controlsNamespace
 
@@ -20,6 +21,18 @@ struct MapControlsView: View {
                     familyButton
                     locateButton
                 }
+
+                Button(action: on3D) {
+                    Text("3D")
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .foregroundStyle(.primary)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffectID("3d", in: controlsNamespace)
+                .accessibilityLabel("Bekijk de kaart in 3D")
+                .accessibilityHint("Opent een 3D-weergave met reliëf van dit stuk kaart. Werkt alleen met internet.")
 
                 if hasActiveArea {
                     Button(action: onRecenterArea) {

@@ -84,7 +84,7 @@ struct Run3DView: View {
                             isLoading = true
                             reloadTrigger += 1
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background { SkikaartColor.snow }

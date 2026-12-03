@@ -36,7 +36,8 @@ struct PlaceActionsSection: View {
                     Label("Ontmoetingspunt", systemImage: "mappin.and.ellipse")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
+                .tint(.primary)
 
                 if model.family.state != nil {
                     Button {
@@ -56,7 +57,8 @@ struct PlaceActionsSection: View {
                         Label("Dagplanning", systemImage: "checklist")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.glass)
+                    .tint(.primary)
                 }
             }
             .padding(.vertical, 2)
@@ -96,7 +98,7 @@ struct PlaceActionsSection: View {
                             Text("Zet voor de familie")
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                     }
 
                     if let meetShareText {
@@ -104,7 +106,8 @@ struct PlaceActionsSection: View {
                             Label("Deel ontmoetingspunt", systemImage: "square.and.arrow.up")
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.glass)
+                        .tint(.primary)
                     }
                 }
                 .padding(.vertical, 4)
@@ -126,7 +129,7 @@ struct PlaceActionsSection: View {
                 selectedTime = t
                 Task { await refreshMeetShare() }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .controlSize(.small)
             .monospacedDigit()
             .accessibilityAddTraits(.isSelected)
@@ -136,7 +139,8 @@ struct PlaceActionsSection: View {
                 selectedTime = t
                 Task { await refreshMeetShare() }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.glass)
+            .tint(.primary)
             .controlSize(.small)
             .monospacedDigit()
         }

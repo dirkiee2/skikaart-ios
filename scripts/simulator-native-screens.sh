@@ -76,6 +76,9 @@ except Exception:
     pass
 PY
 shot 8-native-bewaar light "gebied/5372192bd888/bewaar" 22
+# Pistes en plek-icoontjes zonder geopend gebied, en de 3D-kaart van hetzelfde kaartbeeld
+shot 9a-native-kaart light "kaart/46.990,10.290,13.5" 25
+shot 9b-native-3dkaart light "kaart/46.990,10.290,13.5/3d" 40
 
 # Donkere modus op alle kern-schermen
 shot 10-native-dark-ischgl dark "gebied/7c2f2690d339" 15

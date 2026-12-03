@@ -62,14 +62,15 @@ struct PoiDetailView: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .controlSize(.regular)
 
                     if let shareText {
                         ShareLink(item: shareText) {
                             Label("Deel", systemImage: "square.and.arrow.up")
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.glass)
+                        .tint(.primary)
                         .controlSize(.regular)
                     }
                 }
@@ -98,6 +99,7 @@ struct PoiDetailView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .safeAreaPadding(.bottom, 28)
         .navigationTitle(poi.name)

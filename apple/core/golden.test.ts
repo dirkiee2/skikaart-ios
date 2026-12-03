@@ -165,4 +165,37 @@ describe("SkiCore (kale JavaScriptCore-sandbox & gouden uitkomsten)", () => {
     expect(actual.parsedLink?.kind).toBe("ontmoet");
     expect(actual.parsedLink?.time).toBe("12:30");
   });
+
+  it("levert kaartbronnen voor meerdere gebieden zonder de geladen gebiedsstatus te wijzigen", () => {
+    const core = loadBareCore();
+    const fixture = JSON.parse(readFileSync(fixturePath, "utf8"));
+    core.loadAreas(JSON.stringify(fixture.areas));
+    core.loadArea("ischgl-mini", JSON.stringify(fixture.areaData), null, "e");
+    const runsBefore = core.listedRuns();
+
+    const entries = [{ area: fixture.areas[0], data: fixture.areaData }];
+    const merged = JSON.parse(core.mergedAreasGeoJSON(JSON.stringify(entries)));
+    const runs = JSON.parse(merged.runs);
+    const lifts = JSON.parse(merged.lifts);
+    expect(runs.features.length).toBe(fixture.areaData.runs.features.length);
+    expect(lifts.features.length).toBe(fixture.areaData.lifts.features.length);
+    for (const f of runs.features) {
+      expect(f.properties.area).toBe(fixture.areas[0].id);
+      expect(f.properties.selKey).toBe(`${fixture.areas[0].id}|${f.properties.group}`);
+      expect(typeof f.properties.color).toBe("string");
+    }
+    expect(core.listedRuns()).toBe(runsBefore);
+
+    const places = JSON.parse(core.placesGeoJSON(JSON.stringify(fixture.pois), "ischgl-mini"));
+    expect(places.features.length).toBeGreaterThan(0);
+    for (const f of places.features) {
+      expect(f.properties.icon).toBe(`poi-${f.properties.kind}`);
+      expect(f.properties.area).toBe("ischgl-mini");
+    }
+
+    const style = JSON.parse(core.fullNativeMapStyle("e"));
+    const placesLayer = style.layers.find((l: { id: string }) => l.id === "places-dots");
+    expect(placesLayer.type).toBe("symbol");
+    expect(placesLayer.layout["icon-image"]).toEqual(["get", "icon"]);
+  });
 });

@@ -31,6 +31,7 @@ struct FamilyView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaPadding(.bottom, 28)
@@ -81,7 +82,7 @@ struct FamilyView: View {
                 Text(fam.isLoading ? "Bezig…" : "Doe mee")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .disabled(fam.isLoading || joinCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .alert("Vul je naam in", isPresented: $missingNameAlert) {
                 Button("OK", role: .cancel) {}
@@ -110,7 +111,8 @@ struct FamilyView: View {
                 Text(fam.isLoading ? "Bezig…" : "Nieuwe groep maken")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.glass)
+            .tint(.primary)
             .disabled(fam.isLoading)
         }
 
@@ -143,7 +145,7 @@ struct FamilyView: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
             }
         }
 
@@ -167,13 +169,14 @@ struct FamilyView: View {
                             }
                             .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .disabled(model.activeArea == nil)
 
                         Button("Verwijder") {
                             Task { await fam.clearMeet() }
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.glass)
+                        .tint(.primary)
                     }
                 }
                 .padding(.vertical, 4)

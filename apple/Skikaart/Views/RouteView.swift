@@ -52,6 +52,7 @@ struct RouteView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaPadding(.bottom, 28)
@@ -89,9 +90,10 @@ struct RouteView: View {
                     } label: {
                         Image(systemName: "arrow.up.arrow.down")
                             .font(.system(size: 16, weight: .semibold))
-                            .frame(width: 44, height: 44)
+                            .frame(width: 24, height: 24)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.glass)
+                    .tint(.primary)
                     .buttonBorderShape(.circle)
                     .accessibilityLabel("Van en naar omwisselen")
                 }
@@ -152,7 +154,8 @@ struct RouteView: View {
                         Label("Mijn locatie", systemImage: "location.fill")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.glass)
+                    .tint(.primary)
                 }
 
                 Button {
@@ -161,7 +164,8 @@ struct RouteView: View {
                     Label("Kies op de kaart", systemImage: "mappin.and.ellipse")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
+                .tint(.primary)
             }
 
             if model.routeDraft.mapPickActive {
@@ -256,7 +260,7 @@ struct RouteView: View {
                     Text(opt.label).font(.caption.weight(.semibold))
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .controlSize(.small)
             .accessibilityAddTraits(.isSelected)
         } else {
@@ -269,7 +273,8 @@ struct RouteView: View {
                     Text(opt.label).font(.caption.weight(.medium))
                 }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.glass)
+            .tint(.primary)
             .controlSize(.small)
         }
     }
@@ -310,7 +315,8 @@ struct RouteView: View {
                         ShareLink(item: shareText) {
                             Label("Deel", systemImage: "square.and.arrow.up")
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.glass)
+                        .tint(.primary)
                         .controlSize(.small)
                     }
                 }

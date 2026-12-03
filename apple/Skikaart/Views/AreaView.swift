@@ -1,14 +1,10 @@
 import SwiftUI
+import UIKit
 
 /// Overzicht van het geopende skigebied: samenvatting, acties, kleurfilter en pistes/liften/plekken.
 struct AreaView: View {
     @Bindable var model: AppModel
     let area: SkiArea
-
-    private var altitudeText: String? {
-        guard let bot = area.bot, let top = area.top else { return nil }
-        return "\(Int(bot.rounded()))–\(Int(top.rounded())) m"
-    }
 
     var body: some View {
         List {
@@ -29,97 +25,28 @@ struct AreaView: View {
             }
 
             Section {
-                VStack(alignment: .leading, spacing: 12) {
-                    if !model.activeAreaPlaceText.isEmpty || altitudeText != nil {
-                        HStack(spacing: 6) {
-                            if !model.activeAreaPlaceText.isEmpty {
-                                Text(model.activeAreaPlaceText)
-                                    .lineLimit(1)
-                            }
-                            if !model.activeAreaPlaceText.isEmpty && altitudeText != nil {
-                                Text("·")
-                            }
-                            if let alt = altitudeText {
-                                Text(alt)
-                                    .monospacedDigit()
-                            }
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 12) {
+                        Label(String("\(Int(area.km.rounded())) km"), systemImage: "figure.skiing.downhill")
+                            .accessibilityLabel("\(Int(area.km.rounded())) kilometer piste")
+                        Label(String("\(area.lifts) liften"), systemImage: "cablecar.fill")
+                        if let bot = area.bot, let top = area.top {
+                            Label(String("\(Int(bot.rounded()))–\(Int(top.rounded())) m"), systemImage: "mountain.2.fill")
+                                .accessibilityLabel("Van \(Int(bot.rounded())) tot \(Int(top.rounded())) meter hoogte")
                         }
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
                     }
-
-                    HStack(spacing: 14) {
-                        Label("\(Int(area.km.rounded())) km piste", systemImage: "figure.skiing.downhill")
-                        Label("\(area.lifts) liften", systemImage: "cablecar.fill")
-                    }
+                    .lineLimit(1)
+                    .monospacedDigit()
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
+                    .labelStyle(CompactLabelStyle())
 
                     if !model.activeComposition.isEmpty {
                         CompositionBar(segments: model.activeComposition)
                     }
 
-                    HStack(spacing: 10) {
-                        Button {
-                            model.openRoute()
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "arrow.turn.up.right")
-                                Text("Route")
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.regular)
-
-                        let offRec = model.offline.record(for: area.id)
-                        Button {
-                            model.openOffline()
-                        } label: {
-                            if offRec?.isFull == true {
-                                Label("Offline", systemImage: "checkmark.circle.fill")
-                                    .frame(maxWidth: .infinity)
-                            } else if offRec?.isPartial == true {
-                                Label("Deels offline", systemImage: "exclamationmark.triangle.fill")
-                                    .frame(maxWidth: .infinity)
-                            } else {
-                                Label("Bewaar", systemImage: "arrow.down.circle")
-                                    .frame(maxWidth: .infinity)
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(offRec?.isFull == true ? SkikaartColor.ok : (offRec?.isPartial == true ? SkikaartColor.warn : nil))
-                        .controlSize(.regular)
-                    }
-
-                    Button {
-                        Task { await model.runWhereAmI() }
-                    } label: {
-                        HStack(spacing: 6) {
-                            if model.isLocatingWhereAmI {
-                                ProgressView()
-                                    .controlSize(.small)
-                            } else {
-                                Image(systemName: "location.magnifyingglass")
-                            }
-                            Text(model.isLocatingWhereAmI ? "Locatie bepalen…" : "Waar ben ik?")
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.regular)
-                    .disabled(model.isLocatingWhereAmI)
-                    .alert(
-                        "Geen locatie",
-                        isPresented: Binding(
-                            get: { model.whereAmIError != nil },
-                            set: { if !$0 { model.whereAmIError = nil } }
-                        )
-                    ) {
-                        Button("OK", role: .cancel) {}
-                    } message: {
-                        Text(model.whereAmIError ?? "")
-                    }
+                    actionRow
 
                     if let whereRes = model.whereAmIResult {
                         HStack(spacing: 10) {
@@ -129,15 +56,28 @@ struct AreaView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             ShareLink(item: "\(whereRes.text) \(whereRes.shareURL)") {
                                 Label("Deel", systemImage: "square.and.arrow.up")
+                                    .foregroundStyle(.primary)
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.glass)
+                            .tint(.primary)
                             .controlSize(.small)
                         }
                         .padding(10)
                         .background(.secondary.opacity(0.10), in: .rect(cornerRadius: 12))
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 2)
+                .alert(
+                    "Geen locatie",
+                    isPresented: Binding(
+                        get: { model.whereAmIError != nil },
+                        set: { if !$0 { model.whereAmIError = nil } }
+                    )
+                ) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(model.whereAmIError ?? "")
+                }
             }
 
             Section {
@@ -183,8 +123,57 @@ struct AreaView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, 2, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .safeAreaPadding(.bottom, 28)
+    }
+
+    /// Drie gelijke actieknoppen naast elkaar (Apple Kaarten-stijl): route, offline bewaren, waar ben ik.
+    private var actionRow: some View {
+        let offRec = model.offline.record(for: area.id)
+        return HStack(spacing: 8) {
+            Button {
+                model.openRoute()
+            } label: {
+                ActionTileLabel(title: "Route", systemImage: "arrow.turn.up.right")
+            }
+            .buttonStyle(.glassProminent)
+            .buttonBorderShape(.roundedRectangle(radius: 14))
+
+            Button {
+                model.openOffline()
+            } label: {
+                Group {
+                    if offRec?.isFull == true {
+                        ActionTileLabel(title: "Offline", systemImage: "checkmark.circle.fill", iconColor: SkikaartColor.ok)
+                    } else if offRec?.isPartial == true {
+                        ActionTileLabel(title: "Deels offline", systemImage: "exclamationmark.triangle.fill", iconColor: SkikaartColor.warn)
+                    } else {
+                        ActionTileLabel(title: "Bewaar", systemImage: "arrow.down.circle")
+                    }
+                }
+                .foregroundStyle(.primary)
+            }
+            .buttonStyle(.glass)
+            .tint(.primary)
+            .buttonBorderShape(.roundedRectangle(radius: 14))
+
+            Button {
+                Task { await model.runWhereAmI() }
+            } label: {
+                ActionTileLabel(
+                    title: model.isLocatingWhereAmI ? "Zoeken…" : "Waar ben ik?",
+                    systemImage: "location.magnifyingglass",
+                    isBusy: model.isLocatingWhereAmI
+                )
+                .foregroundStyle(.primary)
+            }
+            .buttonStyle(.glass)
+            .tint(.primary)
+            .buttonBorderShape(.roundedRectangle(radius: 14))
+            .disabled(model.isLocatingWhereAmI)
+        }
     }
 
     private func tabTitle(_ tab: AreaTab) -> String {
@@ -210,7 +199,7 @@ struct AreaView: View {
                         .font(.caption.weight(.semibold))
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .tint(Color(hex: segment.color))
             .controlSize(.small)
             .accessibilityLabel("Filter \(segment.label), actief")
@@ -225,9 +214,11 @@ struct AreaView: View {
                         .frame(width: 8, height: 8)
                     Text(label)
                         .font(.caption.weight(.medium))
+                        .foregroundStyle(.primary)
                 }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.glass)
+            .tint(.primary)
             .controlSize(.small)
             .accessibilityLabel("Filter op \(segment.label)")
         }
@@ -386,7 +377,7 @@ struct LiftListRow: View {
         HStack(spacing: 12) {
             Image(systemName: LiftSymbol.systemName(for: lift.props.liftType))
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(.secondary)
                 .frame(width: 28, height: 28)
                 .accessibilityHidden(true)
 
@@ -453,5 +444,139 @@ struct PoiListRow: View {
                 .foregroundStyle(.tertiary)
         }
         .padding(.vertical, 2)
+    }
+}
+
+/// Gebiedskop bovenin de sheet: naam, ligging en hoogte, met favoriet, zoeken en sluiten als glazen knoppen.
+struct AreaHeader: View {
+    @Bindable var model: AppModel
+    let area: SkiArea
+
+    private var subtitle: String {
+        var parts: [String] = []
+        if !model.activeAreaPlaceText.isEmpty {
+            parts.append(model.activeAreaPlaceText)
+        } else {
+            parts.append(contentsOf: [area.c, area.r].filter { !$0.isEmpty })
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        let isFavorite = model.isFavorite(area.id)
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(area.n)
+                    .font(.title3.weight(.bold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+
+            GlassEffectContainer(spacing: 6) {
+                HStack(spacing: 6) {
+                    Button {
+                        UISelectionFeedbackGenerator().selectionChanged()
+                        withAnimation(.snappy) {
+                            model.toggleFavorite(area.id)
+                        }
+                    } label: {
+                        Image(systemName: isFavorite ? "star.fill" : "star")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(isFavorite ? Color.orange : Color.primary)
+                            .contentTransition(.symbolEffect(.replace))
+                            .frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.glass)
+                    .tint(.primary)
+                    .buttonBorderShape(.circle)
+                    .accessibilityLabel(isFavorite ? "Verwijder uit favorieten" : "Zet bij favorieten")
+
+                    Button {
+                        model.openSearch()
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.glass)
+                    .tint(.primary)
+                    .buttonBorderShape(.circle)
+                    .accessibilityLabel("Zoek in \(area.n)")
+
+                    Button {
+                        model.closeArea()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.glass)
+                    .tint(.primary)
+                    .buttonBorderShape(.circle)
+                    .accessibilityLabel("Sluit skigebied")
+                }
+            }
+        }
+        .padding(.leading, 20)
+        .padding(.trailing, 14)
+        .padding(.top, 14)
+        .padding(.bottom, 4)
+    }
+}
+
+/// Icoon boven een kort label, voor gelijke actieknoppen naast elkaar.
+struct ActionTileLabel: View {
+    let title: String
+    let systemImage: String
+    var iconColor: Color?
+    var isBusy = false
+
+    var body: some View {
+        VStack(spacing: 3) {
+            ZStack {
+                if isBusy {
+                    ProgressView()
+                        .controlSize(.small)
+                } else if let iconColor {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(iconColor)
+                } else {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 17, weight: .semibold))
+                }
+            }
+            .frame(height: 22)
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 2)
+    }
+}
+
+/// Label met klein icoon dicht op de tekst.
+struct CompactLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 5) {
+            configuration.icon
+                .foregroundStyle(.secondary)
+                .imageScale(.small)
+            configuration.title
+        }
     }
 }
