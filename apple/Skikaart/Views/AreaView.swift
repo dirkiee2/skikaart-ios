@@ -87,6 +87,7 @@ struct AreaView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                .accessibilityIdentifier("area.tabPicker")
                 .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                 .listRowBackground(Color.clear)
 
@@ -140,6 +141,7 @@ struct AreaView: View {
             }
             .buttonStyle(.glassProminent)
             .buttonBorderShape(.roundedRectangle(radius: 14))
+            .accessibilityIdentifier("area.routeButton")
 
             Button {
                 model.openOffline()
@@ -158,6 +160,7 @@ struct AreaView: View {
             .buttonStyle(.glass)
             .tint(.primary)
             .buttonBorderShape(.roundedRectangle(radius: 14))
+            .accessibilityIdentifier("area.offlineButton")
 
             Button {
                 Task { await model.runWhereAmI() }
@@ -173,6 +176,7 @@ struct AreaView: View {
             .tint(.primary)
             .buttonBorderShape(.roundedRectangle(radius: 14))
             .disabled(model.isLocatingWhereAmI)
+            .accessibilityIdentifier("area.whereAmIButton")
         }
     }
 

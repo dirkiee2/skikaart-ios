@@ -23,6 +23,7 @@ struct SheetSearchHeader: View {
                 .autocorrectionDisabled()
                 .submitLabel(.search)
                 .focused($isFocused)
+                .accessibilityIdentifier("search.field")
                 .onChange(of: isFocused) { _, focused in
                     if focused {
                         model.openSearch()
@@ -43,6 +44,7 @@ struct SheetSearchHeader: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Wis zoektekst")
+                    .accessibilityIdentifier("search.clear")
                 }
             }
             .padding(.horizontal, 12)
@@ -63,6 +65,7 @@ struct SheetSearchHeader: View {
                 .tint(.primary)
                 .buttonBorderShape(.circle)
                 .accessibilityLabel("Stop met zoeken")
+                .accessibilityIdentifier("search.cancel")
                 .transition(.scale.combined(with: .opacity))
             }
         }
@@ -115,6 +118,7 @@ struct SearchResultsList: View {
                                 RunListRow(run: run)
                             }
                             .tint(.primary)
+                            .accessibilityIdentifier("search.run.\(run.props.ref.isEmpty ? run.key : run.props.ref)")
                         }
                     }
                 }

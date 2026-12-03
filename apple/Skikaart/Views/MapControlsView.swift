@@ -33,6 +33,7 @@ struct MapControlsView: View {
                 .glassEffectID("3d", in: controlsNamespace)
                 .accessibilityLabel("Bekijk de kaart in 3D")
                 .accessibilityHint("Opent een 3D-weergave met reliëf van dit stuk kaart. Werkt alleen met internet.")
+                .accessibilityIdentifier("map.3dButton")
 
                 if hasActiveArea {
                     Button(action: onRecenterArea) {
@@ -46,6 +47,7 @@ struct MapControlsView: View {
                     .glassEffectID("recenter", in: controlsNamespace)
                     .glassEffectTransition(.materialize)
                     .accessibilityLabel("Terug naar skigebied")
+                    .accessibilityIdentifier("map.recenterButton")
                 }
             }
         }
@@ -73,6 +75,7 @@ struct MapControlsView: View {
         .glassEffectUnion(id: "controls", namespace: controlsNamespace)
         .glassEffectID("track", in: controlsNamespace)
         .accessibilityLabel(label)
+        .accessibilityIdentifier("map.trackButton")
     }
 
     private var familyButton: some View {
@@ -99,6 +102,7 @@ struct MapControlsView: View {
         .glassEffectUnion(id: "controls", namespace: controlsNamespace)
         .glassEffectID("family", in: controlsNamespace)
         .accessibilityLabel(label)
+        .accessibilityIdentifier("map.familyButton")
     }
 
     private var locateButton: some View {
@@ -113,5 +117,6 @@ struct MapControlsView: View {
         .glassEffectUnion(id: "controls", namespace: controlsNamespace)
         .glassEffectID("locate", in: controlsNamespace)
         .accessibilityLabel("Toon mijn locatie")
+        .accessibilityIdentifier("map.locateButton")
     }
 }

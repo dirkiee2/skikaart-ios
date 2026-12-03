@@ -58,6 +58,21 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: nl.skikaart.app.tests
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_STRICT_CONCURRENCY: complete
+  SkikaartUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: SkikaartUITests
+    dependencies:
+      - target: Skikaart
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: nl.skikaart.app.uitests
+        TEST_TARGET_NAME: Skikaart
+        TARGETED_DEVICE_FAMILY: "1"
         SWIFT_STRICT_CONCURRENCY: complete
 schemes:
   Skikaart:
@@ -75,3 +90,14 @@ schemes:
       config: Release
     archive:
       config: Release
+  SkikaartUITests:
+    build:
+      targets:
+        Skikaart: all
+        SkikaartUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - name: SkikaartUITests

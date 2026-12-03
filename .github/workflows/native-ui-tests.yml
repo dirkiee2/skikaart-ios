@@ -1,0 +1,63 @@
+name: Native SwiftUI UI-tests (Simulator)
+
+# Draait de interactieve XCUITest-suite (tikken, typen, slepen, asserties) gratis op de GitHub Actions
+# iOS 26-simulator en slaat schermafdrukken per stap + een volledige MP4-schermvideo op als artefact.
+on:
+  workflow_dispatch:
+    inputs:
+      test_filter:
+        description: "Optioneel: specifieke test, bijv. SkikaartUITests/SkikaartUITests/test03_planRouteInteractivelyAndSwap (leeg = alles)"
+        required: false
+        default: ""
+      appearance:
+        description: "Weergave van de simulator"
+        type: choice
+        options:
+          - light
+          - dark
+        default: light
+
+concurrency:
+  group: native-ui-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui-tests:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:core
+      - run: python3 docs/liquid-glass/scripts/check_glass.py apple --target 26.0 --strict
+      - name: Xcode-versie & XcodeGen
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          cd apple && xcodegen generate
+      - name: Swift-pakketten ophalen (met herhaling bij netwerkfouten)
+        run: |
+          for i in 1 2 3 4; do
+            xcodebuild -resolvePackageDependencies -project apple/Skikaart.xcodeproj -scheme SkikaartUITests -derivedDataPath build-native-ui && exit 0
+            echo "Poging $i mislukt, opnieuw over 20 s"; sleep 20
+          done
+          exit 1
+      - name: Interactieve XCUITests draaien op iOS 26-simulator
+        env:
+          TEST_FILTER: ${{ inputs.test_filter }}
+          APPEARANCE: ${{ inputs.appearance }}
+        run: bash scripts/simulator-native-ui-tests.sh ui-test-results "$TEST_FILTER" "$APPEARANCE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Native-UI-tests-${{ inputs.appearance }}
+          path: |
+            ui-test-results/screenshots
+            ui-test-results/ui-tests-video.mp4
+            ui-test-results/summary.json
+            ui-test-results/xcodebuild-uitest.log
+          retention-days: 14

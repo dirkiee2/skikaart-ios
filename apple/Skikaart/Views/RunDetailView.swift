@@ -62,6 +62,7 @@ struct RunDetailView: View {
                     }
                     .buttonStyle(.glassProminent)
                     .controlSize(.regular)
+                    .accessibilityIdentifier("run.routeButton")
 
                     if let shareText {
                         ShareLink(item: shareText) {
@@ -133,6 +134,7 @@ struct RunDetailView: View {
                     .buttonStyle(.glass)
                     .tint(.primary)
                     .controlSize(.regular)
+                    .accessibilityIdentifier("run.view3dButton")
 
                     Button {
                         model.openRun3D(run: run, fly: true)
@@ -146,6 +148,7 @@ struct RunDetailView: View {
                     .buttonStyle(.glass)
                     .tint(.primary)
                     .controlSize(.regular)
+                    .accessibilityIdentifier("run.flyButton")
                 }
                 .padding(.vertical, 2)
 
