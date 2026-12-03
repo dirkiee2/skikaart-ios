@@ -11,34 +11,29 @@ struct MapScreen: View {
                 ? model.detentKind.estimatedBottomInset(screenHeight: proxy.size.height)
                 : (model.track.isRecording ? 148 : 96)
 
-            ZStack(alignment: .topTrailing) {
-                if !model.mapStyleJSON.isEmpty {
-                    SkiMapView(
-                        styleJSON: model.mapStyleJSON,
-                        styleRevision: model.mapStyleRevision,
-                        isDarkMode: model.isDarkMode,
-                        sources: model.mapSources,
-                        selectedKey: model.selectedKey,
-                        colorFilterHex: model.colorFilterHex,
-                        showUserLocation: model.location.showsUserLocation || model.track.isRecording,
-                        isPickingRoutePoint: model.routeDraft.mapPickActive,
-                        sheetBottomInset: bottomInset,
-                        cameraCommand: model.cameraCommand,
-                        onPick: { pick in
-                            model.handleMapPick(pick)
-                        },
-                        onEmptyTap: { lon, lat in
-                            model.handleMapTap(lon: lon, lat: lat)
-                        },
-                        onViewportChange: { viewport in
-                            model.handleViewportChange(viewport)
-                        }
-                    )
-                    .ignoresSafeArea()
-                } else {
-                    SkikaartColor.snow
-                        .ignoresSafeArea()
-                }
+            ZStack {
+                SkiMapView(
+                    styleJSON: model.mapStyleJSON,
+                    styleRevision: model.mapStyleRevision,
+                    isDarkMode: model.isDarkMode,
+                    sources: model.mapSources,
+                    selectedKey: model.selectedKey,
+                    colorFilterHex: model.colorFilterHex,
+                    showUserLocation: model.location.showsUserLocation || model.track.isRecording,
+                    isPickingRoutePoint: model.routeDraft.mapPickActive,
+                    sheetBottomInset: bottomInset,
+                    cameraCommand: model.cameraCommand,
+                    onPick: { pick in
+                        model.handleMapPick(pick)
+                    },
+                    onEmptyTap: { lon, lat in
+                        model.handleMapTap(lon: lon, lat: lat)
+                    },
+                    onViewportChange: { viewport in
+                        model.handleViewportChange(viewport)
+                    }
+                )
+                .ignoresSafeArea()
 
                 // In donkere modus dempen we de onderste kaartstrook licht onder de glazen sheet of tabbalk,
                 // zodat tekst boven felle pistelijnen altijd scherp blijft (§5.4).
@@ -55,42 +50,44 @@ struct MapScreen: View {
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                 }
-
+            }
+            .overlay(alignment: .topLeading) {
                 // Zwevende glazen pil linksboven om het geminimaliseerde gebiedsoverzicht met 1 tik terug te halen.
                 if let area = model.activeArea, !model.isMapSheetPresented {
-                    HStack {
-                        GlassEffectContainer {
-                            Button {
-                                model.sheetDetent = .medium
-                                model.isMapSheetPresented = true
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "mountain.2.fill")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(Color.accentColor)
-                                    Text(area.n)
-                                        .font(.subheadline.weight(.semibold))
-                                        .lineLimit(1)
-                                    Image(systemName: "chevron.up")
-                                        .font(.caption2.weight(.bold))
-                                        .foregroundStyle(.secondary)
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 9)
+                    GlassEffectContainer {
+                        Button {
+                            model.sheetDetent = .medium
+                            model.isMapSheetPresented = true
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "mountain.2.fill")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Color.accentColor)
+                                Text(area.n)
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.up")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(.secondary)
                             }
-                            .buttonStyle(.plain)
-                            .glassEffect(.regular.interactive(), in: .capsule)
-                            .glassEffectID("areaPill", in: mapBannerNamespace)
-                            .glassEffectTransition(.materialize)
-                            .accessibilityLabel("Toon overzicht van \(area.n)")
-                            .accessibilityIdentifier("map.reopenAreaPill")
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .contentShape(.capsule)
                         }
-                        Spacer(minLength: 64)
+                        .buttonStyle(.plain)
+                        .contentShape(.capsule)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .glassEffectID("areaPill", in: mapBannerNamespace)
+                        .glassEffectTransition(.materialize)
+                        .accessibilityLabel("Toon overzicht van \(area.n)")
+                        .accessibilityIdentifier("map.reopenAreaPill")
                     }
                     .padding(.top, 10)
                     .padding(.leading, 12)
+                    .padding(.trailing, 76)
                 }
-
+            }
+            .overlay(alignment: .topTrailing) {
                 MapControlsView(
                     hasCustomLayers: hasCustomLayerSettings,
                     hasActiveArea: model.activeArea != nil,

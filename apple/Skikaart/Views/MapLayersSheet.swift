@@ -22,7 +22,8 @@ struct MapLayersSheet: View {
                     }
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("layers.appearancePicker")
-                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                    .listRowBackground(Color.clear)
                 } header: {
                     Text("Kaartthema")
                 } footer: {

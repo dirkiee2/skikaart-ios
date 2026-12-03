@@ -102,6 +102,11 @@ struct SkiMapView: UIViewRepresentable {
 
     private static let logger = Logger(subsystem: "nl.skikaart.app", category: "Map")
 
+    private static func placeholderStyleJSON(dark: Bool) -> String {
+        let bg = dark ? "#121822" : "#f2f5fa"
+        return #"{"version":8,"sources":{},"layers":[{"id":"bg","type":"background","paint":{"background-color":"\#(bg)"}}]}"#
+    }
+
     static func writeStyleFile(_ json: String, revision: Int) -> URL? {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
         let dir = (docs ?? FileManager.default.temporaryDirectory).appendingPathComponent("skikaart", isDirectory: true)
@@ -124,6 +129,9 @@ struct SkiMapView: UIViewRepresentable {
     func makeUIView(context: Context) -> SkikaartMLNMapView {
         let mapView = SkikaartMLNMapView(frame: .zero)
         mapView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        mapView.backgroundColor = isDarkMode
+            ? UIColor(red: 18 / 255, green: 24 / 255, blue: 34 / 255, alpha: 1)
+            : UIColor(SkikaartColor.snow)
         // Delegate altijd instellen VOOR het laden van de stijl zodat `didFinishLoadingStyle` altijd aankomt.
         mapView.delegate = context.coordinator
         mapView.logoView.isHidden = true
@@ -148,7 +156,6 @@ struct SkiMapView: UIViewRepresentable {
         mapView.addGestureRecognizer(tap)
 
         let coordinator = context.coordinator
-        coordinator.loadedStyleRevision = styleRevision
         coordinator.isDarkMode = isDarkMode
         coordinator.pendingSources = sources
         coordinator.pendingSelectedKey = selectedKey
@@ -157,7 +164,7 @@ struct SkiMapView: UIViewRepresentable {
         coordinator.sheetBottomInset = sheetBottomInset
 
         mapView.onLayoutReady = { [weak mapView, weak coordinator] in
-            guard let mapView, let coordinator else { return }
+            guard let mapView, let coordinator, coordinator.hasRealStyle else { return }
             if !coordinator.styleReady, let style = mapView.style {
                 coordinator.handleStyleLoaded(style, mapView: mapView)
             } else if coordinator.styleReady {
@@ -165,10 +172,18 @@ struct SkiMapView: UIViewRepresentable {
             }
         }
 
-        if let styleURL = Self.writeStyleFile(styleJSON, revision: styleRevision) {
-            mapView.styleURL = styleURL
+        if !styleJSON.isEmpty {
+            coordinator.hasRealStyle = true
+            coordinator.loadedStyleRevision = styleRevision
+            if let styleURL = Self.writeStyleFile(styleJSON, revision: styleRevision) {
+                mapView.styleURL = styleURL
+            } else {
+                mapView.styleJSON = styleJSON
+            }
         } else {
-            mapView.styleJSON = styleJSON
+            coordinator.hasRealStyle = false
+            coordinator.loadedStyleRevision = -1
+            mapView.styleJSON = Self.placeholderStyleJSON(dark: isDarkMode)
         }
 
         return mapView
@@ -192,7 +207,10 @@ struct SkiMapView: UIViewRepresentable {
             mapView.attributionButtonMargins = targetMargin
         }
 
-        if c.loadedStyleRevision != styleRevision {
+        guard !styleJSON.isEmpty else { return }
+
+        if !c.hasRealStyle || c.loadedStyleRevision != styleRevision {
+            c.hasRealStyle = true
             c.loadedStyleRevision = styleRevision
             c.styleReady = false
             c.appliedWorldRev = -1
@@ -243,7 +261,8 @@ struct SkiMapView: UIViewRepresentable {
         var isPickingRoutePoint = false
         var isDarkMode = false
 
-        var loadedStyleRevision = 0
+        var hasRealStyle = false
+        var loadedStyleRevision = -1
         var styleReady = false
         var sheetBottomInset: CGFloat = 170
 
@@ -321,6 +340,7 @@ struct SkiMapView: UIViewRepresentable {
         }
 
         func handleStyleLoaded(_ style: MLNStyle, mapView: MLNMapView) {
+            guard hasRealStyle, style.source(withIdentifier: "world-areas") != nil else { return }
             style.setImage(PoiMapIcons.liftArrowImage(dark: isDarkMode), forName: "lift-arrow")
             for kind in PoiMapIcons.kinds {
                 style.setImage(PoiMapIcons.image(for: kind, dark: isDarkMode), forName: "poi-\(kind)")

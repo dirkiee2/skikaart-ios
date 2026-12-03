@@ -24,8 +24,10 @@ struct MapControlsView: View {
                         .font(.system(size: 15, weight: .bold, design: .rounded))
                         .foregroundStyle(.primary)
                         .frame(width: 44, height: 44)
+                        .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
+                .contentShape(.circle)
                 .glassEffect(.regular.interactive(), in: .circle)
                 .glassEffectID("3d", in: controlsNamespace)
                 .accessibilityLabel("Bekijk de kaart in 3D")
@@ -38,8 +40,10 @@ struct MapControlsView: View {
                             .font(.system(size: 18, weight: .medium))
                             .foregroundStyle(.primary)
                             .frame(width: 44, height: 44)
+                            .contentShape(.circle)
                     }
                     .buttonStyle(.plain)
+                    .contentShape(.circle)
                     .glassEffect(.regular.interactive(), in: .circle)
                     .glassEffectID("recenter", in: controlsNamespace)
                     .glassEffectTransition(.materialize)
@@ -64,8 +68,11 @@ struct MapControlsView: View {
                         .offset(x: -7, y: 7)
                 }
             }
+            .frame(width: 44, height: 44)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .contentShape(.rect(cornerRadius: 12))
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 12))
         .glassEffectUnion(id: "controls", namespace: controlsNamespace)
         .glassEffectID("layers", in: controlsNamespace)
@@ -79,8 +86,10 @@ struct MapControlsView: View {
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(.primary)
                 .frame(width: 44, height: 44)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .contentShape(.rect(cornerRadius: 12))
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 12))
         .glassEffectUnion(id: "controls", namespace: controlsNamespace)
         .glassEffectID("locate", in: controlsNamespace)
