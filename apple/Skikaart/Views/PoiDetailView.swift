@@ -5,6 +5,7 @@ import SwiftUI
 struct PoiDetailView: View {
     @Bindable var model: AppModel
     let poi: Poi
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var kindLabel = "Plek"
     @State private var elevation: Int?
@@ -32,14 +33,15 @@ struct PoiDetailView: View {
     }
 
     var body: some View {
+        let iconColor = PoiSymbol.color(for: poi.kind, dark: colorScheme == .dark)
         List {
             Section {
                 HStack(spacing: 12) {
                     Image(systemName: PoiSymbol.systemName(for: poi.kind))
                         .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(PoiSymbol.color(for: poi.kind))
+                        .foregroundStyle(iconColor)
                         .frame(width: 36, height: 36)
-                        .background(PoiSymbol.color(for: poi.kind).opacity(0.14), in: .rect(cornerRadius: 10))
+                        .background(iconColor.opacity(0.18), in: .rect(cornerRadius: 10))
                         .accessibilityHidden(true)
 
                     VStack(alignment: .leading, spacing: 2) {

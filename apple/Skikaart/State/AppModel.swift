@@ -92,6 +92,42 @@ private struct AreaEntry: Sendable {
     }
 }
 
+/// Filteropties op het tabblad Plekken in een skigebied.
+public enum PlaceFilter: String, CaseIterable, Identifiable, Sendable {
+    case onSlope = "Op de berg"
+    case food = "Eten & drinken"
+    case views = "Uitzicht"
+    case practical = "WC & EHBO"
+    case services = "Parkeren & verhuur"
+
+    public var id: String { rawValue }
+
+    public var systemImage: String {
+        switch self {
+        case .onSlope: return "mountain.2.fill"
+        case .food: return "fork.knife"
+        case .views: return "binoculars.fill"
+        case .practical: return "cross.case.fill"
+        case .services: return "parkingsign.circle.fill"
+        }
+    }
+
+    public func matches(_ poi: Poi) -> Bool {
+        switch self {
+        case .onSlope:
+            return poi.onSlope == true && poi.kind != "station"
+        case .food:
+            return ["restaurant", "hut", "cafe", "bar"].contains(poi.kind)
+        case .views:
+            return ["viewpoint", "peak"].contains(poi.kind)
+        case .practical:
+            return ["toilets", "medical", "shelter"].contains(poi.kind)
+        case .services:
+            return ["parking", "shop", "bus", "info", "atm"].contains(poi.kind)
+        }
+    }
+}
+
 /// Alles wat de 3D-kaart nodig heeft: het kaartbeeld en de kaartstijl met de huidige pistes, liften en plekken.
 public struct Map3DPresentation: Identifiable, Sendable, Equatable {
     public let id = UUID()
@@ -100,6 +136,7 @@ public struct Map3DPresentation: Identifiable, Sendable, Equatable {
     public let lat: Double
     public let zoom: Double
     public let bearing: Double
+    public let isDark: Bool
     public let styleJSON: String
     public let sources: MapSourcesSnapshot
 }
@@ -131,6 +168,7 @@ public final class AppModel {
     public var mapSources = MapSourcesSnapshot()
     public var cameraCommand: CameraCommand?
     private var nextCameraId = 1
+    public private(set) var isDarkMode = false
 
     // Gebiedenindex & actief gebied
     public private(set) var areas: [SkiArea] = []
@@ -144,10 +182,12 @@ public final class AppModel {
     public private(set) var runs: [RunSummary] = []
     public private(set) var lifts: [LiftSummary] = []
     public private(set) var pois: [Poi] = []
+    public private(set) var isLoadingPlaces = false
 
     // UI-staat
     public var areaTab: AreaTab = .runs
     public var colorFilterHex: String?
+    public var placeFilter: PlaceFilter?
     public var selectedKey: String?
     public var sheetDetent: PresentationDetent = .medium
     public var navPath: [SheetRoute] = []
@@ -163,9 +203,11 @@ public final class AppModel {
     private var browseTask: Task<Void, Never>?
     private var browsePlacesAreaId: String?
     private var browsePois: [Poi] = []
+    private var activeAreaPoisTruncated = false
+    private var selectedPoiCache: Poi?
     private var skiSourcesGeneration = 0
     private static let browseMinZoom = 10.0
-    private static let browsePlacesMinZoom = 12.0
+    private static let browsePlacesMinZoom = 11.5
 
     // Mijn skigebieden: favorieten en recent bekeken (in UserDefaults)
     nonisolated private static let favoritesKey = "skikaart.favoriteAreaIds"
@@ -197,17 +239,29 @@ public final class AppModel {
     private var searchTask: Task<Void, Never>?
     private var routeTask: Task<Void, Never>?
 
+    public var hasBrowsePois: Bool {
+        !browsePois.isEmpty
+    }
+
+    public func poi(byId id: String) -> Poi? {
+        if let found = pois.first(where: { $0.id == id }) { return found }
+        if let found = browsePois.first(where: { $0.id == id }) { return found }
+        if selectedPoiCache?.id == id { return selectedPoiCache }
+        return nil
+    }
+
     public var detentKind: SheetDetentKind {
         if sheetDetent == .large { return .large }
         if sheetDetent == .medium { return .medium }
         return .peek
     }
 
-    public func bootstrap(initialTarget: String?) async {
+    public func bootstrap(initialTarget: String?, isDark: Bool = false) async {
         do {
+            self.isDarkMode = isDark
             let skiCore = try SkiCore()
             self.core = skiCore
-            self.mapStyleJSON = try await skiCore.fullNativeMapStyleJSON(convention: .europe)
+            self.mapStyleJSON = try await skiCore.fullNativeMapStyleJSON(convention: .europe, dark: isDark)
             self.mapStyleRevision += 1
 
             track.onRecordedPoint = { [weak self] point in
@@ -243,6 +297,19 @@ public final class AppModel {
         }
     }
 
+    public func setDarkMode(_ dark: Bool) {
+        guard isDarkMode != dark else { return }
+        isDarkMode = dark
+        guard let core else { return }
+        let convention = currentConvention
+        Task { [weak self] in
+            guard let self, let updated = try? await core.fullNativeMapStyleJSON(convention: convention, dark: dark) else { return }
+            guard self.isDarkMode == dark else { return }
+            self.mapStyleJSON = updated
+            self.mapStyleRevision += 1
+        }
+    }
+
     // MARK: - Gebied openen & sluiten
 
     public func openArea(
@@ -260,6 +327,8 @@ public final class AppModel {
         let previousId = activeArea?.id
         activeArea = area
         colorFilterHex = nil
+        placeFilter = nil
+        activeAreaPoisTruncated = false
         selectedKey = nil
         statusBanner = nil
         errorMessage = nil
@@ -267,6 +336,7 @@ public final class AppModel {
         isSearchActive = false
         searchQuery = ""
         isLoadingArea = true
+        isLoadingPlaces = true
         sheetDetent = detent
         navPath = []
 
@@ -279,7 +349,7 @@ public final class AppModel {
             do {
                 if self.currentConvention != area.rc {
                     self.currentConvention = area.rc
-                    self.mapStyleJSON = try await core.fullNativeMapStyleJSON(convention: area.rc)
+                    self.mapStyleJSON = try await core.fullNativeMapStyleJSON(convention: area.rc, dark: self.isDarkMode)
                     self.mapStyleRevision += 1
                 }
 
@@ -340,14 +410,23 @@ public final class AppModel {
 
                 self.placesTask = Task { [weak self] in
                     guard let self, let core = self.core else { return }
-                    let foundPois = await self.placeStore.loadPlaces(area: area, core: core)
+                    let result = await self.placeStore.loadPlacesResult(area: area, core: core)
                     if Task.isCancelled || self.activeArea?.id != area.id { return }
-                    self.pois = foundPois
+                    self.pois = Self.sortPlaces(result.pois)
+                    self.activeAreaPoisTruncated = result.truncated
+                    self.isLoadingPlaces = false
                     await self.refreshPlacesSource()
+                    if self.isSearchActive && !self.searchQuery.isEmpty {
+                        self.updateSearch(query: self.searchQuery)
+                    }
+                    if result.truncated, let vp = self.viewport, vp.zoom >= 12.0 {
+                        await self.mergeViewportPlacesIntoActiveArea(vp: vp)
+                    }
                 }
             } catch {
                 if Task.isCancelled { return }
                 self.isLoadingArea = false
+                self.isLoadingPlaces = false
                 self.errorMessage = "Kon dit skigebied niet laden."
             }
         }
@@ -364,9 +443,12 @@ public final class AppModel {
         lifts = []
         pois = []
         colorFilterHex = nil
+        placeFilter = nil
+        activeAreaPoisTruncated = false
         selectedKey = nil
         statusBanner = nil
         isLoadingArea = false
+        isLoadingPlaces = false
         navPath = []
         sheetDetent = .medium
 
@@ -425,22 +507,85 @@ public final class AppModel {
         await refreshBrowsePlaces(for: vp, candidates: wanted)
     }
 
-    /// Plekken (hutten, restaurants, …) van het gebied midden in beeld, als er geen gebied geopend is.
+    /// Laadt plekken (hutten, restaurants, voorzieningen) voor het zichtbare kaartbeeld bij vrij rondkijken
+    /// of als aanvulling voor reusachtige skigebieden (>160 tegels, zoals Dolomiti Superski).
     private func refreshBrowsePlaces(for vp: MapViewport, candidates: [SkiArea]) async {
-        guard activeArea == nil, let core else { return }
-        var target: SkiArea?
-        if vp.zoom >= Self.browsePlacesMinZoom {
-            target = candidates.first(where: { Self.bbox($0.b, contains: vp.lon, vp.lat) }) ?? candidates.first
+        guard let core else { return }
+
+        if activeArea != nil {
+            if activeAreaPoisTruncated && vp.zoom >= 12.0 {
+                await mergeViewportPlacesIntoActiveArea(vp: vp)
+            }
+            return
         }
-        guard target?.id != browsePlacesAreaId else { return }
-        browsePlacesAreaId = target?.id
-        browsePois = []
-        if let target {
-            let found = await placeStore.loadPlaces(area: target, core: core)
-            guard browsePlacesAreaId == target.id, activeArea == nil else { return }
-            browsePois = found
+
+        guard vp.zoom >= Self.browsePlacesMinZoom else {
+            if !browsePois.isEmpty || browsePlacesAreaId != nil {
+                browsePlacesAreaId = nil
+                browsePois = []
+                await refreshPlacesSource()
+            }
+            return
         }
+
+        let targetArea = candidates.first(where: { Self.bbox($0.b, contains: vp.lon, vp.lat) }) ?? candidates.first
+        browsePlacesAreaId = targetArea?.id
+        let found = await placeStore.loadPlacesForViewport(
+            bbox: vp.bounds,
+            centerLon: vp.lon,
+            centerLat: vp.lat,
+            maxTiles: 24,
+            core: core
+        )
+        guard !Task.isCancelled, activeArea == nil else { return }
+        browsePois = Self.sortPlaces(found)
         await refreshPlacesSource()
+    }
+
+    private func mergeViewportPlacesIntoActiveArea(vp: MapViewport) async {
+        guard let core, let areaId = activeArea?.id else { return }
+        let extra = await placeStore.loadPlacesForViewport(
+            bbox: vp.bounds,
+            centerLon: vp.lon,
+            centerLat: vp.lat,
+            maxTiles: 20,
+            core: core
+        )
+        guard !Task.isCancelled, activeArea?.id == areaId, !extra.isEmpty else { return }
+        let existingIds = Set(pois.map(\.id))
+        let unseen = extra.filter { !existingIds.contains($0.id) }
+        guard !unseen.isEmpty else { return }
+        let annotated = (try? await core.annotatePois(unseen, maxMeters: 150)) ?? unseen
+        let merged = (try? await core.dedupePois(pois + annotated)) ?? (pois + annotated)
+        guard activeArea?.id == areaId else { return }
+        pois = Self.sortPlaces(merged)
+        await refreshPlacesSource()
+    }
+
+    private static func sortPlaces(_ list: [Poi]) -> [Poi] {
+        let genericNames: Set<String> = [
+            "Restaurant", "Berghut", "Café", "Bar", "Uitzichtpunt", "Bergtop",
+            "Liftstation", "Toilet", "Parkeerplaats", "Sportwinkel of skiverhuur",
+            "Arts of apotheek", "Geldautomaat", "Bushalte", "Hotel of accommodatie",
+            "Toeristenbureau", "Schuilhut", "Plek",
+        ]
+        func rank(_ p: Poi) -> Int {
+            let named = !genericNames.contains(p.name)
+            let onSlope = p.onSlope == true
+            let food = ["restaurant", "hut", "cafe", "bar"].contains(p.kind)
+            if named && onSlope && food { return 0 }
+            if named && onSlope && p.kind != "station" && p.kind != "lodging" { return 1 }
+            if named && food { return 2 }
+            if named && ["viewpoint", "peak", "medical", "toilets", "shelter", "place"].contains(p.kind) { return 3 }
+            if named && ["shop", "parking", "info", "bus", "atm"].contains(p.kind) { return 4 }
+            if named { return 5 }
+            return onSlope ? 6 : 7
+        }
+        return list.sorted { a, b in
+            let ra = rank(a), rb = rank(b)
+            if ra != rb { return ra < rb }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
     }
 
     /// Voegt het geopende gebied (met buren) en de gebieden in beeld samen tot de kaartbronnen.
@@ -574,6 +719,7 @@ public final class AppModel {
             lat: lat,
             zoom: max(6, zoom - 0.3),
             bearing: vp.bearing,
+            isDark: isDarkMode,
             styleJSON: mapStyleJSON,
             sources: mapSources
         )
@@ -615,8 +761,16 @@ public final class AppModel {
             let inArea = self.activeArea != nil
             let matchingRuns = inArea ? ((try? await core.filterRuns(query: trimmed)) ?? []) : []
             let matchingLifts = inArea ? ((try? await core.filterLifts(query: trimmed)) ?? []) : []
-            let matchingPlaces = inArea
-                ? ((try? await core.searchPois(self.pois, query: trimmed, limit: 20)) ?? [])
+            let poiPool = inArea ? self.pois : self.browsePois
+            let userCoord = self.location.lastCoordinate
+            let matchingPlaces = !poiPool.isEmpty
+                ? ((try? await core.searchPois(
+                    poiPool,
+                    query: trimmed,
+                    limit: 25,
+                    fromLon: userCoord?.longitude,
+                    fromLat: userCoord?.latitude
+                )) ?? [])
                 : []
             let foundAreas = (try? await core.searchAreas(query: trimmed, limit: inArea ? 6 : 20)) ?? []
             if Task.isCancelled { return }
@@ -632,15 +786,29 @@ public final class AppModel {
         }
     }
 
-    // MARK: - Kleurfilter, selectie & navigatie
+    // MARK: - Kleurfilter, plekfilter, selectie & navigatie
 
     public var filteredRuns: [RunSummary] {
         guard let hex = colorFilterHex else { return runs }
         return runs.filter { $0.colorHex == hex }
     }
 
+    /// Relevante plekken voor het tabblad Plekken (hotels & liftstations blijven wél vindbaar via zoeken).
+    public var browsablePlaces: [Poi] {
+        pois.filter { $0.kind != "station" && $0.kind != "lodging" }
+    }
+
+    public var filteredPlaces: [Poi] {
+        guard let filter = placeFilter else { return browsablePlaces }
+        return pois.filter { filter.matches($0) }
+    }
+
     public func toggleColorFilter(_ hex: String) {
         colorFilterHex = (colorFilterHex == hex) ? nil : hex
+    }
+
+    public func togglePlaceFilter(_ filter: PlaceFilter) {
+        placeFilter = (placeFilter == filter) ? nil : filter
     }
 
     public func selectRun(_ run: RunSummary) {
@@ -669,6 +837,7 @@ public final class AppModel {
         isSearchActive = false
         searchQuery = ""
         selectedKey = nil
+        selectedPoiCache = poi
         issueCamera(.flyTo(lon: poi.lon, lat: poi.lat, zoom: 15.0, animated: true))
         sheetDetent = .medium
         navPath = [.poi(id: poi.id)]
@@ -1049,7 +1218,7 @@ public final class AppModel {
                 selectLift(match)
             }
         case let .poi(areaId, id):
-            if let match = pois.first(where: { $0.id == id }) {
+            if let match = poi(byId: id) {
                 selectPoi(match)
                 return
             }
@@ -1058,7 +1227,7 @@ public final class AppModel {
                 Task { [weak self] in
                     await self?.activeLoadTask?.value
                     await self?.placesTask?.value
-                    if let match = self?.pois.first(where: { $0.id == id }) {
+                    if let match = self?.poi(byId: id) {
                         self?.selectPoi(match)
                     }
                 }

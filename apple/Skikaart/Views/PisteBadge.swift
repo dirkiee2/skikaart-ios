@@ -19,6 +19,13 @@ struct PisteBadge: View {
     let shape: String
     let accessibilityText: String
 
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var isDarkBlackBadge: Bool {
+        let lower = colorHex.lowercased()
+        return colorScheme == .dark && (lower == "#15191e" || lower == "#1f242c" || lower == "#000000")
+    }
+
     var body: some View {
         ZStack {
             badgeShape
@@ -45,23 +52,34 @@ struct PisteBadge: View {
     @ViewBuilder
     private var badgeShape: some View {
         let fill = Color(hex: colorHex)
+        let strokeColor: Color = isDarkBlackBadge ? .white.opacity(0.32) : .clear
         switch shape {
         case "square":
             RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .fill(fill)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .stroke(strokeColor, lineWidth: 1)
+                }
         case "diamond":
             Rectangle()
                 .fill(fill)
+                .overlay {
+                    Rectangle().stroke(strokeColor, lineWidth: 1)
+                }
                 .rotationEffect(.degrees(45))
                 .scaleEffect(0.72)
         case "double-diamond":
             HStack(spacing: -4) {
-                Rectangle().fill(fill).rotationEffect(.degrees(45)).frame(width: 12, height: 12)
-                Rectangle().fill(fill).rotationEffect(.degrees(45)).frame(width: 12, height: 12)
+                Rectangle().fill(fill).overlay { Rectangle().stroke(strokeColor, lineWidth: 1) }.rotationEffect(.degrees(45)).frame(width: 12, height: 12)
+                Rectangle().fill(fill).overlay { Rectangle().stroke(strokeColor, lineWidth: 1) }.rotationEffect(.degrees(45)).frame(width: 12, height: 12)
             }
         default:
             Circle()
                 .fill(fill)
+                .overlay {
+                    Circle().stroke(strokeColor, lineWidth: 1)
+                }
         }
     }
 }
@@ -84,18 +102,27 @@ enum PoiSymbol {
         case "bus": return "bus.fill"
         case "lodging": return "bed.double.fill"
         case "info": return "info.circle.fill"
+        case "shelter": return "house.fill"
+        case "place": return "mappin.and.ellipse"
         default: return "mappin.circle.fill"
         }
     }
 
-    static func color(for kind: String) -> Color {
+    static func color(for kind: String, dark: Bool = false) -> Color {
         switch kind {
-        case "restaurant", "hut", "cafe": return Color(hex: "#b5541d")
-        case "bar": return Color(hex: "#7a3e9d")
-        case "viewpoint": return Color(hex: "#2c4a70")
-        case "toilets": return Color(hex: "#1a66d1")
-        case "medical": return Color(hex: "#d8283a")
-        default: return Color(hex: "#5b6b7c")
+        case "restaurant", "hut": return Color(hex: dark ? "#d96b27" : "#b5541d")
+        case "cafe": return Color(hex: dark ? "#c97a2b" : "#a85c1b")
+        case "bar": return Color(hex: dark ? "#9c59c9" : "#7a3e9d")
+        case "viewpoint": return Color(hex: dark ? "#3f7fb8" : "#2c4a70")
+        case "toilets": return Color(hex: dark ? "#3385ff" : "#1a66d1")
+        case "medical": return Color(hex: dark ? "#f03e4f" : "#d8283a")
+        case "parking": return Color(hex: dark ? "#457bb8" : "#356396")
+        case "shop": return Color(hex: dark ? "#22a898" : "#19877b")
+        case "bus": return Color(hex: dark ? "#647fd1" : "#4c63a6")
+        case "info": return Color(hex: dark ? "#5c85b0" : "#46698c")
+        case "shelter": return Color(hex: dark ? "#6e849c" : "#54687d")
+        case "place": return Color(hex: dark ? "#60a5fa" : "#2c4a70")
+        default: return Color(hex: dark ? "#7c8fa3" : "#5b6b7c")
         }
     }
 }

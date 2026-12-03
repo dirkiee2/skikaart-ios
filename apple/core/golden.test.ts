@@ -195,7 +195,33 @@ describe("SkiCore (kale JavaScriptCore-sandbox & gouden uitkomsten)", () => {
 
     const style = JSON.parse(core.fullNativeMapStyle("e"));
     const placesLayer = style.layers.find((l: { id: string }) => l.id === "places-dots");
+    const placesDetailLayer = style.layers.find((l: { id: string }) => l.id === "places-dots-detail");
     expect(placesLayer.type).toBe("symbol");
     expect(placesLayer.layout["icon-image"]).toEqual(["get", "icon"]);
+    expect(placesDetailLayer.type).toBe("symbol");
+
+    const darkStyle = JSON.parse(core.fullNativeMapStyle("e", true));
+    const darkBg = darkStyle.layers.find((l: { id: string }) => l.id === "background");
+    const darkLifts = darkStyle.layers.find((l: { id: string }) => l.id === "lift-lines");
+    expect(darkBg.paint["background-color"]).toBe("#0f1722");
+    expect(darkLifts.paint["line-color"]).toBe("#d0dae6");
+
+    const tilePlan = JSON.parse(core.areaPoiTiles(JSON.stringify(fixture.areas[0].b), 10.295, 47.01, 14, 160));
+    expect(tilePlan.tiles.length).toBeGreaterThan(0);
+    expect(tilePlan.truncated).toBe(false);
+
+    const extraPois = [
+      { id: "r1", name: "Paznauner Thaya", kind: "restaurant", lon: 10.283, lat: 46.982, onSlope: true },
+      { id: "r2", name: "Höllboden", kind: "restaurant", lon: 10.305, lat: 46.976, onSlope: true },
+      { id: "pl1", name: "Idalpe", kind: "place", lon: 10.312, lat: 46.981, onSlope: true },
+      { id: "sh1", name: "Ski Rental", kind: "shop", lon: 10.291, lat: 47.012, onSlope: false },
+    ];
+    const tajaHits = JSON.parse(core.searchPois(JSON.stringify(extraPois), "paznauner taja", 10, null, null));
+    expect(tajaHits.map((p: { id: string }) => p.id)).toContain("r1");
+    const hoellHits = JSON.parse(core.searchPois(JSON.stringify(extraPois), "hoellboden", 10, null, null));
+    expect(hoellHits.map((p: { id: string }) => p.id)).toContain("r2");
+    const idalpeHits = JSON.parse(core.searchPois(JSON.stringify(extraPois), "idalpe", 10, null, null));
+    expect(idalpeHits[0]?.id).toBe("pl1");
+    expect(core.poiKindLabel("place")).toBe("Buurtschap of gebiedsdeel");
   });
 });

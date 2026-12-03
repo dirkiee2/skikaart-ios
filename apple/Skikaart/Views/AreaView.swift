@@ -5,6 +5,7 @@ import UIKit
 struct AreaView: View {
     @Bindable var model: AppModel
     let area: SkiArea
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         List {
@@ -106,6 +107,22 @@ struct AreaView: View {
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                     .listRowBackground(Color.clear)
                 }
+
+                if model.areaTab == .places && !model.pois.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) {
+                            ForEach(PlaceFilter.allCases) { filter in
+                                let isSelected = model.placeFilter == filter
+                                placeChip(filter: filter, isSelected: isSelected)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 2)
+                    }
+                    .scrollIndicators(.hidden)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    .listRowBackground(Color.clear)
+                }
             }
 
             contentSection
@@ -184,13 +201,16 @@ struct AreaView: View {
         switch tab {
         case .runs: return model.runs.isEmpty ? "Pistes" : "Pistes (\(model.runs.count))"
         case .lifts: return model.lifts.isEmpty ? "Liften" : "Liften (\(model.lifts.count))"
-        case .places: return model.pois.isEmpty ? "Plekken" : "Plekken (\(model.pois.count))"
+        case .places:
+            let n = model.browsablePlaces.count
+            return n == 0 ? "Plekken" : "Plekken (\(n))"
         }
     }
 
     @ViewBuilder
     private func colorChip(segment: CompositionSegment, isSelected: Bool) -> some View {
         let label = "\(segment.label) \(Int(segment.km.rounded())) km"
+        let isBlackInDark = colorScheme == .dark && segment.color.lowercased() == "#15191e"
         if isSelected {
             Button {
                 model.toggleColorFilter(segment.color)
@@ -204,7 +224,7 @@ struct AreaView: View {
                 }
             }
             .buttonStyle(.glassProminent)
-            .tint(Color(hex: segment.color))
+            .tint(isBlackInDark ? Color(hex: "#384354") : Color(hex: segment.color))
             .controlSize(.small)
             .accessibilityLabel("Filter \(segment.label), actief")
             .accessibilityAddTraits(.isSelected)
@@ -215,6 +235,10 @@ struct AreaView: View {
                 HStack(spacing: 6) {
                     Circle()
                         .fill(Color(hex: segment.color))
+                        .overlay {
+                            Circle()
+                                .stroke(isBlackInDark ? Color.white.opacity(0.45) : .clear, lineWidth: 1)
+                        }
                         .frame(width: 8, height: 8)
                     Text(label)
                         .font(.caption.weight(.medium))
@@ -225,6 +249,34 @@ struct AreaView: View {
             .tint(.primary)
             .controlSize(.small)
             .accessibilityLabel("Filter op \(segment.label)")
+        }
+    }
+
+    @ViewBuilder
+    private func placeChip(filter: PlaceFilter, isSelected: Bool) -> some View {
+        if isSelected {
+            Button {
+                model.togglePlaceFilter(filter)
+            } label: {
+                Label(filter.rawValue, systemImage: filter.systemImage)
+                    .font(.caption.weight(.semibold))
+            }
+            .buttonStyle(.glassProminent)
+            .controlSize(.small)
+            .accessibilityLabel("Filter \(filter.rawValue), actief")
+            .accessibilityAddTraits(.isSelected)
+        } else {
+            Button {
+                model.togglePlaceFilter(filter)
+            } label: {
+                Label(filter.rawValue, systemImage: filter.systemImage)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.primary)
+            }
+            .buttonStyle(.glass)
+            .tint(.primary)
+            .controlSize(.small)
+            .accessibilityLabel("Filter op \(filter.rawValue)")
         }
     }
 
@@ -274,12 +326,20 @@ struct AreaView: View {
                     }
                 }
             case .places:
-                Section("Plekken op de berg") {
-                    if model.pois.isEmpty {
-                        Text("Nog geen hutten of restaurants geladen.")
+                let list = model.filteredPlaces
+                let title = model.placeFilter.map { "\($0.rawValue) (\(list.count))" } ?? "Plekken in het gebied"
+                Section(title) {
+                    if model.isLoadingPlaces && model.pois.isEmpty {
+                        HStack(spacing: 12) {
+                            ProgressView()
+                            Text("Hutten, restaurants en plekken laden…")
+                                .foregroundStyle(.secondary)
+                        }
+                    } else if list.isEmpty {
+                        Text(model.placeFilter != nil ? "Geen plekken gevonden voor dit filter." : "Geen plekken geladen voor dit gebied.")
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(model.pois) { poi in
+                        ForEach(list) { poi in
                             Button {
                                 model.selectPoi(poi)
                             } label: {
@@ -296,6 +356,7 @@ struct AreaView: View {
 
 private struct CompositionBar: View {
     let segments: [CompositionSegment]
+    @Environment(\.colorScheme) private var colorScheme
 
     private var total: Double {
         max(0.01, segments.reduce(0) { $0 + $1.km })
@@ -306,8 +367,13 @@ private struct CompositionBar: View {
             HStack(spacing: 2) {
                 ForEach(segments, id: \.key) { seg in
                     let frac = seg.km / total
+                    let isBlackInDark = colorScheme == .dark && seg.color.lowercased() == "#15191e"
                     RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(Color(hex: seg.color))
+                        .fill(isBlackInDark ? Color(hex: "#303a4a") : Color(hex: seg.color))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .stroke(isBlackInDark ? Color.white.opacity(0.32) : .clear, lineWidth: 0.75)
+                        }
                         .frame(width: max(4, (proxy.size.width - CGFloat(max(0, segments.count - 1)) * 2) * frac))
                 }
             }
@@ -408,6 +474,7 @@ struct LiftListRow: View {
 
 struct PoiListRow: View {
     let poi: Poi
+    @Environment(\.colorScheme) private var colorScheme
 
     private var subtitle: String {
         var parts: [String] = []
@@ -424,7 +491,7 @@ struct PoiListRow: View {
         HStack(spacing: 12) {
             Image(systemName: PoiSymbol.systemName(for: poi.kind))
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(PoiSymbol.color(for: poi.kind))
+                .foregroundStyle(PoiSymbol.color(for: poi.kind, dark: colorScheme == .dark))
                 .frame(width: 28, height: 28)
                 .accessibilityHidden(true)
 

@@ -223,8 +223,19 @@ public actor SkiCore {
         try invokeString("nativeBaseStyle", [])
     }
 
-    public func fullNativeMapStyleJSON(convention: RunConvention) throws -> String {
-        try invokeString("fullNativeMapStyle", [convention.rawValue])
+    public func fullNativeMapStyleJSON(convention: RunConvention, dark: Bool = false) throws -> String {
+        try invokeString("fullNativeMapStyle", [convention.rawValue, dark])
+    }
+
+    public func areaPoiTiles(
+        bbox: [Double],
+        centerLon: Double,
+        centerLat: Double,
+        zoom: Int = 14,
+        maxTiles: Int = 160
+    ) throws -> PoiTilePlan {
+        let bboxJson = try encodeJSON(bbox)
+        return try invokeJSON("areaPoiTiles", [bboxJson, centerLon, centerLat, zoom, maxTiles])
     }
 
     public func loadMergedAreas(

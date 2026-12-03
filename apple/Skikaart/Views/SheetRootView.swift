@@ -72,7 +72,7 @@ struct SheetRootView: View {
                 ContentUnavailableView("Lift niet gevonden", systemImage: "cablecar.fill")
             }
         case let .poi(id):
-            if let poi = model.pois.first(where: { $0.id == id }) {
+            if let poi = model.poi(byId: id) {
                 PoiDetailView(model: model, poi: poi)
             } else {
                 ContentUnavailableView("Plek niet gevonden", systemImage: "mappin.circle.fill")

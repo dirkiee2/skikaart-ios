@@ -85,6 +85,7 @@ final class SkikaartMLNMapView: MLNMapView {
 struct SkiMapView: UIViewRepresentable {
     let styleJSON: String
     let styleRevision: Int
+    let isDarkMode: Bool
     let sources: MapSourcesSnapshot
     let selectedKey: String?
     let colorFilterHex: String?
@@ -145,6 +146,7 @@ struct SkiMapView: UIViewRepresentable {
 
         let coordinator = context.coordinator
         coordinator.loadedStyleRevision = styleRevision
+        coordinator.isDarkMode = isDarkMode
         coordinator.pendingSources = sources
         coordinator.pendingSelectedKey = selectedKey
         coordinator.pendingColorFilterHex = colorFilterHex
@@ -175,6 +177,7 @@ struct SkiMapView: UIViewRepresentable {
         c.onEmptyTap = onEmptyTap
         c.onViewportChange = onViewportChange
         c.isPickingRoutePoint = isPickingRoutePoint
+        c.isDarkMode = isDarkMode
         c.sheetBottomInset = sheetBottomInset
 
         if mapView.showsUserLocation != showUserLocation {
@@ -234,6 +237,7 @@ struct SkiMapView: UIViewRepresentable {
         var onEmptyTap: (Double, Double) -> Void
         var onViewportChange: (MapViewport) -> Void
         var isPickingRoutePoint = false
+        var isDarkMode = false
 
         var loadedStyleRevision = 0
         var styleReady = false
@@ -312,11 +316,9 @@ struct SkiMapView: UIViewRepresentable {
         }
 
         func handleStyleLoaded(_ style: MLNStyle, mapView: MLNMapView) {
-            if let arrow = UIImage(named: "lift-arrow") {
-                style.setImage(arrow, forName: "lift-arrow")
-            }
+            style.setImage(PoiMapIcons.liftArrowImage(dark: isDarkMode), forName: "lift-arrow")
             for kind in PoiMapIcons.kinds {
-                style.setImage(PoiMapIcons.image(for: kind), forName: "poi-\(kind)")
+                style.setImage(PoiMapIcons.image(for: kind, dark: isDarkMode), forName: "poi-\(kind)")
             }
             self.styleReady = true
             self.appliedWorldRev = -1
@@ -464,8 +466,8 @@ struct SkiMapView: UIViewRepresentable {
             }
             let rect = CGRect(x: point.x - 18, y: point.y - 18, width: 36, height: 36)
 
-            // 1. Plekken (hutten, restaurants, toppen)
-            if let poiFeature = mapView.visibleFeatures(in: rect, styleLayerIdentifiers: ["places-dots", "places-labels"]).first,
+            // 1. Plekken (hutten, restaurants, voorzieningen, toppen)
+            if let poiFeature = mapView.visibleFeatures(in: rect, styleLayerIdentifiers: ["places-dots", "places-dots-detail", "places-labels"]).first,
                let id = poiFeature.attribute(forKey: "id") as? String {
                 let area = (poiFeature.attribute(forKey: "area") as? String) ?? ""
                 onPick(.poi(area: area, id: id))
