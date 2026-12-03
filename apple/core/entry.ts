@@ -433,17 +433,17 @@ function fullNativeMapStyleJson(rc: RunConvention, dark = false): string {
 
   mergedLayers.push(
     {
-      // Bergplekken (hutten, restaurants, barren, uitzicht, wc, EHBO): direct zichtbaar vanaf overzichtszoom.
+      // Bergplekken (hutten, restaurants, barren, uitzicht, wc, EHBO): al zichtbaar vanaf gebiedsoverzicht.
       id: "places-dots",
       type: "symbol",
       source: "places",
-      minzoom: 11.2,
+      minzoom: 10.5,
       filter: ["==", ["get", "tier"], 1],
       layout: {
         "icon-image": ["get", "icon"],
-        "icon-size": ["interpolate", ["linear"], ["zoom"], 11.2, 0.68, 13.5, 0.88, 16, 1.05],
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 10.5, 0.56, 12.5, 0.78, 14.5, 0.96, 16, 1.05],
         "icon-allow-overlap": false,
-        "icon-padding": 2,
+        "icon-padding": 4,
         "symbol-sort-key": ["get", "priority"],
       },
     },

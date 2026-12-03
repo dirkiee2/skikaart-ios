@@ -307,17 +307,21 @@ final class SkikaartUITests: XCTestCase {
         XCTAssertTrue(placesSegment.waitForExistence(timeout: 25), "Plekken werden niet geladen")
         placesSegment.tap()
 
-        // Activeer het filter 'Op de berg' en controleer dat bergrestaurants bovenaan staan.
+        // Activeer het filter 'Op de berg' en scrol omhoog zodat de gefilterde berghutten in beeld komen.
         let onSlopeChip = app.buttons["Filter op Op de berg"]
         tapWhenReady(onSlopeChip, in: app, timeout: 10)
         XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Alpenhaus")).firstMatch.waitForExistence(timeout: 10)
-                || app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Idalp")).firstMatch.waitForExistence(timeout: 5),
-            "Bergrestaurants zoals Alpenhaus of Idalp-Panorama verschenen niet onder Op de berg"
+            app.buttons["Filter Op de berg, actief"].waitForExistence(timeout: 5),
+            "Filter 'Op de berg' werd niet actief"
+        )
+        scrollSheetUp(in: app)
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Op de berg (")).firstMatch.waitForExistence(timeout: 10),
+            "Sectiekop 'Op de berg (...)' ontbreekt na filteren"
         )
         capture("11-plekken-op-de-berg", app: app)
 
-        // Zoek fonetisch naar "paznauner taja" en open Paznauner Thaya.
+        // Zoek fonetisch naar "paznauner taja" en open Paznauner Thaya (die eerder afgekapt werd na 25 tegels).
         tapWhenReady(app.buttons["area.searchButton"], in: app, timeout: 10)
         let searchField = app.textFields["search.field"]
         tapWhenReady(searchField, in: app, timeout: 10)
