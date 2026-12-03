@@ -504,6 +504,7 @@ struct AreaHeader: View {
                     .tint(.primary)
                     .buttonBorderShape(.circle)
                     .accessibilityLabel(isFavorite ? "Verwijder uit favorieten" : "Zet bij favorieten")
+                    .accessibilityIdentifier("area.favoriteButton")
 
                     Button {
                         model.openSearch()
@@ -517,6 +518,7 @@ struct AreaHeader: View {
                     .tint(.primary)
                     .buttonBorderShape(.circle)
                     .accessibilityLabel("Zoek in \(area.n)")
+                    .accessibilityIdentifier("area.searchButton")
 
                     Button {
                         model.closeArea()

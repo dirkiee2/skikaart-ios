@@ -150,6 +150,24 @@ final class SkikaartUITests: XCTestCase {
         activeFilterChip.tap()
     }
 
+    @MainActor
+    private func openRoutePicker(
+        expectedPlaceholder: String,
+        buttonId: String,
+        in app: XCUIApplication,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> XCUIElement {
+        let field = app.textFields["route.pickerField"]
+        if field.waitForExistence(timeout: 2),
+           (field.placeholderValue ?? "").localizedCaseInsensitiveContains(expectedPlaceholder) {
+            return field
+        }
+        tapWhenReady(app.buttons[buttonId], in: app, timeout: 10, file: file, line: line)
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "Route-zoekveld verscheen niet voor \(buttonId)", file: file, line: line)
+        return field
+    }
+
     // MARK: - 2. Piste zoeken, hoogteprofiel controleren en 3D-scherm openen/sluiten
 
     @MainActor
@@ -157,7 +175,8 @@ final class SkikaartUITests: XCTestCase {
         let app = launchApp(start: "gebied/7c2f2690d339")
         XCTAssertTrue(app.buttons["area.routeButton"].waitForExistence(timeout: 25), "Ischgl laadde niet")
 
-        // Zoek binnen Ischgl naar skiroute 26.
+        // Open zoeken via het vergrootglas in de compacte gebiedskop (v2.1.0) en zoek naar skiroute 26.
+        tapWhenReady(app.buttons["area.searchButton"], in: app, timeout: 10)
         let searchField = app.textFields["search.field"]
         tapWhenReady(searchField, in: app, timeout: 10)
         searchField.typeText("26")
@@ -192,16 +211,14 @@ final class SkikaartUITests: XCTestCase {
         let app = launchApp(start: "gebied/7c2f2690d339")
         tapWhenReady(app.buttons["area.routeButton"], in: app, timeout: 25)
 
-        // Kies beginpunt: 26.
-        tapWhenReady(app.buttons["route.fromButton"], in: app, timeout: 10)
-        let fromPicker = app.textFields["route.pickerField"]
+        // Kies beginpunt: 26 (houd rekening met automatisch geopende beginpunt/bestemming-kiezer).
+        let fromPicker = openRoutePicker(expectedPlaceholder: "beginpunt", buttonId: "route.fromButton", in: app)
         tapWhenReady(fromPicker, in: app, timeout: 10)
         fromPicker.typeText("26")
         tapWhenReady(app.buttons["route.pickRun.26"].firstMatch, in: app, timeout: 15)
 
         // Kies bestemming: 14.
-        tapWhenReady(app.buttons["route.toButton"], in: app, timeout: 10)
-        let toPicker = app.textFields["route.pickerField"]
+        let toPicker = openRoutePicker(expectedPlaceholder: "bestemming", buttonId: "route.toButton", in: app)
         tapWhenReady(toPicker, in: app, timeout: 10)
         toPicker.typeText("14")
         tapWhenReady(app.buttons["route.pickRun.14"].firstMatch, in: app, timeout: 15)

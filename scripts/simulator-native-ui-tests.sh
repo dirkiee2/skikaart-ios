@@ -75,12 +75,33 @@ set -e
 stop_video
 trap - EXIT
 
-# Exporteer testoverzicht en alle schermafdruk-bijlagen uit de .xcresult-bundel.
+# Exporteer testoverzicht en alle PNG-schermafdrukken netjes op naam uit de .xcresult-bundel.
 if [ -d "$RESULT_BUNDLE" ]; then
   xcrun xcresulttool get test-results summary --path "$RESULT_BUNDLE" > "$OUT_ABS/summary.json" 2>/dev/null || true
-  mkdir -p "$OUT_ABS/screenshots"
-  xcrun xcresulttool export attachments --path "$RESULT_BUNDLE" --output-path "$OUT_ABS/screenshots" 2>/dev/null || true
-  echo "Geëxporteerde bijlagen:"
+  RAW_ATTACH="$OUT_ABS/raw-attachments"
+  mkdir -p "$RAW_ATTACH" "$OUT_ABS/screenshots"
+  xcrun xcresulttool export attachments --path "$RESULT_BUNDLE" --output-path "$RAW_ATTACH" 2>/dev/null || true
+  python3 - "$RAW_ATTACH" "$OUT_ABS/screenshots" <<'PY' || true
+import json, os, re, shutil, sys
+raw_dir, out_dir = sys.argv[1], sys.argv[2]
+manifest_path = os.path.join(raw_dir, "manifest.json")
+if os.path.exists(manifest_path):
+    shutil.copy2(manifest_path, os.path.join(out_dir, "manifest.json"))
+    for test in json.load(open(manifest_path)):
+        for att in test.get("attachments", []):
+            src_name = att.get("exportedFileName", "")
+            if not src_name.lower().endswith(".png"):
+                continue
+            src = os.path.join(raw_dir, src_name)
+            if not os.path.exists(src):
+                continue
+            human = att.get("suggestedHumanReadableName", src_name)
+            clean = re.sub(r"_[0-9]+_[0-9A-Fa-f-]+\.png$", ".png", human)
+            clean = re.sub(r"[^A-Za-z0-9._-]+", "_", clean)
+            shutil.copy2(src, os.path.join(out_dir, clean))
+PY
+  rm -rf "$RAW_ATTACH"
+  echo "Geëxporteerde schermafdrukken:"
   ls -la "$OUT_ABS/screenshots" || true
 fi
 
