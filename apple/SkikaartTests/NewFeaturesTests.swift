@@ -138,7 +138,7 @@ struct NewFeaturesTests {
             startedAt: Date(timeIntervalSince1970: 1_770_000_000),
             runCount: 5,
             liftCount: 6,
-            skiMeters: 14_350,
+            skiMeters: 14_360,
             verticalMeters: 2650,
             topSpeedKmh: 61,
             lastActivityLabel: "Piste 14 · Pardatschgrat"
