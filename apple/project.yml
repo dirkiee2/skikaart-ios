@@ -12,7 +12,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "2.1.0"
+    MARKETING_VERSION: "2.2.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     IPHONEOS_DEPLOYMENT_TARGET: "26.0"
@@ -26,12 +26,21 @@ targets:
       - path: Skikaart
         excludes:
           - Info.plist
+          - Skikaart.entitlements
           - Resources/SkiCore.js
+      - path: Shared
       - path: Skikaart/Resources/SkiCore.js
         buildPhase: resources
     dependencies:
       - package: MapLibre
         product: MapLibre
+      - target: SkikaartWidgetExtension
+        embed: true
+    entitlements:
+      path: Skikaart/Skikaart.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.nl.skikaart.app
     settings:
       base:
         INFOPLIST_FILE: Skikaart/Info.plist
@@ -43,6 +52,33 @@ targets:
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
         SWIFT_STRICT_CONCURRENCY: complete
         ENABLE_TESTABILITY: YES
+  SkikaartWidgetExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: SkikaartWidgetExtension
+        excludes:
+          - Info.plist
+          - SkikaartWidgetExtension.entitlements
+      - path: Shared
+    entitlements:
+      path: SkikaartWidgetExtension/SkikaartWidgetExtension.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.nl.skikaart.app
+    settings:
+      base:
+        INFOPLIST_FILE: SkikaartWidgetExtension/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        PRODUCT_BUNDLE_IDENTIFIER: nl.skikaart.app.widgets
+        PRODUCT_NAME: SkikaartWidgetExtension
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_STRICT_CONCURRENCY: complete
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
+          - "@executable_path/../../Frameworks"
   SkikaartTests:
     type: bundle.unit-test
     platform: iOS
@@ -79,6 +115,7 @@ schemes:
     build:
       targets:
         Skikaart: all
+        SkikaartWidgetExtension: [build, archive]
         SkikaartTests: [test]
     run:
       config: Debug
@@ -94,6 +131,7 @@ schemes:
     build:
       targets:
         Skikaart: all
+        SkikaartWidgetExtension: [build]
         SkikaartUITests: [test]
     run:
       config: Debug
