@@ -185,6 +185,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSIE: ${{ inputs.versie || github.ref_name }}
         run: |
+          # Bestaat de Release al (bijv. handmatig gemaakt voor de native TestFlight-app), dan niets overschrijven.
+          if gh release view "$VERSIE" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $VERSIE bestaat al; geen .ipa toegevoegd."
+            exit 0
+          fi
           gh release create "$VERSIE" Skikaart.ipa --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Skikaart $VERSIE" \
             --notes "Installeer Skikaart.ipa met Sideloadly (zie de README). Gebouwd uit $GITHUB_SHA."
