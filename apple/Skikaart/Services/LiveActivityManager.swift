@@ -6,10 +6,10 @@ import WidgetKit
 /// Beheert de ActivityKit Live Activity (Vergrendelscherm & Dynamic Island) en de gedeelde WidgetKit-snapshot.
 @MainActor
 public final class LiveActivityManager {
-    private static let logger = Logger(subsystem: "nl.skikaart.app", category: "LiveActivity")
+    nonisolated private static let logger = Logger(subsystem: "nl.skikaart.app", category: "LiveActivity")
     private static let widgetKind = "SkiDayWidget"
 
-    private var activity: Activity<SkiDayActivityAttributes>?
+    private var activityId: String?
     private var lastActivityUpdateAt: Date = .distantPast
     private var lastWidgetReloadAt: Date = .distantPast
     private var lastActivitySignature = ""
@@ -31,25 +31,18 @@ public final class LiveActivityManager {
             return
         }
 
-        // Sluit eventuele oude activiteiten voordat een nieuwe opname start.
-        let staleActivities = Activity<SkiDayActivityAttributes>.activities
-        if !staleActivities.isEmpty {
-            let emptyContent: ActivityContent<SkiDayActivityAttributes.ContentState>? = nil
-            Task { @MainActor in
-                for old in staleActivities {
-                    await old.end(emptyContent, dismissalPolicy: .immediate)
-                }
-            }
-        }
+        let staleDate = Date().addingTimeInterval(30 * 60)
+        let sig = signature(for: state)
 
-        let attributes = SkiDayActivityAttributes(areaName: areaName)
-        let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(30 * 60))
-        do {
-            activity = try Activity.request(attributes: attributes, content: content, pushType: nil)
-            lastActivityUpdateAt = Date()
-            lastActivitySignature = signature(for: state)
-        } catch {
-            Self.logger.error("Kon Live Activity niet starten: \(error.localizedDescription, privacy: .public)")
+        Task { [weak self] in
+            await Self.endAllActivities(finalState: nil, dismissAfterSeconds: nil)
+            let createdId = Self.requestActivity(areaName: areaName, state: state, staleDate: staleDate)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.activityId = createdId
+                self.lastActivityUpdateAt = Date()
+                self.lastActivitySignature = sig
+            }
         }
     }
 
@@ -69,15 +62,13 @@ public final class LiveActivityManager {
             return
         }
 
-        let current = activity ?? Activity<SkiDayActivityAttributes>.activities.first
-        guard let current else { return }
-        activity = current
         lastActivityUpdateAt = now
         lastActivitySignature = sig
+        let wantedId = activityId
+        let staleDate = now.addingTimeInterval(30 * 60)
 
-        let content = ActivityContent(state: state, staleDate: now.addingTimeInterval(30 * 60))
-        Task { @MainActor in
-            await current.update(content)
+        Task {
+            await Self.updateActivity(id: wantedId, state: state, staleDate: staleDate)
         }
     }
 
@@ -90,17 +81,11 @@ public final class LiveActivityManager {
             forceReload: true
         )
 
-        let targets = Activity<SkiDayActivityAttributes>.activities
-        activity = nil
+        activityId = nil
         lastActivitySignature = ""
-        guard !targets.isEmpty else { return }
 
-        let content = ActivityContent(state: finalState, staleDate: nil)
-        let dismissAt = Date().addingTimeInterval(5 * 60)
-        Task { @MainActor in
-            for item in targets {
-                await item.end(content, dismissalPolicy: .after(dismissAt))
-            }
+        Task {
+            await Self.endAllActivities(finalState: finalState, dismissAfterSeconds: 5 * 60)
         }
     }
 
@@ -124,6 +109,52 @@ public final class LiveActivityManager {
             forceReload: false
         )
     }
+
+    // MARK: - Nonisolated ActivityKit-aanroepen (voorkomt Swift 6 data-race fouten op non-Sendable Activity)
+
+    private nonisolated static func requestActivity(
+        areaName: String,
+        state: SkiDayActivityAttributes.ContentState,
+        staleDate: Date
+    ) -> String? {
+        let attributes = SkiDayActivityAttributes(areaName: areaName)
+        let content = ActivityContent(state: state, staleDate: staleDate)
+        do {
+            let created = try Activity.request(attributes: attributes, content: content, pushType: nil)
+            return created.id
+        } catch {
+            logger.error("Kon Live Activity niet starten: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
+    private nonisolated static func updateActivity(
+        id: String?,
+        state: SkiDayActivityAttributes.ContentState,
+        staleDate: Date
+    ) async {
+        let content = ActivityContent(state: state, staleDate: staleDate)
+        let list = Activity<SkiDayActivityAttributes>.activities
+        let target = id.flatMap { wanted in list.first(where: { $0.id == wanted }) } ?? list.first
+        await target?.update(content)
+    }
+
+    private nonisolated static func endAllActivities(
+        finalState: SkiDayActivityAttributes.ContentState?,
+        dismissAfterSeconds: TimeInterval?
+    ) async {
+        let content: ActivityContent<SkiDayActivityAttributes.ContentState>? = finalState.map {
+            ActivityContent(state: $0, staleDate: nil)
+        }
+        let policy: ActivityUIDismissalPolicy = dismissAfterSeconds.map {
+            .after(Date().addingTimeInterval($0))
+        } ?? .immediate
+        for item in Activity<SkiDayActivityAttributes>.activities {
+            await item.end(content, dismissalPolicy: policy)
+        }
+    }
+
+    // MARK: - App Group WidgetKit-snapshot
 
     private func saveWidgetSnapshot(
         date: String,
