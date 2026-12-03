@@ -198,6 +198,7 @@ struct OfflineView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
+                .accessibilityIdentifier("offline.updateButton")
 
                 deleteButton(area: area)
             } else {
@@ -211,6 +212,7 @@ struct OfflineView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
+                .accessibilityIdentifier("offline.saveButton")
             }
         }
     }

@@ -29,6 +29,7 @@ struct TrackView: View {
                         .buttonStyle(.glass)
                         .tint(SkikaartColor.danger)
                         .controlSize(.large)
+                        .accessibilityIdentifier("track.stopButton")
                     } else {
                         Button {
                             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -44,6 +45,7 @@ struct TrackView: View {
                         }
                         .buttonStyle(.glassProminent)
                         .controlSize(.large)
+                        .accessibilityIdentifier("track.startButton")
                         .alert(
                             "Locatie voor Mijn skidag",
                             isPresented: Binding(

@@ -87,6 +87,7 @@ struct AreaRowButton: View {
             )
         }
         .tint(.primary)
+        .accessibilityIdentifier("area.row.\(area.id)")
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button {
                 model.toggleFavorite(area.id)

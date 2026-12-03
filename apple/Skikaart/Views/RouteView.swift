@@ -96,6 +96,7 @@ struct RouteView: View {
                     .tint(.primary)
                     .buttonBorderShape(.circle)
                     .accessibilityLabel("Van en naar omwisselen")
+                    .accessibilityIdentifier("route.swapButton")
                 }
             }
             .padding(.vertical, 2)
@@ -126,6 +127,7 @@ struct RouteView: View {
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier(field == .from ? "route.fromButton" : "route.toButton")
     }
 
     @ViewBuilder
@@ -141,6 +143,7 @@ struct RouteView: View {
                 )
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .accessibilityIdentifier("route.pickerField")
             }
 
             HStack(spacing: 10) {
@@ -206,6 +209,7 @@ struct RouteView: View {
                         RunListRow(run: run)
                     }
                     .tint(.primary)
+                    .accessibilityIdentifier("route.pickRun.\(run.props.ref.isEmpty ? run.key : run.props.ref)")
                 }
             }
         }

@@ -63,6 +63,7 @@ struct FamilyView: View {
             TextField("Bijv. Lisa", text: $memberName)
                 .textInputAutocapitalization(.words)
                 .autocorrectionDisabled()
+                .accessibilityIdentifier("family.nameField")
         }
 
         Section("Meedoen met een groep") {
@@ -70,6 +71,7 @@ struct FamilyView: View {
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .font(.body.monospaced())
+                .accessibilityIdentifier("family.codeField")
 
             Button {
                 let clean = memberName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -84,6 +86,7 @@ struct FamilyView: View {
             }
             .buttonStyle(.glassProminent)
             .disabled(fam.isLoading || joinCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .accessibilityIdentifier("family.joinButton")
             .alert("Vul je naam in", isPresented: $missingNameAlert) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -114,6 +117,7 @@ struct FamilyView: View {
             .buttonStyle(.glass)
             .tint(.primary)
             .disabled(fam.isLoading)
+            .accessibilityIdentifier("family.createButton")
         }
 
         Section {

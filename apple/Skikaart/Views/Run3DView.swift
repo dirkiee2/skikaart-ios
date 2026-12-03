@@ -98,6 +98,7 @@ struct Run3DView: View {
                         dismiss()
                     }
                     .accessibilityLabel("Sluit 3D-weergave")
+                    .accessibilityIdentifier("run3d.closeButton")
                 }
             }
         }
