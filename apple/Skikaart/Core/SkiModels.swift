@@ -31,6 +31,12 @@ public struct SkiArea: Codable, Sendable, Equatable, Identifiable {
     public let w: String?
 }
 
+public struct MergedSkiGeoJSON: Codable, Sendable, Equatable {
+    public let runs: String
+    public let lifts: String
+    public let stations: String
+}
+
 public struct NearestAreaMatch: Codable, Sendable, Equatable {
     public let area: SkiArea
     public let km: Double

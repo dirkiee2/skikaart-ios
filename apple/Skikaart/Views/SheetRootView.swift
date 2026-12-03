@@ -9,17 +9,8 @@ struct SheetRootView: View {
             rootContent
                 .navigationTitle(model.activeArea?.n ?? "Skikaart")
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar(model.activeArea != nil && !model.isSearchActive ? .visible : .hidden, for: .navigationBar)
-                .toolbar {
-                    if model.activeArea != nil && !model.isSearchActive {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(role: .close) {
-                                model.closeArea()
-                            }
-                            .accessibilityLabel("Sluit skigebied")
-                        }
-                    }
-                }
+                // De wortel heeft een eigen compacte kop (zoekveld of gebiedskop) in plaats van een navigatiebalk.
+                .toolbarVisibility(.hidden, for: .navigationBar)
                 .navigationDestination(for: SheetRoute.self) { route in
                     destinationView(for: route)
                         .toolbar {
@@ -41,12 +32,19 @@ struct SheetRootView: View {
         .fullScreenCover(item: $model.active3D) { presentation in
             Run3DView(presentation: presentation)
         }
+        .fullScreenCover(item: $model.activeMap3D) { presentation in
+            Map3DView(presentation: presentation)
+        }
     }
 
     @ViewBuilder
     private var rootContent: some View {
         VStack(spacing: 0) {
-            SheetSearchHeader(model: model)
+            if let area = model.activeArea, !model.isSearchActive {
+                AreaHeader(model: model, area: area)
+            } else {
+                SheetSearchHeader(model: model)
+            }
 
             if model.isSearchActive {
                 SearchResultsList(model: model)

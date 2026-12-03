@@ -60,7 +60,7 @@ struct RunDetailView: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .controlSize(.regular)
 
                     if let shareText {
@@ -70,7 +70,8 @@ struct RunDetailView: View {
                                 Text("Deel")
                             }
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.glass)
+                        .tint(.primary)
                         .controlSize(.regular)
                     }
                 }
@@ -129,7 +130,8 @@ struct RunDetailView: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.glass)
+                    .tint(.primary)
                     .controlSize(.regular)
 
                     Button {
@@ -141,7 +143,8 @@ struct RunDetailView: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.glass)
+                    .tint(.primary)
                     .controlSize(.regular)
                 }
                 .padding(.vertical, 2)
@@ -202,6 +205,7 @@ struct RunDetailView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .safeAreaPadding(.bottom, 28)
         .navigationTitle(titleText)

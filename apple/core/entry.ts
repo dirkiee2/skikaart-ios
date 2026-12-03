@@ -228,15 +228,17 @@ function fullNativeMapStyleJson(rc: RunConvention): string {
   mergedLayers.push(...worldAreaLayers());
   mergedLayers.push(
     {
+      // Icoontjes per soort plek (de app registreert de afbeeldingen "poi-<soort>" uit SF Symbols).
       id: "places-dots",
-      type: "circle",
+      type: "symbol",
       source: "places",
-      minzoom: 12.5,
-      paint: {
-        "circle-radius": ["case", ["get", "food"], 6, 5],
-        "circle-color": ["get", "color"],
-        "circle-stroke-color": "#ffffff",
-        "circle-stroke-width": 2,
+      minzoom: 12,
+      layout: {
+        "icon-image": ["get", "icon"],
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 12, 0.62, 14, 0.85, 16, 1],
+        "icon-allow-overlap": ["step", ["zoom"], false, 15, true],
+        "icon-padding": 1,
+        "symbol-sort-key": ["case", ["get", "food"], 0, 1],
       },
     },
     {
@@ -248,7 +250,7 @@ function fullNativeMapStyleJson(rc: RunConvention): string {
         "text-field": ["get", "name"],
         "text-font": ["Noto Sans Regular"],
         "text-size": 11,
-        "text-offset": [0, 1],
+        "text-offset": [0, 1.3],
         "text-anchor": "top",
         "text-max-width": 8,
         "text-optional": true,
@@ -626,7 +628,21 @@ export const SkiCore = {
     });
   },
 
-  placesGeoJSON(poisJson: string): string {
+  /**
+   * Kaartlagen (pistes, liften, stations) voor meerdere gebieden tegelijk, zonder de geladen
+   * gebiedsstatus (lijsten, routeplanner) aan te raken. Het eerst genoemde gebied wint bij dubbele stukken.
+   */
+  mergedAreasGeoJSON(entriesJson: string): string {
+    const entries = JSON.parse(entriesJson) as { area: SkiArea; data: AreaData }[];
+    const merged = mergeAreaData(entries);
+    return JSON.stringify({
+      runs: JSON.stringify(merged.runs),
+      lifts: JSON.stringify(merged.lifts),
+      stations: JSON.stringify(merged.stations),
+    });
+  },
+
+  placesGeoJSON(poisJson: string, areaId: string | null = null): string {
     const pois = JSON.parse(poisJson) as Poi[];
     return JSON.stringify({
       type: "FeatureCollection",
@@ -638,6 +654,9 @@ export const SkiCore = {
           properties: {
             id: p.id,
             name: p.name !== POI_KINDS[p.kind]?.label ? p.name : "",
+            kind: p.kind,
+            icon: `poi-${p.kind}`,
+            area: areaId ?? "",
             color: PLACE_COLORS[p.kind] ?? "#526478",
             food: p.kind === "restaurant" || p.kind === "hut" || p.kind === "cafe" || p.kind === "bar",
           },

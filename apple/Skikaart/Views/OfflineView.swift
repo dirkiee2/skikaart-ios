@@ -47,7 +47,8 @@ struct OfflineView: View {
                                     model.saveActiveAreaOffline()
                                 }
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.glass)
+                            .tint(.primary)
                         }
                         .padding(.vertical, 4)
                     }
@@ -71,6 +72,7 @@ struct OfflineView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .safeAreaPadding(.bottom, 28)
         .navigationTitle("Offline bewaren")
@@ -170,7 +172,7 @@ struct OfflineView: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
 
                 Button {
                     model.saveActiveAreaOffline()
@@ -181,7 +183,8 @@ struct OfflineView: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
+                .tint(.primary)
 
                 deleteButton(area: area)
             } else if let rec = record, rec.isFull {
@@ -194,7 +197,7 @@ struct OfflineView: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
 
                 deleteButton(area: area)
             } else {
@@ -207,7 +210,7 @@ struct OfflineView: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
             }
         }
     }

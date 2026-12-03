@@ -50,16 +50,26 @@ struct SheetSearchHeader: View {
             .background(.secondary.opacity(0.14), in: .capsule)
 
             if model.isSearchActive {
-                Button("Annuleer") {
+                Button {
                     isFocused = false
                     model.closeSearch()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 22, height: 22)
                 }
-                .font(.body.weight(.medium))
+                .buttonStyle(.glass)
+                .tint(.primary)
+                .buttonBorderShape(.circle)
+                .accessibilityLabel("Stop met zoeken")
+                .transition(.scale.combined(with: .opacity))
             }
         }
+        .animation(.snappy, value: model.isSearchActive)
         .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, 6)
+        .padding(.top, 14)
+        .padding(.bottom, 4)
     }
 }
 
@@ -70,15 +80,26 @@ struct SearchResultsList: View {
     var body: some View {
         List {
             if model.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let mine = model.myAreas.filter { $0.id != model.activeArea?.id }
+                if !mine.isEmpty {
+                    Section("Mijn skigebieden") {
+                        ForEach(mine) { area in
+                            AreaRowButton(model: model, area: area)
+                        }
+                    }
+                }
+                let recent = model.recentAreas.filter { $0.id != model.activeArea?.id }
+                if !recent.isEmpty {
+                    Section("Recent bekeken") {
+                        ForEach(recent) { area in
+                            AreaRowButton(model: model, area: area)
+                        }
+                    }
+                }
                 Section(model.activeArea != nil ? "Skigebieden in de buurt" : "Populaire skigebieden") {
                     let suggestions = model.activeArea != nil ? model.nearbyAreas : Array(model.biggestAreas.prefix(8))
                     ForEach(suggestions) { area in
-                        Button {
-                            model.openArea(area)
-                        } label: {
-                            AreaSummaryRow(area: area)
-                        }
-                        .tint(.primary)
+                        AreaRowButton(model: model, area: area)
                     }
                 }
             } else if model.searchResults.isEmpty {
@@ -127,18 +148,15 @@ struct SearchResultsList: View {
                 if !model.searchResults.areas.isEmpty {
                     Section("Skigebieden") {
                         ForEach(model.searchResults.areas) { area in
-                            Button {
-                                model.openArea(area)
-                            } label: {
-                                AreaSummaryRow(area: area)
-                            }
-                            .tint(.primary)
+                            AreaRowButton(model: model, area: area)
                         }
                     }
                 }
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, 4, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaPadding(.bottom, 24)

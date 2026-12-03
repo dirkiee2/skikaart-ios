@@ -262,8 +262,14 @@ public actor SkiCore {
         return try invokeString("worldAreasGeoJSON", [arg])
     }
 
-    public func placesGeoJSON(_ pois: [Poi]) throws -> String {
-        try invokeString("placesGeoJSON", [try encodeJSON(pois)])
+    public func placesGeoJSON(_ pois: [Poi], areaId: String? = nil) throws -> String {
+        let areaArg: Any = areaId ?? NSNull()
+        return try invokeString("placesGeoJSON", [try encodeJSON(pois), areaArg])
+    }
+
+    /// Pistes, liften en stations van meerdere gebieden als kaartbronnen (raakt de geladen gebiedsstatus niet).
+    public func mergedAreasGeoJSON(entriesJson: String) throws -> MergedSkiGeoJSON {
+        try invokeJSON("mergedAreasGeoJSON", [entriesJson])
     }
 
     public func formatDistance(_ meters: Double) throws -> String {

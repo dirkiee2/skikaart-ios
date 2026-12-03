@@ -78,6 +78,32 @@ public struct RouteDraft: Sendable, Equatable {
     public var errorMessage: String?
 }
 
+/// Gegevens van één skigebied klaar om samen te voegen tot kaartbronnen (`{"area":…,"data":…}`).
+private struct AreaEntry: Sendable {
+    let area: SkiArea
+    let fragment: String
+
+    init?(area: SkiArea, dataJSON: String) {
+        guard let bytes = try? JSONEncoder().encode(area), let areaJSON = String(data: bytes, encoding: .utf8) else {
+            return nil
+        }
+        self.area = area
+        self.fragment = "{\"area\":\(areaJSON),\"data\":\(dataJSON)}"
+    }
+}
+
+/// Alles wat de 3D-kaart nodig heeft: het kaartbeeld en de kaartstijl met de huidige pistes, liften en plekken.
+public struct Map3DPresentation: Identifiable, Sendable, Equatable {
+    public let id = UUID()
+    public let title: String
+    public let lon: Double
+    public let lat: Double
+    public let zoom: Double
+    public let bearing: Double
+    public let styleJSON: String
+    public let sources: MapSourcesSnapshot
+}
+
 public struct WhereAmIResult: Sendable, Equatable {
     public let text: String
     public let shareURL: String
@@ -108,6 +134,7 @@ public final class AppModel {
 
     // Gebiedenindex & actief gebied
     public private(set) var areas: [SkiArea] = []
+    private var areasById: [String: SkiArea] = [:]
     public private(set) var biggestAreas: [SkiArea] = []
     public private(set) var nearbyToUserAreas: [NearbyAreaEntry] = []
     public private(set) var activeArea: SkiArea?
@@ -125,6 +152,26 @@ public final class AppModel {
     public var sheetDetent: PresentationDetent = .medium
     public var navPath: [SheetRoute] = []
     public var active3D: Run3DPresentation?
+    public var activeMap3D: Map3DPresentation?
+
+    // Kaartbeeld & pistes van gebieden in beeld (ook zonder geopend gebied)
+    public private(set) var viewport: MapViewport?
+    private var activeEntries: [AreaEntry] = []
+    private var browseEntries: [AreaEntry] = []
+    private var areaDataCache: [String: String] = [:]
+    private var areaDataCacheOrder: [String] = []
+    private var browseTask: Task<Void, Never>?
+    private var browsePlacesAreaId: String?
+    private var browsePois: [Poi] = []
+    private var skiSourcesGeneration = 0
+    private static let browseMinZoom = 10.0
+    private static let browsePlacesMinZoom = 12.0
+
+    // Mijn skigebieden: favorieten en recent bekeken (in UserDefaults)
+    nonisolated private static let favoritesKey = "skikaart.favoriteAreaIds"
+    nonisolated private static let recentsKey = "skikaart.recentAreaIds"
+    public private(set) var favoriteAreaIds: [String] = UserDefaults.standard.stringArray(forKey: AppModel.favoritesKey) ?? []
+    public private(set) var recentAreaIds: [String] = UserDefaults.standard.stringArray(forKey: AppModel.recentsKey) ?? []
 
     // Routeplanner & "Waar ben ik?"
     public var routeDraft = RouteDraft()
@@ -176,12 +223,16 @@ public final class AppModel {
 
             let index = try await areaStore.loadIndex()
             self.areas = index.areas
+            self.areasById = Dictionary(index.areas.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             self.biggestAreas = Array(index.areas.sorted { $0.km > $1.km }.prefix(15))
             _ = try await skiCore.loadAreas(json: index.areasJSON)
             await refreshWorldAreasSource()
 
             self.isBootstrapping = false
             self.errorMessage = nil
+            if let vp = viewport {
+                handleViewportChange(vp)
+            }
 
             if let initialTarget, !initialTarget.isEmpty {
                 await handleDeepLink(initialTarget)
@@ -194,9 +245,17 @@ public final class AppModel {
 
     // MARK: - Gebied openen & sluiten
 
-    public func openArea(_ area: SkiArea, snapTo detent: PresentationDetent = .medium, animated: Bool = true) {
+    public func openArea(
+        _ area: SkiArea,
+        snapTo detent: PresentationDetent = .medium,
+        animated: Bool = true,
+        fitCamera: Bool = true
+    ) {
         activeLoadTask?.cancel()
         placesTask?.cancel()
+        rememberRecent(area.id)
+        browsePlacesAreaId = nil
+        browsePois = []
 
         let previousId = activeArea?.id
         activeArea = area
@@ -211,7 +270,9 @@ public final class AppModel {
         sheetDetent = detent
         navPath = []
 
-        issueCamera(.fitBounds(area.b, animated: animated))
+        if fitCamera {
+            issueCamera(.fitBounds(area.b, animated: animated))
+        }
 
         activeLoadTask = Task { [weak self] in
             guard let self, let core = self.core else { return }
@@ -233,24 +294,21 @@ public final class AppModel {
 
                 if Task.isCancelled { return }
 
-                // Buurgebieden binnen 15 km parallel bijladen voor doorlopende kaart
-                var entryFragments: [String] = []
-                let encoder = JSONEncoder()
-                if let primaryAreaBytes = try? encoder.encode(area),
-                   let primaryAreaStr = String(data: primaryAreaBytes, encoding: .utf8) {
-                    entryFragments.append("{\"area\":\(primaryAreaStr),\"data\":\(primaryLoaded.dataJSON)}")
+                // Buurgebieden bijladen voor een doorlopende kaart
+                var entries: [AreaEntry] = []
+                self.rememberAreaData(area.id, primaryLoaded.dataJSON)
+                if let primaryEntry = AreaEntry(area: area, dataJSON: primaryLoaded.dataJSON) {
+                    entries.append(primaryEntry)
                 }
                 for nb in mergeNeighbors {
-                    if let nbLoaded = try? await self.areaStore.loadAreaData(areaId: nb.id),
-                       let nbBytes = try? encoder.encode(nb),
-                       let nbStr = String(data: nbBytes, encoding: .utf8) {
-                        entryFragments.append("{\"area\":\(nbStr),\"data\":\(nbLoaded.dataJSON)}")
+                    if let nbEntry = await self.loadEntry(nb) {
+                        entries.append(nbEntry)
                     }
                 }
 
                 if Task.isCancelled { return }
 
-                let entriesJSON = "[\(entryFragments.joined(separator: ","))]"
+                let entriesJSON = "[\(entries.map(\.fragment).joined(separator: ","))]"
                 _ = try await core.loadMergedAreas(
                     entriesJson: entriesJSON,
                     primaryAreaId: area.id,
@@ -260,9 +318,6 @@ public final class AppModel {
 
                 let loadedRuns = try await core.listedRuns()
                 let loadedLifts = try await core.listedLifts()
-                let runsJSON = try await core.runsGeoJSON()
-                let liftsJSON = try await core.liftsGeoJSON()
-                let stationsJSON = try await core.stationsGeoJSON()
 
                 if Task.isCancelled { return }
 
@@ -274,15 +329,12 @@ public final class AppModel {
                 self.statusBanner = primaryLoaded.fromCache ? "Geen verbinding: dit zijn de bewaarde gegevens op je toestel." : nil
                 self.isLoadingArea = false
 
-                self.mapSources.runsJSON = runsJSON
-                self.mapSources.liftsJSON = liftsJSON
-                self.mapSources.stationsJSON = stationsJSON
-                self.mapSources.areaRev += 1
+                self.activeEntries = entries
+                await self.rebuildSkiSources()
 
                 if previousId != area.id {
                     self.pois = []
-                    self.mapSources.placesJSON = MapSourcesSnapshot.emptyGeoJSON
-                    self.mapSources.placesRev += 1
+                    await self.refreshPlacesSource()
                     await self.refreshWorldAreasSource()
                 }
 
@@ -291,10 +343,7 @@ public final class AppModel {
                     let foundPois = await self.placeStore.loadPlaces(area: area, core: core)
                     if Task.isCancelled || self.activeArea?.id != area.id { return }
                     self.pois = foundPois
-                    if let geo = try? await core.placesGeoJSON(foundPois) {
-                        self.mapSources.placesJSON = geo
-                        self.mapSources.placesRev += 1
-                    }
+                    await self.refreshPlacesSource()
                 }
             } catch {
                 if Task.isCancelled { return }
@@ -321,17 +370,213 @@ public final class AppModel {
         navPath = []
         sheetDetent = .medium
 
-        mapSources.runsJSON = MapSourcesSnapshot.emptyGeoJSON
-        mapSources.liftsJSON = MapSourcesSnapshot.emptyGeoJSON
-        mapSources.stationsJSON = MapSourcesSnapshot.emptyGeoJSON
-        mapSources.areaRev += 1
-        mapSources.placesJSON = MapSourcesSnapshot.emptyGeoJSON
-        mapSources.placesRev += 1
+        activeEntries = []
 
         Task {
             try? await core?.clearLoadedArea()
+            await rebuildSkiSources()
+            await refreshPlacesSource()
             await refreshWorldAreasSource()
+            if let vp = viewport {
+                await refreshBrowse(for: vp)
+            }
         }
+    }
+
+    // MARK: - Pistes in beeld zonder geopend gebied
+
+    /// Wordt na elke camerabeweging aangeroepen; laadt (vertraagd) de pistes en liften van de gebieden in beeld.
+    public func handleViewportChange(_ vp: MapViewport) {
+        viewport = vp
+        guard !isBootstrapping else { return }
+        browseTask?.cancel()
+        browseTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            if Task.isCancelled { return }
+            await self?.refreshBrowse(for: vp)
+        }
+    }
+
+    private func refreshBrowse(for vp: MapViewport) async {
+        guard let core, !isBootstrapping, vp.bounds.count == 4 else { return }
+        var wanted: [SkiArea] = []
+        if vp.zoom >= Self.browseMinZoom {
+            wanted = (try? await core.areasInView(bbox: vp.bounds, limit: 5)) ?? []
+        }
+        let activeIds = Set(activeEntries.map(\.area.id))
+        if let activeId = activeArea?.id {
+            wanted.removeAll { $0.id == activeId }
+        }
+        wanted.removeAll { activeIds.contains($0.id) }
+
+        if wanted.map(\.id) != browseEntries.map(\.area.id) {
+            var loaded: [AreaEntry] = []
+            for candidate in wanted {
+                if Task.isCancelled { return }
+                if let entry = await loadEntry(candidate) {
+                    loaded.append(entry)
+                }
+            }
+            if Task.isCancelled { return }
+            browseEntries = loaded
+            await rebuildSkiSources()
+        }
+
+        await refreshBrowsePlaces(for: vp, candidates: wanted)
+    }
+
+    /// Plekken (hutten, restaurants, …) van het gebied midden in beeld, als er geen gebied geopend is.
+    private func refreshBrowsePlaces(for vp: MapViewport, candidates: [SkiArea]) async {
+        guard activeArea == nil, let core else { return }
+        var target: SkiArea?
+        if vp.zoom >= Self.browsePlacesMinZoom {
+            target = candidates.first(where: { Self.bbox($0.b, contains: vp.lon, vp.lat) }) ?? candidates.first
+        }
+        guard target?.id != browsePlacesAreaId else { return }
+        browsePlacesAreaId = target?.id
+        browsePois = []
+        if let target {
+            let found = await placeStore.loadPlaces(area: target, core: core)
+            guard browsePlacesAreaId == target.id, activeArea == nil else { return }
+            browsePois = found
+        }
+        await refreshPlacesSource()
+    }
+
+    /// Voegt het geopende gebied (met buren) en de gebieden in beeld samen tot de kaartbronnen.
+    private func rebuildSkiSources() async {
+        guard let core else { return }
+        skiSourcesGeneration += 1
+        let generation = skiSourcesGeneration
+        let activeIds = Set(activeEntries.map(\.area.id))
+        let all = activeEntries + browseEntries.filter { !activeIds.contains($0.area.id) }
+
+        guard !all.isEmpty else {
+            mapSources.runsJSON = MapSourcesSnapshot.emptyGeoJSON
+            mapSources.liftsJSON = MapSourcesSnapshot.emptyGeoJSON
+            mapSources.stationsJSON = MapSourcesSnapshot.emptyGeoJSON
+            mapSources.areaRev += 1
+            return
+        }
+        let json = "[\(all.map(\.fragment).joined(separator: ","))]"
+        guard let merged = try? await core.mergedAreasGeoJSON(entriesJson: json),
+              generation == skiSourcesGeneration else { return }
+        mapSources.runsJSON = merged.runs
+        mapSources.liftsJSON = merged.lifts
+        mapSources.stationsJSON = merged.stations
+        mapSources.areaRev += 1
+    }
+
+    private func refreshPlacesSource() async {
+        guard let core else { return }
+        let list = activeArea != nil ? pois : browsePois
+        let areaId = activeArea?.id ?? browsePlacesAreaId
+        var geo = MapSourcesSnapshot.emptyGeoJSON
+        if !list.isEmpty, let made = try? await core.placesGeoJSON(list, areaId: areaId) {
+            geo = made
+        }
+        if mapSources.placesJSON != geo {
+            mapSources.placesJSON = geo
+            mapSources.placesRev += 1
+        }
+    }
+
+    private func loadEntry(_ area: SkiArea) async -> AreaEntry? {
+        if let cached = areaDataCache[area.id] {
+            return AreaEntry(area: area, dataJSON: cached)
+        }
+        guard let loaded = try? await areaStore.loadAreaData(areaId: area.id, preferCache: true) else { return nil }
+        rememberAreaData(area.id, loaded.dataJSON)
+        return AreaEntry(area: area, dataJSON: loaded.dataJSON)
+    }
+
+    private func rememberAreaData(_ areaId: String, _ json: String) {
+        areaDataCache[areaId] = json
+        areaDataCacheOrder.removeAll { $0 == areaId }
+        areaDataCacheOrder.append(areaId)
+        while areaDataCacheOrder.count > 10 {
+            let evicted = areaDataCacheOrder.removeFirst()
+            areaDataCache[evicted] = nil
+        }
+    }
+
+    private static func bbox(_ b: [Double], contains lon: Double, _ lat: Double) -> Bool {
+        b.count == 4 && lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3]
+    }
+
+    // MARK: - Mijn skigebieden (favorieten, offline, recent)
+
+    public func isFavorite(_ areaId: String) -> Bool {
+        favoriteAreaIds.contains(areaId)
+    }
+
+    public func toggleFavorite(_ areaId: String) {
+        if let idx = favoriteAreaIds.firstIndex(of: areaId) {
+            favoriteAreaIds.remove(at: idx)
+        } else {
+            favoriteAreaIds.insert(areaId, at: 0)
+        }
+        UserDefaults.standard.set(favoriteAreaIds, forKey: Self.favoritesKey)
+    }
+
+    private func rememberRecent(_ areaId: String) {
+        var list = recentAreaIds.filter { $0 != areaId }
+        list.insert(areaId, at: 0)
+        recentAreaIds = Array(list.prefix(10))
+        UserDefaults.standard.set(recentAreaIds, forKey: Self.recentsKey)
+    }
+
+    /// Favorieten (in eigen volgorde) gevolgd door offline bewaarde gebieden.
+    public var myAreas: [SkiArea] {
+        var seen = Set<String>()
+        var out: [SkiArea] = []
+        for id in favoriteAreaIds {
+            if let area = areasById[id], seen.insert(id).inserted {
+                out.append(area)
+            }
+        }
+        let offlineAreas = offline.records.keys
+            .compactMap { areasById[$0] }
+            .sorted { $0.n.localizedCaseInsensitiveCompare($1.n) == .orderedAscending }
+        for area in offlineAreas where seen.insert(area.id).inserted {
+            out.append(area)
+        }
+        return out
+    }
+
+    /// Recent geopende gebieden die niet al bij "Mijn skigebieden" staan.
+    public var recentAreas: [SkiArea] {
+        let mine = Set(myAreas.map(\.id))
+        return recentAreaIds
+            .filter { !mine.contains($0) }
+            .compactMap { areasById[$0] }
+            .prefix(5)
+            .map { $0 }
+    }
+
+    public func isSavedOffline(_ areaId: String) -> Bool {
+        offline.records[areaId] != nil
+    }
+
+    // MARK: - 3D-kaart
+
+    public func openMap3D() {
+        guard let vp = viewport, !mapStyleJSON.isEmpty else { return }
+        var lon = vp.lon, lat = vp.lat, zoom = vp.zoom
+        if let area = activeArea, zoom < Self.browseMinZoom, area.p.count >= 2 {
+            lon = area.p[0]
+            lat = area.p[1]
+            zoom = 12.5
+        }
+        activeMap3D = Map3DPresentation(
+            title: activeArea?.n ?? "3D-kaart",
+            lon: lon,
+            lat: lat,
+            zoom: max(6, zoom - 0.3),
+            bearing: vp.bearing,
+            styleJSON: mapStyleJSON,
+            sources: mapSources
+        )
     }
 
     public func recenterOnActiveArea() {
@@ -373,8 +618,11 @@ public final class AppModel {
             let matchingPlaces = inArea
                 ? ((try? await core.searchPois(self.pois, query: trimmed, limit: 20)) ?? [])
                 : []
-            let matchingAreas = (try? await core.searchAreas(query: trimmed, limit: inArea ? 6 : 20)) ?? []
+            let foundAreas = (try? await core.searchAreas(query: trimmed, limit: inArea ? 6 : 20)) ?? []
             if Task.isCancelled { return }
+            // Favorieten en offline bewaarde gebieden eerst, verder in de volgorde van de zoekfunctie.
+            let mine = Set(self.myAreas.map(\.id))
+            let matchingAreas = foundAreas.filter { mine.contains($0.id) } + foundAreas.filter { !mine.contains($0.id) }
             self.searchResults = SearchResults(
                 runs: Array(matchingRuns.prefix(25)),
                 lifts: Array(matchingLifts.prefix(20)),
@@ -773,8 +1021,8 @@ public final class AppModel {
         case let .cluster(lon, lat):
             issueCamera(.flyTo(lon: lon, lat: lat, zoom: 8.5, animated: true))
         case let .run(areaId, group):
-            if !areaId.isEmpty, areaId != activeArea?.id, let other = areas.first(where: { $0.id == areaId }) {
-                openArea(other)
+            if !areaId.isEmpty, areaId != activeArea?.id, let other = areasById[areaId] {
+                openArea(other, fitCamera: false)
                 Task { [weak self] in
                     await self?.activeLoadTask?.value
                     if let match = self?.runs.first(where: { $0.key == group || $0.props.group == group }) {
@@ -787,8 +1035,8 @@ public final class AppModel {
                 selectRun(match)
             }
         case let .lift(areaId, id):
-            if !areaId.isEmpty, areaId != activeArea?.id, let other = areas.first(where: { $0.id == areaId }) {
-                openArea(other)
+            if !areaId.isEmpty, areaId != activeArea?.id, let other = areasById[areaId] {
+                openArea(other, fitCamera: false)
                 Task { [weak self] in
                     await self?.activeLoadTask?.value
                     if let match = self?.lifts.first(where: { $0.id == id }) {
@@ -800,9 +1048,20 @@ public final class AppModel {
             if let match = lifts.first(where: { $0.id == id }) {
                 selectLift(match)
             }
-        case let .poi(id):
+        case let .poi(areaId, id):
             if let match = pois.first(where: { $0.id == id }) {
                 selectPoi(match)
+                return
+            }
+            if !areaId.isEmpty, areaId != activeArea?.id, let other = areasById[areaId] {
+                openArea(other, fitCamera: false)
+                Task { [weak self] in
+                    await self?.activeLoadTask?.value
+                    await self?.placesTask?.value
+                    if let match = self?.pois.first(where: { $0.id == id }) {
+                        self?.selectPoi(match)
+                    }
+                }
             }
         }
     }

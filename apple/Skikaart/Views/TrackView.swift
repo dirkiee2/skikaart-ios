@@ -26,7 +26,8 @@ struct TrackView: View {
                             }
                             .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.glass)
+                        .tint(SkikaartColor.danger)
                         .controlSize(.large)
                     } else {
                         Button {
@@ -41,7 +42,7 @@ struct TrackView: View {
                             }
                             .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .controlSize(.large)
                         .alert(
                             "Locatie voor Mijn skidag",
@@ -81,7 +82,8 @@ struct TrackView: View {
                         Label("Naar vandaag", systemImage: "calendar")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.glass)
+                    .tint(.primary)
                 }
             }
 
@@ -166,6 +168,7 @@ struct TrackView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .safeAreaPadding(.bottom, 28)
         .navigationTitle("Mijn skidag")
