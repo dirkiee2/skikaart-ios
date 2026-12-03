@@ -29,6 +29,9 @@ struct SheetRootView: View {
         .onChange(of: model.navPath) { _, _ in
             model.onNavPathChanged()
         }
+        .fullScreenCover(item: $model.active3D) { presentation in
+            Run3DView(presentation: presentation)
+        }
     }
 
     @ViewBuilder

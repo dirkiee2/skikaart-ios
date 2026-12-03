@@ -213,9 +213,37 @@ public final class AppModel {
     public private(set) var core: SkiCore?
 
     // Tabbladen & modale presentatie (iOS 26 Liquid Glass TabView)
+    public enum MapSheetKind: String, Identifiable, Sendable {
+        case area
+        case layers
+
+        public var id: String { rawValue }
+    }
+
     public var selectedTab: AppTab = .map
-    public var isMapSheetPresented = false
-    public var isMapLayersPresented = false
+    public var activeMapSheet: MapSheetKind?
+
+    public var isMapSheetPresented: Bool {
+        get { activeMapSheet == .area }
+        set {
+            if newValue {
+                activeMapSheet = .area
+            } else if activeMapSheet == .area {
+                activeMapSheet = nil
+            }
+        }
+    }
+
+    public var isMapLayersPresented: Bool {
+        get { activeMapSheet == .layers }
+        set {
+            if newValue {
+                activeMapSheet = .layers
+            } else if activeMapSheet == .layers {
+                activeMapSheet = nil
+            }
+        }
+    }
 
     // Kaartstijl, lagen & weergavevoorkeur (#1)
     nonisolated private static let appearanceKey = "skikaart.appearanceMode"

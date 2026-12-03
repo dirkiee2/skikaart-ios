@@ -37,21 +37,18 @@ struct RootTabView: View {
                 NavigationStack {
                     SearchTabView(model: model)
                 }
+                .searchable(
+                    text: Binding(
+                        get: { model.searchQuery },
+                        set: { model.updateSearch(query: $0) }
+                    ),
+                    prompt: model.searchPrompt
+                )
             }
         }
-        .searchable(
-            text: Binding(
-                get: { model.searchQuery },
-                set: { model.updateSearch(query: $0) }
-            ),
-            prompt: model.searchPrompt
-        )
         .tabBarMinimizeBehavior(.onScrollDown)
         .modifier(LiveTrackAccessoryModifier(model: model))
         .preferredColorScheme(model.appearanceMode.preferredColorScheme)
-        .fullScreenCover(item: $model.active3D) { presentation in
-            Run3DView(presentation: presentation)
-        }
         .fullScreenCover(item: $model.activeMap3D) { presentation in
             Map3DView(presentation: presentation)
         }

@@ -95,8 +95,7 @@ struct MapScreen: View {
                     hasCustomLayers: hasCustomLayerSettings,
                     hasActiveArea: model.activeArea != nil,
                     onLayers: {
-                        model.isMapSheetPresented = false
-                        model.isMapLayersPresented = true
+                        model.activeMapSheet = .layers
                     },
                     onLocate: {
                         Task { await model.locateUser() }
@@ -113,19 +112,21 @@ struct MapScreen: View {
                 .padding(.top, 8)
                 .padding(.trailing, 12)
             }
-            .sheet(isPresented: $model.isMapSheetPresented) {
-                SheetRootView(model: model)
-                    .presentationDetents(
-                        [.height(152), .medium, .large],
-                        selection: $model.sheetDetent
-                    )
-                    .presentationBackgroundInteraction(.enabled(upThrough: .medium))
-                    .presentationDragIndicator(.visible)
-            }
-            .sheet(isPresented: $model.isMapLayersPresented) {
-                MapLayersSheet(model: model)
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
+            .sheet(item: $model.activeMapSheet) { sheet in
+                switch sheet {
+                case .area:
+                    SheetRootView(model: model)
+                        .presentationDetents(
+                            [.height(152), .medium, .large],
+                            selection: $model.sheetDetent
+                        )
+                        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+                        .presentationDragIndicator(.visible)
+                case .layers:
+                    MapLayersSheet(model: model)
+                        .presentationDetents([.medium, .large])
+                        .presentationDragIndicator(.visible)
+                }
             }
         }
     }

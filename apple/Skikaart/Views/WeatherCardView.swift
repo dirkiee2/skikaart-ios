@@ -27,9 +27,7 @@ struct WeatherSummaryRow: View {
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 12) {
-                Image(systemName: WMOWeather.symbolName(for: weather.summit.weatherCode))
-                    .symbolRenderingMode(.multicolor)
-                    .font(.system(size: 24, weight: .medium))
+                WeatherIconView(code: weather.summit.weatherCode, font: .system(size: 24, weight: .medium))
                     .frame(width: 34, height: 34)
                     .accessibilityHidden(true)
 
@@ -67,6 +65,35 @@ struct WeatherSummaryRow: View {
         }
         .tint(.primary)
         .accessibilityIdentifier("area.weatherButton")
+    }
+}
+
+/// Weer-icoon met goed contrast in zowel lichte als donkere modus (voorkomt witte wolken op lichte kaarten).
+private struct WeatherIconView: View {
+    let code: Int
+    let font: Font
+
+    var body: some View {
+        let name = WMOWeather.symbolName(for: code)
+        switch code {
+        case 3, 45, 48:
+            Image(systemName: name)
+                .font(font)
+                .foregroundStyle(.secondary)
+        case 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82:
+            Image(systemName: name)
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.secondary, Color.blue)
+                .font(font)
+        case 71, 73, 75, 77, 85, 86:
+            Image(systemName: name)
+                .font(font)
+                .foregroundStyle(Color.cyan)
+        default:
+            Image(systemName: name)
+                .symbolRenderingMode(.multicolor)
+                .font(font)
+        }
     }
 }
 
@@ -188,9 +215,7 @@ struct WeatherDetailView: View {
             }
 
             HStack(spacing: 8) {
-                Image(systemName: WMOWeather.symbolName(for: data.weatherCode))
-                    .symbolRenderingMode(.multicolor)
-                    .font(.title2)
+                WeatherIconView(code: data.weatherCode, font: .title2)
                 Text("\(Int(data.temperatureC.rounded()))°")
                     .font(.title2.weight(.bold))
                     .monospacedDigit()
@@ -210,9 +235,7 @@ struct WeatherDetailView: View {
                 .font(.subheadline.weight(isToday ? .semibold : .regular))
                 .frame(width: 84, alignment: .leading)
 
-            Image(systemName: WMOWeather.symbolName(for: day.weatherCode))
-                .symbolRenderingMode(.multicolor)
-                .font(.body)
+            WeatherIconView(code: day.weatherCode, font: .body)
                 .frame(width: 24)
 
             if day.snowfallSumCm >= 0.5 {
