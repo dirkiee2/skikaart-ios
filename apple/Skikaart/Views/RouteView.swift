@@ -5,6 +5,7 @@ import UIKit
 struct RouteView: View {
     @Bindable var model: AppModel
     @State private var pickerQuery = ""
+    @State private var pickerMatchedPlaces: [Poi] = []
     @State private var shareText: String?
 
     private struct PrefOption: Identifiable {
@@ -60,6 +61,28 @@ struct RouteView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: shareTriggerKey) {
             await refreshShareText()
+        }
+        .task(id: "\(pickerQuery)|\(model.pois.count)") {
+            await refreshPickerPlaces()
+        }
+    }
+
+    private func refreshPickerPlaces() async {
+        let trimmed = pickerQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let core = model.core, !model.pois.isEmpty else {
+            pickerMatchedPlaces = []
+            return
+        }
+        let userCoord = model.location.lastCoordinate
+        let found = (try? await core.searchPois(
+            model.pois,
+            query: trimmed,
+            limit: 15,
+            fromLon: userCoord?.longitude,
+            fromLat: userCoord?.latitude
+        )) ?? []
+        if !Task.isCancelled {
+            pickerMatchedPlaces = found
         }
     }
 
@@ -179,7 +202,9 @@ struct RouteView: View {
         }
 
         let q = pickerQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let filteredPlaces = q.isEmpty ? [] : Array(model.pois.filter { $0.name.lowercased().contains(q) }.prefix(10))
+        let filteredPlaces: [Poi] = q.isEmpty
+            ? Array(model.browsablePlaces.filter { $0.onSlope == true && ["restaurant", "hut", "cafe", "bar"].contains($0.kind) }.prefix(6))
+            : pickerMatchedPlaces
         let filteredRuns = Array((q.isEmpty ? model.runs : model.runs.filter {
             $0.props.name.lowercased().contains(q) || $0.props.ref.lowercased().contains(q) || $0.props.label.lowercased().contains(q)
         }).prefix(20))
@@ -188,7 +213,7 @@ struct RouteView: View {
         }).prefix(20))
 
         if !filteredPlaces.isEmpty {
-            Section("Plekken") {
+            Section(q.isEmpty ? "Hutten en restaurants op de berg" : "Plekken") {
                 ForEach(filteredPlaces) { poi in
                     Button {
                         model.setRouteEndpoint(RouteEndpoint(label: poi.name, lon: poi.lon, lat: poi.lat), for: field)

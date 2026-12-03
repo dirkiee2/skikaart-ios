@@ -16,6 +16,7 @@ struct MapScreen: View {
                     SkiMapView(
                         styleJSON: model.mapStyleJSON,
                         styleRevision: model.mapStyleRevision,
+                        isDarkMode: colorScheme == .dark,
                         sources: model.mapSources,
                         selectedKey: model.selectedKey,
                         colorFilterHex: model.colorFilterHex,
@@ -39,17 +40,17 @@ struct MapScreen: View {
                         .ignoresSafeArea()
                 }
 
-                // In donkere modus verduisteren we de kaart onder de glazen sheet (niet de sheet zelf),
-                // zodat tekst op de glazen sheet boven de heldere sneeuwkaart altijd leesbaar blijft (§5.4).
+                // In donkere modus dempen we de onderste kaartstrook licht onder de glazen sheet,
+                // zodat tekst op de glazen sheet boven felle pistelijnen altijd scherp blijft (§5.4).
                 if colorScheme == .dark {
                     VStack(spacing: 0) {
                         Spacer(minLength: 0)
                         LinearGradient(
-                            colors: [.clear, Color.black.opacity(0.40)],
+                            colors: [.clear, Color.black.opacity(0.32)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
-                        .frame(height: min(proxy.size.height, bottomInset + 80))
+                        .frame(height: min(proxy.size.height, bottomInset + 64))
                     }
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
@@ -88,7 +89,10 @@ struct MapScreen: View {
             }
         }
         .task {
-            await model.bootstrap(initialTarget: launchTarget)
+            await model.bootstrap(initialTarget: launchTarget, isDark: colorScheme == .dark)
+        }
+        .onChange(of: colorScheme) { _, newScheme in
+            model.setDarkMode(newScheme == .dark)
         }
         .onChange(of: launchTarget) { _, newTarget in
             guard let newTarget, !newTarget.isEmpty else { return }

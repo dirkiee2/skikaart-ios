@@ -76,12 +76,13 @@ except Exception:
     pass
 PY
 shot 8-native-bewaar light "gebied/5372192bd888/bewaar" 22
-# Pistes en plek-icoontjes zonder geopend gebied, en de 3D-kaart van hetzelfde kaartbeeld
-shot 9a-native-kaart light "kaart/46.990,10.290,13.5" 25
-shot 9b-native-3dkaart light "kaart/46.990,10.290,13.5/3d" 40
+# Pistes en plek-icoontjes zonder geopend gebied (Idalpe + Ischgl), en de 3D-kaart van hetzelfde kaartbeeld
+shot 9a-native-kaart light "kaart/46.981,10.305,13.5" 25
+shot 9b-native-3dkaart light "kaart/46.981,10.305,13.5/3d" 40
 
-# Donkere modus op alle kern-schermen
-shot 10-native-dark-ischgl dark "gebied/7c2f2690d339" 15
+# Donkere modus op alle kern-schermen + ingezoomde donkere kaart met berg-icoontjes
+shot 10-native-dark-ischgl dark "gebied/7c2f2690d339" 18
+shot 10b-native-dark-kaart dark "kaart/46.981,10.305,13.8" 22
 shot 11-native-dark-piste dark "gebied/7c2f2690d339/piste/26" 18
 shot 12-native-dark-route dark "gebied/7c2f2690d339/route/26-14" 22
 shot 13-native-dark-familie dark "familie/ABC-123" 12

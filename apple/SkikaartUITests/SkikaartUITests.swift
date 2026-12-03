@@ -292,4 +292,47 @@ final class SkikaartUITests: XCTestCase {
         XCTAssertTrue(saveOrUpdateExists, "Offline bewaar- of bijwerkknop ontbreekt")
         capture("10-offline-scherm", app: app)
     }
+
+    // MARK: - 6. Plekken op de berg, filterchips en fonetisch zoeken (Paznauner Thaya & Alpenhaus)
+
+    @MainActor
+    func test06_searchMissingMountainPlacesAndFilter() {
+        let app = launchApp(start: "gebied/7c2f2690d339")
+        XCTAssertTrue(app.buttons["area.routeButton"].waitForExistence(timeout: 25), "Ischgl laadde niet")
+
+        // Open Plekken-tab en wacht tot alle bergplekken geladen zijn (niet meer afgekapt na 25 tegels).
+        let tabPicker = app.segmentedControls["area.tabPicker"]
+        XCTAssertTrue(scrollUntilHittable(tabPicker, in: app, timeout: 10), "Tab-kiezer niet zichtbaar")
+        let placesSegment = tabPicker.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Plekken (")).firstMatch
+        XCTAssertTrue(placesSegment.waitForExistence(timeout: 25), "Plekken werden niet geladen")
+        placesSegment.tap()
+
+        // Activeer het filter 'Op de berg' en scrol omhoog zodat de gefilterde berghutten in beeld komen.
+        let onSlopeChip = app.buttons["Filter op Op de berg"]
+        tapWhenReady(onSlopeChip, in: app, timeout: 10)
+        XCTAssertTrue(
+            app.buttons["Filter Op de berg, actief"].waitForExistence(timeout: 5),
+            "Filter 'Op de berg' werd niet actief"
+        )
+        scrollSheetUp(in: app)
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Op de berg (")).firstMatch.waitForExistence(timeout: 10),
+            "Sectiekop 'Op de berg (...)' ontbreekt na filteren"
+        )
+        capture("11-plekken-op-de-berg", app: app)
+
+        // Zoek fonetisch naar "paznauner taja" en open Paznauner Thaya (die eerder afgekapt werd na 25 tegels).
+        tapWhenReady(app.buttons["area.searchButton"], in: app, timeout: 10)
+        let searchField = app.textFields["search.field"]
+        tapWhenReady(searchField, in: app, timeout: 10)
+        searchField.typeText("paznauner taja")
+
+        let thayaResult = app.buttons["search.poi.Paznauner Thaya"].firstMatch
+        tapWhenReady(thayaResult, in: app, timeout: 15)
+        XCTAssertTrue(
+            app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Route hierheen")).firstMatch.waitForExistence(timeout: 15),
+            "Plek-detailscherm voor Paznauner Thaya opende niet"
+        )
+        capture("12-zoek-paznauner-thaya", app: app)
+    }
 }

@@ -1,4 +1,6 @@
 import { base64ToBytes } from "./polyfills";
+import { VectorTile } from "@mapbox/vector-tile";
+import { PbfReader } from "pbf";
 
 import type { Position } from "geojson";
 import {
@@ -22,7 +24,7 @@ import {
 } from "../../shared/data/groups";
 import { areasInView, mergeAreaData, nearbyAreas } from "../../shared/data/multiArea";
 import { offlineBbox, tileRange } from "../../shared/data/offline";
-import { POI_KINDS, annotatePois, dedupePois, poisFromTile, searchPois, type Poi } from "../../shared/data/pois";
+import { POI_KINDS, annotatePois, dedupePois, poiDistanceMeters, poisFromTile, searchPois, type Poi } from "../../shared/data/pois";
 import {
   buildGraph,
   exceeds,
@@ -171,7 +173,29 @@ function boundsOf(lines: Position[][]): [number, number, number, number] | null 
 }
 
 const EMPTY_FC = { type: "FeatureCollection", features: [] };
-const SHOWN_PLACES = new Set(["restaurant", "hut", "cafe", "bar", "viewpoint", "peak", "toilets", "medical"]);
+
+type NativePoi = Omit<Poi, "kind"> & { kind: string };
+
+/** Pleksoorten die een rond icoontje op de kaart krijgen (moet gelijk lopen met `PoiMapIcons.kinds`). */
+const SHOWN_PLACES = new Set([
+  "restaurant",
+  "hut",
+  "cafe",
+  "bar",
+  "viewpoint",
+  "peak",
+  "toilets",
+  "medical",
+  "shelter",
+  "parking",
+  "shop",
+  "info",
+  "bus",
+]);
+/** Bergplekken die al bij overzichtszoom (11.2+) op de piste mogen verschijnen. */
+const MOUNTAIN_PLACES = new Set(["restaurant", "hut", "cafe", "bar", "viewpoint", "toilets", "medical", "shelter"]);
+const FOOD_PLACES = new Set(["restaurant", "hut", "cafe", "bar"]);
+
 const PLACE_COLORS: Record<string, string> = {
   restaurant: "#b5541d",
   hut: "#b5541d",
@@ -181,6 +205,15 @@ const PLACE_COLORS: Record<string, string> = {
   peak: "#5b6b7c",
   toilets: "#1a66d1",
   medical: "#d8283a",
+  shelter: "#54687d",
+  parking: "#356396",
+  shop: "#19877b",
+  info: "#46698c",
+  bus: "#4c63a6",
+};
+
+const EXTRA_KIND_LABELS: Record<string, string> = {
+  place: "Buurtschap of gebiedsdeel",
 };
 
 function nativeBaseStyleJson(): string {
@@ -194,11 +227,155 @@ function nativeBaseStyleJson(): string {
   });
 }
 
+/** Past een enkele basis- of skilaag aan naar het donkere alpiene nachtpalet met hoog contrast. */
+function toDarkLayer(raw: Record<string, unknown>, runColorExpr: unknown): Record<string, unknown> {
+  const id = String(raw.id ?? "");
+  const paint = { ...((raw.paint as Record<string, unknown>) ?? {}) };
+
+  const darkRunColor: unknown = [
+    "match",
+    runColorExpr,
+    "#1f9a4b",
+    "#29c765",
+    "#1f6fd6",
+    "#3d93ff",
+    "#d8283a",
+    "#ff475a",
+    "#15191e",
+    "#10141a",
+    "#ea7a12",
+    "#ff9633",
+    "#8793a0",
+    "#9db0c4",
+    runColorExpr,
+  ];
+  const isBlackRun: unknown = ["==", runColorExpr, "#15191e"];
+
+  switch (id) {
+    case "background":
+      paint["background-color"] = "#0f1722";
+      break;
+    case "landcover-ice":
+      paint["fill-color"] = "#152336";
+      break;
+    case "landcover-rock":
+      paint["fill-color"] = "#1a222d";
+      paint["fill-opacity"] = 0.85;
+      break;
+    case "landuse-settlement":
+      paint["fill-color"] = "#182230";
+      break;
+    case "landcover-wood":
+      paint["fill-color"] = "#132623";
+      paint["fill-outline-color"] = "#1c3631";
+      paint["fill-opacity"] = 0.88;
+      break;
+    case "hillshade":
+      paint["hillshade-exaggeration"] = 0.55;
+      paint["hillshade-shadow-color"] = "#050a11";
+      paint["hillshade-highlight-color"] = "#364d68";
+      paint["hillshade-accent-color"] = "#1f3045";
+      break;
+    case "water":
+      paint["fill-color"] = "#143456";
+      break;
+    case "waterway":
+      paint["line-color"] = "#1c4a78";
+      break;
+    case "roads-casing":
+      paint["line-color"] = "#090e16";
+      break;
+    case "roads":
+      paint["line-color"] = "#2b394a";
+      break;
+    case "buildings":
+      paint["fill-color"] = "#202b3a";
+      paint["fill-outline-color"] = "#2e3d52";
+      break;
+    case "peaks":
+      paint["text-color"] = "#a7bed6";
+      paint["text-halo-color"] = "rgba(15,23,34,0.92)";
+      paint["text-halo-width"] = 1.6;
+      break;
+    case "places":
+      paint["text-color"] = "#dbe6f2";
+      paint["text-halo-color"] = "rgba(15,23,34,0.92)";
+      paint["text-halo-width"] = 1.8;
+      break;
+    case "run-areas":
+      paint["fill-color"] = darkRunColor;
+      paint["fill-opacity"] = 0.22;
+      break;
+    case "run-selected-glow":
+      paint["line-color"] = ["case", isBlackRun, "#d2ddeb", darkRunColor];
+      paint["line-opacity"] = 0.65;
+      break;
+    case "run-casing":
+      // Zwarte pistes krijgen een lichte rand op de donkere kaart zodat ze altijd scherp afsteken.
+      paint["line-color"] = ["case", isBlackRun, "#d2ddeb", "#090f17"];
+      paint["line-opacity"] = 0.94;
+      break;
+    case "run-lines":
+    case "run-lines-dashed":
+    case "run-lines-tour":
+      paint["line-color"] = darkRunColor;
+      break;
+    case "run-labels":
+      paint["text-color"] = ["case", isBlackRun, "#f1f5f9", darkRunColor];
+      paint["text-halo-color"] = "#090f17";
+      paint["text-halo-width"] = 2.0;
+      break;
+    case "lift-casing":
+      paint["line-color"] = "#090f17";
+      paint["line-opacity"] = 0.92;
+      break;
+    case "lift-selected-glow":
+      paint["line-color"] = "#94a3b8";
+      paint["line-opacity"] = 0.55;
+      break;
+    case "lift-lines":
+      paint["line-color"] = "#d0dae6";
+      break;
+    case "stations":
+      paint["circle-color"] = "#111924";
+      paint["circle-stroke-color"] = "#d0dae6";
+      paint["circle-stroke-width"] = 1.7;
+      break;
+    case "lift-labels":
+      paint["text-color"] = "#e2e8f0";
+      paint["text-halo-color"] = "#090f17";
+      paint["text-halo-width"] = 2.0;
+      break;
+    case "world-clusters":
+      paint["circle-color"] = "#162335";
+      paint["circle-stroke-color"] = "#7fb3f5";
+      paint["circle-stroke-width"] = 1.7;
+      break;
+    case "world-cluster-count":
+      paint["text-color"] = "#eff6ff";
+      break;
+    case "world-points":
+      paint["circle-color"] = "#60a5fa";
+      paint["circle-stroke-color"] = "#0b111a";
+      paint["circle-stroke-width"] = 1.6;
+      break;
+    case "world-labels":
+      paint["text-color"] = "#e4eef9";
+      paint["text-halo-color"] = "#090f17";
+      paint["text-halo-width"] = 1.8;
+      break;
+    default:
+      break;
+  }
+
+  return { ...raw, paint };
+}
+
 /**
  * Volledige MapLibre-stijl voor iOS met alle lege GeoJSON-bronnen en lagen al in de juiste z-volgorde.
  * MapLibre Native parseert alle expressies, filters, halo's en clustering rechtstreeks in C++.
  */
-function fullNativeMapStyleJson(rc: RunConvention): string {
+function fullNativeMapStyleJson(rc: RunConvention, dark = false): string {
   const base = baseStyle("", DEM_TILE_URL);
   const sources: Record<string, unknown> = { ...base.sources };
   delete sources.contours;
@@ -215,68 +392,118 @@ function fullNativeMapStyleJson(rc: RunConvention): string {
 
   const baseLayers = base.layers.filter((l) => !("source" in l) || l.source !== "contours");
   const ski = skiLayers(rc);
+  const runLineLayer = ski.find((l) => l.id === "run-lines") as { paint?: { "line-color"?: unknown } } | undefined;
+  const runColorExpr = runLineLayer?.paint?.["line-color"] ?? "#1f6fd6";
+
   const isLabel = (l: LayerSpecification) => l.type === "symbol" && l.id !== "lift-direction";
   const underPeaks = ski.filter((l) => !isLabel(l));
   const overPeaks = ski.filter((l) => isLabel(l));
 
   const peaksIndex = baseLayers.findIndex((l) => l.id === "peaks");
-  const mergedLayers: unknown[] =
+  const combined: Record<string, unknown>[] = (
     peaksIndex >= 0
       ? [...baseLayers.slice(0, peaksIndex), ...underPeaks, ...baseLayers.slice(peaksIndex), ...overPeaks]
-      : [...baseLayers, ...underPeaks, ...overPeaks];
+      : [...baseLayers, ...underPeaks, ...overPeaks]
+  ) as unknown as Record<string, unknown>[];
 
-  mergedLayers.push(...worldAreaLayers());
+  combined.push(...(worldAreaLayers() as unknown as Record<string, unknown>[]));
+
+  const mergedLayers: unknown[] = dark ? combined.map((l) => toDarkLayer(l, runColorExpr)) : combined;
+
+  const halo = dark ? "#090f17" : "#ffffff";
+  const routeLineColor = dark
+    ? [
+        "match",
+        ["get", "color"],
+        "#232a33",
+        "#e2e8f0",
+        "#15191e",
+        "#cbd5e1",
+        "#1f6fd6",
+        "#3d93ff",
+        "#d8283a",
+        "#ff475a",
+        "#1f9a4b",
+        "#29c765",
+        "#ea7a12",
+        "#ff9633",
+        ["get", "color"],
+      ]
+    : ["get", "color"];
+
   mergedLayers.push(
     {
-      // Icoontjes per soort plek (de app registreert de afbeeldingen "poi-<soort>" uit SF Symbols).
+      // Bergplekken (hutten, restaurants, barren, uitzicht, wc, EHBO): al zichtbaar vanaf gebiedsoverzicht.
       id: "places-dots",
       type: "symbol",
       source: "places",
-      minzoom: 12,
+      minzoom: 10.5,
+      filter: ["==", ["get", "tier"], 1],
       layout: {
         "icon-image": ["get", "icon"],
-        "icon-size": ["interpolate", ["linear"], ["zoom"], 12, 0.62, 14, 0.85, 16, 1],
-        "icon-allow-overlap": ["step", ["zoom"], false, 15, true],
-        "icon-padding": 1,
-        "symbol-sort-key": ["case", ["get", "food"], 0, 1],
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 10.5, 0.56, 12.5, 0.78, 14.5, 0.96, 16, 1.05],
+        "icon-allow-overlap": false,
+        "icon-padding": 4,
+        "symbol-sort-key": ["get", "priority"],
+      },
+    },
+    {
+      // Dal- en serviceplekken (dorpsrestaurants, parkeren, skiverhuur, info, skibus, toppen): bij inzoomen.
+      id: "places-dots-detail",
+      type: "symbol",
+      source: "places",
+      minzoom: 13.4,
+      filter: ["==", ["get", "tier"], 2],
+      layout: {
+        "icon-image": ["get", "icon"],
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 13.4, 0.72, 15, 0.88, 16.5, 1.0],
+        "icon-allow-overlap": false,
+        "icon-padding": 2,
+        "symbol-sort-key": ["get", "priority"],
       },
     },
     {
       id: "places-labels",
       type: "symbol",
       source: "places",
-      minzoom: 14,
+      minzoom: 13.8,
+      filter: ["!=", ["get", "name"], ""],
       layout: {
         "text-field": ["get", "name"],
         "text-font": ["Noto Sans Regular"],
         "text-size": 11,
-        "text-offset": [0, 1.3],
+        "text-offset": [0, 1.35],
         "text-anchor": "top",
         "text-max-width": 8,
         "text-optional": true,
+        "symbol-sort-key": ["get", "priority"],
       },
-      paint: { "text-color": "#3e4a59", "text-halo-color": "#ffffff", "text-halo-width": 1.5 },
+      paint: {
+        "text-color": dark ? "#e2ebf5" : "#3e4a59",
+        "text-halo-color": halo,
+        "text-halo-width": dark ? 1.8 : 1.5,
+      },
     },
     {
       id: "track-casing",
       type: "line",
       source: "track",
       layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": "#ffffff", "line-width": 6 },
+      paint: { "line-color": halo, "line-width": 6 },
     },
     {
       id: "track-line",
       type: "line",
       source: "track",
       layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": "#7a3e9d", "line-width": 3.5 },
+      paint: { "line-color": dark ? "#b77ef0" : "#7a3e9d", "line-width": 3.5 },
     },
     {
       id: "route-casing",
       type: "line",
       source: "route-lines",
       layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": "#ffffff", "line-width": 10, "line-opacity": 0.95 },
+      paint: { "line-color": halo, "line-width": 10, "line-opacity": 0.95 },
     },
     {
       id: "route-line",
@@ -284,7 +511,7 @@ function fullNativeMapStyleJson(rc: RunConvention): string {
       source: "route-lines",
       filter: ["!=", ["get", "kind"], "walk"],
       layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": ["get", "color"], "line-width": ["case", ["get", "active"], 7, 5] },
+      paint: { "line-color": routeLineColor, "line-width": ["case", ["get", "active"], 7, 5] },
     },
     {
       id: "route-walk",
@@ -292,13 +519,13 @@ function fullNativeMapStyleJson(rc: RunConvention): string {
       source: "route-lines",
       filter: ["==", ["get", "kind"], "walk"],
       layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": "#526478", "line-width": 4, "line-dasharray": [1, 1.6] },
+      paint: { "line-color": dark ? "#94a3b8" : "#526478", "line-width": 4, "line-dasharray": [1, 1.6] },
     },
     {
       id: "route-points",
       type: "circle",
       source: "route-points",
-      paint: { "circle-radius": 8, "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 },
+      paint: { "circle-radius": 8, "circle-color": ["get", "color"], "circle-stroke-color": halo, "circle-stroke-width": 3 },
     },
     {
       id: "family-dots",
@@ -309,7 +536,7 @@ function fullNativeMapStyleJson(rc: RunConvention): string {
         "circle-radius": 9,
         "circle-color": ["get", "color"],
         "circle-opacity": ["case", ["get", "stale"], 0.45, 1],
-        "circle-stroke-color": "#ffffff",
+        "circle-stroke-color": halo,
         "circle-stroke-width": 3,
       },
     },
@@ -318,7 +545,7 @@ function fullNativeMapStyleJson(rc: RunConvention): string {
       type: "circle",
       source: "family",
       filter: ["has", "meet"],
-      paint: { "circle-radius": 10, "circle-color": "#d8283a", "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 },
+      paint: { "circle-radius": 10, "circle-color": dark ? "#ff475a" : "#d8283a", "circle-stroke-color": halo, "circle-stroke-width": 3 },
     },
     {
       id: "family-labels",
@@ -332,17 +559,299 @@ function fullNativeMapStyleJson(rc: RunConvention): string {
         "text-anchor": "top",
         "text-allow-overlap": true,
       },
-      paint: { "text-color": "#1d3550", "text-halo-color": "#ffffff", "text-halo-width": 2 },
+      paint: { "text-color": dark ? "#e4eef9" : "#1d3550", "text-halo-color": halo, "text-halo-width": 2 },
     },
     {
       id: "profile-cursor",
       type: "circle",
       source: "profile-cursor",
-      paint: { "circle-radius": 7, "circle-color": "#12263c", "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 },
+      paint: {
+        "circle-radius": 7,
+        "circle-color": dark ? "#60a5fa" : "#12263c",
+        "circle-stroke-color": halo,
+        "circle-stroke-width": 3,
+      },
     },
   );
 
   return JSON.stringify({ ...base, sources, layers: mergedLayers });
+}
+
+function lonToTileX(lon: number, zoom: number): number {
+  return Math.floor(((lon + 180) / 360) * (1 << zoom));
+}
+
+function latToTileY(lat: number, zoom: number): number {
+  const rad = (lat * Math.PI) / 180;
+  return Math.floor(((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * (1 << zoom));
+}
+
+function tileCenter(x: number, y: number, zoom: number): [number, number] {
+  const n = 1 << zoom;
+  const lon = ((x + 0.5) / n) * 360 - 180;
+  const latRad = Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / n)));
+  return [lon, (latRad * 180) / Math.PI];
+}
+
+/**
+ * Berekent exact de vectortegels die pistes, liften en stations van het geopende gebied raken
+ * (met ~250 m marge rondom voor dalparkeerplaatsen, skiverhuur en bars), gesorteerd vanuit het midden.
+ */
+function computeAreaPoiTiles(
+  bbox: [number, number, number, number],
+  centerLon: number,
+  centerLat: number,
+  zoom: number,
+  maxTiles: number,
+): { tiles: [number, number, number][]; truncated: boolean } {
+  const seen = new Map<string, [number, number, number]>();
+  const addTile = (x: number, y: number) => {
+    const k = `${x}/${y}`;
+    if (!seen.has(k)) seen.set(k, [zoom, x, y]);
+  };
+
+  if (currentData && bbox.length === 4) {
+    const padOuter = 0.005;
+    const minLon = bbox[0] - padOuter;
+    const minLat = bbox[1] - padOuter;
+    const maxLon = bbox[2] + padOuter;
+    const maxLat = bbox[3] + padOuter;
+    const marginLon = 0.003;
+    const marginLat = 0.0022;
+
+    const touch = (lon: number, lat: number) => {
+      if (lon < minLon || lon > maxLon || lat < minLat || lat > maxLat) return;
+      const x0 = lonToTileX(lon - marginLon, zoom);
+      const x1 = lonToTileX(lon + marginLon, zoom);
+      const y0 = latToTileY(lat + marginLat, zoom);
+      const y1 = latToTileY(lat - marginLat, zoom);
+      for (let x = x0; x <= x1; x++) {
+        for (let y = y0; y <= y1; y++) {
+          addTile(x, y);
+        }
+      }
+    };
+
+    for (const f of currentData.runs.features) {
+      const coords = f.geometry.type === "Polygon" ? f.geometry.coordinates[0] : f.geometry.coordinates;
+      for (const [lon, lat] of coords) touch(lon, lat);
+    }
+    for (const f of currentData.lifts.features) {
+      for (const [lon, lat] of f.geometry.coordinates) touch(lon, lat);
+    }
+    for (const f of currentData.stations.features) {
+      const [lon, lat] = f.geometry.coordinates;
+      touch(lon, lat);
+    }
+  }
+
+  let list = seen.size > 0 ? [...seen.values()] : (tileRange(bbox, zoom) as [number, number, number][]);
+  const cos = Math.cos((centerLat * Math.PI) / 180);
+  list = list.sort((a, b) => {
+    const [al, alat] = tileCenter(a[1], a[2], a[0]);
+    const [bl, blat] = tileCenter(b[1], b[2], b[0]);
+    const da = ((al - centerLon) * cos) ** 2 + (alat - centerLat) ** 2;
+    const db = ((bl - centerLon) * cos) ** 2 + (blat - centerLat) ** 2;
+    return da - db;
+  });
+
+  return { tiles: list.slice(0, maxTiles), truncated: list.length > maxTiles };
+}
+
+const PLACE_CLASSES = new Set(["village", "hamlet", "suburb", "quarter", "neighbourhood", "isolated_dwelling", "locality"]);
+
+/**
+ * Extra plekken uit OpenMapTiles-vectortegels die `shared/data/pois.ts` overslaat:
+ * bakkers, supermarkten, skiverhuur/outdoor-winkels, skischolen, skipaskassa's,
+ * bezienswaardigheden en benoemde buurtschappen/gebiedsdelen (zoals Idalpe, Alp Trida, Plein Sud).
+ */
+function extractNativeTilePois(bytes: Uint8Array, z: number, x: number, y: number): NativePoi[] {
+  const base: NativePoi[] = poisFromTile(bytes, z, x, y);
+  const tile = new VectorTile(new PbfReader(bytes));
+  const poiLayer = tile.layers.poi;
+  for (let i = 0; i < (poiLayer?.length ?? 0); i++) {
+    const f = poiLayer!.feature(i);
+    if (f.type !== 1) continue;
+    const p = f.properties as Record<string, string | number | boolean>;
+    const cls = String(p.class ?? "");
+    const sub = String(p.subclass ?? "");
+    const name = String(p.name ?? "").trim();
+
+    let extraKind: string | null = null;
+    if (cls === "bakery" || sub === "bakery" || sub === "ice_cream") extraKind = "cafe";
+    else if (sub === "biergarten") extraKind = "bar";
+    else if (sub === "food_court") extraKind = "restaurant";
+    else if (
+      (cls === "shop" && (sub === "outdoor" || sub === "rental" || sub === "ski_rental" || sub === "convenience")) ||
+      cls === "grocery" ||
+      cls === "skiing"
+    ) {
+      extraKind = "shop";
+    } else if (cls === "shop" && sub === "ticket") {
+      extraKind = "info";
+    } else if (cls === "attraction" && sub === "attraction" && name) {
+      extraKind = "viewpoint";
+    }
+
+    if (!extraKind) continue;
+    const [lon, lat] = (f.toGeoJSON(x, y, z).geometry as GeoJSON.Point).coordinates;
+    const fallbackLabel = POI_KINDS[extraKind as keyof typeof POI_KINDS]?.label ?? "Plek";
+    base.push({ id: `${extraKind}:x:${f.id ?? `${z}/${x}/${y}/${i}`}`, name: name || fallbackLabel, kind: extraKind, lon, lat });
+  }
+
+  const placeLayer = tile.layers.place;
+  for (let i = 0; i < (placeLayer?.length ?? 0); i++) {
+    const f = placeLayer!.feature(i);
+    if (f.type !== 1) continue;
+    const p = f.properties as Record<string, string | number>;
+    const cls = String(p.class ?? "");
+    const name = String(p.name ?? "").trim();
+    if (!name || !PLACE_CLASSES.has(cls)) continue;
+    const [lon, lat] = (f.toGeoJSON(x, y, z).geometry as GeoJSON.Point).coordinates;
+    base.push({ id: `place:${f.id ?? `${z}/${x}/${y}/${i}`}`, name, kind: "place", lon, lat });
+  }
+
+  return base;
+}
+
+const normPoi = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/ß/g, "ss")
+    .replace(/ø/g, "o")
+    .replace(/ł/g, "l")
+    .replace(/æ/g, "ae")
+    .replace(/œ/g, "oe")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/['’`´]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+const expandPoiUmlauts = (s: string) =>
+  normPoi(s.normalize("NFC").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue"));
+
+/** Alpiene fonetische vereenvoudiging voor spelfouten zoals "taja" <-> "thaya" en "hoell" <-> "höll". */
+const alpineFold = (s: string) =>
+  normPoi(s)
+    .replace(/ae/g, "a")
+    .replace(/oe/g, "o")
+    .replace(/ue/g, "u")
+    .replace(/th/g, "t")
+    .replace(/ph/g, "f")
+    .replace(/ck/g, "k")
+    .replace(/[yj]/g, "i");
+
+function editDistanceAtMost1(a: string, b: string): boolean {
+  const la = a.length;
+  const lb = b.length;
+  if (Math.abs(la - lb) > 1) return false;
+  if (a === b) return true;
+  let i = 0;
+  const min = Math.min(la, lb);
+  while (i < min && a.charCodeAt(i) === b.charCodeAt(i)) i++;
+  if (la === lb) {
+    let j = i + 1;
+    while (j < la && a.charCodeAt(j) === b.charCodeAt(j)) j++;
+    if (j === la) return true;
+    if (i + 1 < la && a.charCodeAt(i) === b.charCodeAt(i + 1) && a.charCodeAt(i + 1) === b.charCodeAt(i)) {
+      let k = i + 2;
+      while (k < la && a.charCodeAt(k) === b.charCodeAt(k)) k++;
+      return k === la;
+    }
+    return false;
+  }
+  const longer = la > lb ? a : b;
+  const shorter = la > lb ? b : a;
+  for (let j = i; j < shorter.length; j++) {
+    if (longer.charCodeAt(j + 1) !== shorter.charCodeAt(j)) return false;
+  }
+  return true;
+}
+
+const EXTRA_KIND_WORDS: Record<string, string[]> = {
+  cafe: ["bakker", "bakkerij", "boulangerie", "brood", "ijs"],
+  shop: ["supermarkt", "spar", "boodschappen", "skischool", "skiles", "materiaal", "huur"],
+  info: ["skipas", "kassa", "ticket", "pas"],
+  place: ["dorp", "buurtschap", "gehucht", "gebiedsdeel"],
+};
+
+function searchNativePois(pois: NativePoi[], query: string, limit: number, from: [number, number] | null): NativePoi[] {
+  const knownPois = pois.filter((p) => p.kind in POI_KINDS) as Poi[];
+  const baseHits: NativePoi[] = searchPois(knownPois, query, limit, from);
+
+  const q = normPoi(query);
+  if (q.length < 2) return baseHits;
+
+  const seen = new Set(baseHits.map((p) => p.id));
+  const qExp = expandPoiUmlauts(query);
+  const qFold = alpineFold(query);
+  const qTerms = q.split(" ").filter(Boolean);
+  const qFoldTerms = qFold.split(" ").filter(Boolean);
+
+  const extraMatchedKinds = new Set<string>();
+  for (const [kind, words] of Object.entries(EXTRA_KIND_WORDS)) {
+    if (words.some((w) => (q.length >= 3 ? w.startsWith(q) : w === q))) {
+      extraMatchedKinds.add(kind);
+    }
+  }
+
+  const extras: { p: NativePoi; s: number; d: number }[] = [];
+  for (const p of pois) {
+    if (seen.has(p.id)) continue;
+    const genericLabel = POI_KINDS[p.kind as keyof typeof POI_KINDS]?.label ?? EXTRA_KIND_LABELS[p.kind];
+    const isGeneric = p.name === genericLabel;
+    const n = isGeneric ? "" : normPoi(p.name);
+    const nExp = isGeneric ? "" : expandPoiUmlauts(p.name);
+    const nFold = isGeneric ? "" : alpineFold(p.name);
+
+    let s = 0;
+    // 1. Directe naamtreffers voor "place" (Idalpe, Samnaun, Plein Sud, ...) en umlaut-expansies (hoell -> höll).
+    if (n) {
+      if (n === q || nExp === qExp || n === qExp || nExp === q) s = 5;
+      else if (n.startsWith(q) || nExp.startsWith(qExp)) s = 4;
+      else if (` ${n}`.includes(` ${q}`) || ` ${nExp}`.includes(` ${qExp}`)) s = 3;
+      else if (n.includes(q) || nExp.includes(qExp)) s = 2;
+      else if (qTerms.length > 1 && qTerms.every((t) => n.includes(t) || nExp.includes(expandPoiUmlauts(t)))) s = 2;
+    }
+
+    // 2. Extra soortwoorden (supermarkt, bakker, skipas, skischool, dorp).
+    if (s === 0 && extraMatchedKinds.has(p.kind)) {
+      s = 2;
+    }
+
+    // 3. Alpiene fonetiek & lichte typfouttolerantie (bijv. "paznauner taja" -> "Paznauner Thaya", "idalpe" -> "Idalp-Panorama").
+    if (s === 0 && nFold && qFold.length >= 3) {
+      const nFoldWords = nFold.split(" ").filter(Boolean);
+      if (nFold === qFold) s = 4;
+      else if (nFold.startsWith(qFold) || ` ${nFold}`.includes(` ${qFold}`)) s = 3;
+      else if (nFold.includes(qFold)) s = 2;
+      else if (
+        qFoldTerms.every(
+          (t) =>
+            nFold.includes(t) ||
+            (t.length >= 4 && nFoldWords.some((w) => editDistanceAtMost1(t, w) || w.startsWith(t.slice(0, -1)))),
+        )
+      ) {
+        s = 1;
+      }
+    }
+
+    if (s > 0) {
+      const d = from ? poiDistanceMeters(p, from) + (p.onSlope ? 0 : 400) : 0;
+      extras.push({ p, s, d });
+    }
+  }
+
+  if (extras.length === 0) return baseHits;
+
+  const valley = (p: NativePoi) => (p.onSlope ? 0 : 1);
+  extras.sort((a, b) => b.s - a.s || (from ? a.d - b.d : valley(a.p) - valley(b.p)) || a.p.name.localeCompare(b.p.name, "nl"));
+
+  // Sterke exacte plek-treffers (bijv. "Idalpe") zetten we vooraan als ze beter matchen dan deeltreffers.
+  const exactPlaces = extras.filter((x) => x.p.kind === "place" && x.s >= 4).map((x) => x.p);
+  const restExtras = extras.filter((x) => !(x.p.kind === "place" && x.s >= 4)).map((x) => x.p);
+  return [...exactPlaces, ...baseHits, ...restExtras].slice(0, limit);
 }
 
 function skiLayersBySourceJson(rc: RunConvention): string {
@@ -546,7 +1055,7 @@ export const SkiCore = {
 
   // Plekken (POIs)
   poisFromTileBase64(base64: string, z: number, x: number, y: number): string {
-    return JSON.stringify(poisFromTile(base64ToBytes(base64), z, x, y));
+    return JSON.stringify(extractNativeTilePois(base64ToBytes(base64), z, x, y));
   },
 
   dedupePois(poisJson: string): string {
@@ -574,13 +1083,18 @@ export const SkiCore = {
   },
 
   searchPois(poisJson: string, query: string, limit = 40, fromLon: number | null = null, fromLat: number | null = null): string {
-    const pois = JSON.parse(poisJson) as Poi[];
+    const pois = JSON.parse(poisJson) as NativePoi[];
     const from: [number, number] | null = fromLon !== null && fromLat !== null ? [fromLon, fromLat] : null;
-    return JSON.stringify(searchPois(pois, query, limit, from));
+    return JSON.stringify(searchNativePois(pois, query, limit, from));
   },
 
   poiKindLabel(kind: string): string {
-    return POI_KINDS[kind as keyof typeof POI_KINDS]?.label ?? "Plek";
+    return POI_KINDS[kind as keyof typeof POI_KINDS]?.label ?? EXTRA_KIND_LABELS[kind] ?? "Plek";
+  },
+
+  areaPoiTiles(bboxJson: string, centerLon: number, centerLat: number, zoom = 14, maxTiles = 160): string {
+    const bbox = JSON.parse(bboxJson) as [number, number, number, number];
+    return JSON.stringify(computeAreaPoiTiles(bbox, centerLon, centerLat, zoom, maxTiles));
   },
 
   // Kaartstijl & GeoJSON-bronnen voor MapLibre Native
@@ -588,8 +1102,8 @@ export const SkiCore = {
     return nativeBaseStyleJson();
   },
 
-  fullNativeMapStyle(rc: RunConvention): string {
-    return fullNativeMapStyleJson(rc);
+  fullNativeMapStyle(rc: RunConvention, dark = false): string {
+    return fullNativeMapStyleJson(rc, !!dark);
   },
 
   clearLoadedArea(): void {
@@ -643,24 +1157,41 @@ export const SkiCore = {
   },
 
   placesGeoJSON(poisJson: string, areaId: string | null = null): string {
-    const pois = JSON.parse(poisJson) as Poi[];
+    const pois = JSON.parse(poisJson) as NativePoi[];
     return JSON.stringify({
       type: "FeatureCollection",
       features: pois
         .filter((p) => SHOWN_PLACES.has(p.kind))
-        .map((p) => ({
-          type: "Feature",
-          geometry: { type: "Point", coordinates: [p.lon, p.lat] },
-          properties: {
-            id: p.id,
-            name: p.name !== POI_KINDS[p.kind]?.label ? p.name : "",
-            kind: p.kind,
-            icon: `poi-${p.kind}`,
-            area: areaId ?? "",
-            color: PLACE_COLORS[p.kind] ?? "#526478",
-            food: p.kind === "restaurant" || p.kind === "hut" || p.kind === "cafe" || p.kind === "bar",
-          },
-        })),
+        .map((p) => {
+          const defaultLabel = POI_KINDS[p.kind as keyof typeof POI_KINDS]?.label;
+          const displayName = p.name !== defaultLabel ? p.name : "";
+          const isFood = FOOD_PLACES.has(p.kind);
+          const isMountain = MOUNTAIN_PLACES.has(p.kind) && p.onSlope !== false;
+          const tier = isMountain ? 1 : 2;
+          let priority = 4;
+          if (isMountain) {
+            priority = isFood ? (displayName ? 0 : 2) : 1;
+          } else if (isFood || p.kind === "medical" || p.kind === "toilets") {
+            priority = 2;
+          } else if (p.kind === "parking" || p.kind === "shop" || p.kind === "viewpoint") {
+            priority = 3;
+          }
+          return {
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [p.lon, p.lat] },
+            properties: {
+              id: p.id,
+              name: displayName,
+              kind: p.kind,
+              icon: `poi-${p.kind}`,
+              area: areaId ?? "",
+              color: PLACE_COLORS[p.kind] ?? "#526478",
+              food: isFood,
+              tier,
+              priority,
+            },
+          };
+        }),
     });
   },
 

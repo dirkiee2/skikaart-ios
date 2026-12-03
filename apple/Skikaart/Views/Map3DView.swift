@@ -76,7 +76,7 @@ struct Map3DView: View {
         }
         .task {
             guard html == nil else { return }
-            let images = Map3DPage.imageDataURLs()
+            let images = Map3DPage.imageDataURLs(dark: presentation.isDark)
             let presentation = presentation
             let page = await Task.detached(priority: .userInitiated) {
                 Map3DPage.html(for: presentation, images: images)
@@ -97,14 +97,15 @@ enum Map3DPage {
 
     /// Kaartafbeeldingen (liftpijl en plek-icoontjes) als data-URL's, op schaal 3.
     @MainActor
-    static func imageDataURLs() -> [String: String] {
+    static func imageDataURLs(dark: Bool) -> [String: String] {
         var out: [String: String] = [:]
         for kind in PoiMapIcons.kinds {
-            if let png = PoiMapIcons.image(for: kind).pngData() {
+            if let png = PoiMapIcons.image(for: kind, dark: dark).pngData() {
                 out["poi-\(kind)"] = "data:image/png;base64,\(png.base64EncodedString())"
             }
         }
-        if let arrow = UIImage(named: "lift-arrow"), let png = arrow.pngData() {
+        let arrow = PoiMapIcons.liftArrowImage(dark: dark)
+        if let png = arrow.pngData() {
             out["lift-arrow"] = "data:image/png;base64,\(png.base64EncodedString())"
             out["__scale_lift-arrow"] = "\(Int(arrow.scale))"
         }
@@ -162,7 +163,20 @@ enum Map3DPage {
         }
         // `</` mag niet letterlijk in een <script>-blok staan.
         let safeStyle = style.replacingOccurrences(of: "</", with: "<\\/")
+        let bg = presentation.isDark ? "#0f1722" : "#f2f5f8"
+        let darkCss = presentation.isDark
+            ? """
+              .maplibregl-ctrl-group { background: rgba(20, 28, 40, 0.88); box-shadow: 0 2px 10px rgba(0,0,0,0.45); }
+              .maplibregl-ctrl-group button + button { border-top-color: rgba(255,255,255,0.14); }
+              .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(1) brightness(1.15); }
+              .maplibregl-ctrl-attrib { background: rgba(20, 28, 40, 0.82); color: #dbe6f2; }
+              .maplibregl-ctrl-attrib a { color: #93c5fd; }
+              .maplibregl-ctrl-attrib-button { filter: invert(1); }
+              """
+            : ""
         return template
+            .replacingOccurrences(of: "__BG__", with: bg)
+            .replacingOccurrences(of: "__DARK_CSS__", with: darkCss)
             .replacingOccurrences(of: "__CAMERA__", with: cameraJSON)
             .replacingOccurrences(of: "__IMAGES__", with: imagesJSON)
             .replacingOccurrences(of: "__STYLE__", with: safeStyle)
@@ -175,8 +189,9 @@ enum Map3DPage {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
     <style>
-      html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #f2f5f8; overflow: hidden; }
+      html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: __BG__; overflow: hidden; }
       .maplibregl-ctrl-bottom-right { margin-bottom: 24px; }
+      __DARK_CSS__
     </style>
     </head>
     <body>

@@ -197,6 +197,11 @@ public struct Poi: Codable, Sendable, Equatable, Identifiable {
     public let near: String?
 }
 
+public struct PoiTilePlan: Codable, Sendable, Equatable {
+    public let tiles: [[Int]]
+    public let truncated: Bool
+}
+
 public struct DifficultyStyleInfo: Codable, Sendable, Equatable {
     public let color: String
     public let shape: String

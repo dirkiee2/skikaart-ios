@@ -6,7 +6,10 @@ struct SheetSearchHeader: View {
     @FocusState private var isFocused: Bool
 
     private var prompt: String {
-        model.activeArea != nil ? "Zoek piste, lift, hut of gebied" : "Zoek skigebied of dorp"
+        if model.activeArea != nil {
+            return "Zoek piste, lift, hut of plek"
+        }
+        return model.hasBrowsePois ? "Zoek skigebied, dorp of hut" : "Zoek skigebied of dorp"
     }
 
     var body: some View {
@@ -145,6 +148,7 @@ struct SearchResultsList: View {
                                 PoiListRow(poi: poi)
                             }
                             .tint(.primary)
+                            .accessibilityIdentifier("search.poi.\(poi.name)")
                         }
                     }
                 }
