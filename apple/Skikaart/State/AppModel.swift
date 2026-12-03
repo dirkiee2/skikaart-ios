@@ -569,7 +569,7 @@ public final class AppModel {
             zoom = 12.5
         }
         activeMap3D = Map3DPresentation(
-            title: activeArea?.n ?? "3D-kaart",
+            title: activeArea.map { "3D · \($0.n)" } ?? "3D-kaart",
             lon: lon,
             lat: lat,
             zoom: max(6, zoom - 0.3),

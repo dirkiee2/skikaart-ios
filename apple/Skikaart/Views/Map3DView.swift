@@ -63,7 +63,7 @@ struct Map3DView: View {
                     .background { SkikaartColor.snow.ignoresSafeArea() }
                 }
             }
-            .navigationTitle("3D · \(presentation.title)")
+            .navigationTitle(presentation.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -234,7 +234,12 @@ enum Map3DPage {
         map.on("style.load", function () { Object.keys(loaded).forEach(addImage); });
         map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
         var reported = false;
-        map.on("load", function () { reported = true; post("loaded", ""); });
+        map.on("load", function () {
+          reported = true;
+          post("loaded", "");
+          var attrib = document.querySelector(".maplibregl-ctrl-attrib");
+          if (attrib) attrib.classList.remove("maplibregl-compact-show");
+        });
         map.on("error", function (e) { post("log", (e && e.error && e.error.message) || "kaartfout"); });
         setTimeout(function () { if (!reported) { reported = true; post("loaded", ""); } }, 15000);
       });

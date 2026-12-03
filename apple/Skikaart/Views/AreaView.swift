@@ -26,15 +26,18 @@ struct AreaView: View {
 
             Section {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 14) {
-                        Label("\(Int(area.km.rounded())) km piste", systemImage: "figure.skiing.downhill")
-                        Label("\(area.lifts) liften", systemImage: "cablecar.fill")
+                    HStack(spacing: 12) {
+                        Label(String("\(Int(area.km.rounded())) km"), systemImage: "figure.skiing.downhill")
+                            .accessibilityLabel("\(Int(area.km.rounded())) kilometer piste")
+                        Label(String("\(area.lifts) liften"), systemImage: "cablecar.fill")
                         if let bot = area.bot, let top = area.top {
-                            Label("\(Int(bot.rounded()))–\(Int(top.rounded())) m", systemImage: "mountain.2.fill")
-                                .monospacedDigit()
+                            Label(String("\(Int(bot.rounded()))–\(Int(top.rounded())) m"), systemImage: "mountain.2.fill")
+                                .accessibilityLabel("Van \(Int(bot.rounded())) tot \(Int(top.rounded())) meter hoogte")
                         }
                         Spacer(minLength: 0)
                     }
+                    .lineLimit(1)
+                    .monospacedDigit()
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
                     .labelStyle(CompactLabelStyle())
