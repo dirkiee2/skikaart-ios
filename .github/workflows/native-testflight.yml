@@ -81,10 +81,14 @@ jobs:
             <string>automatic</string>
             <key>teamID</key>
             <string>${APPLE_TEAM_ID}</string>
+            <key>manageAppVersionAndBuildNumber</key>
+            <false/>
           </dict>
           </plist>
           EOF
 
+          # Archive zonder dev-ondertekening (anders eist Xcode een geregistreerd testtoestel voor een Development-profiel).
+          # De Cloud-managed Apple Distribution-ondertekening en TestFlight-upload gebeuren in -exportArchive hieronder.
           xcodebuild archive \
             -project apple/Skikaart.xcodeproj \
             -scheme Skikaart \
@@ -93,12 +97,11 @@ jobs:
             -archivePath "$RUNNER_TEMP/Skikaart.xcarchive" \
             -derivedDataPath build-tf \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -n 80
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            2>&1 | tail -n 120
 
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/Skikaart.xcarchive" \
@@ -107,7 +110,8 @@ jobs:
             -allowProvisioningUpdates \
             -authenticationKeyPath "$KEY_PATH" \
             -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -n 80
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            2>&1 | tail -n 120
 
       - name: Tijdelijke API-sleutel opruimen
         if: always()
