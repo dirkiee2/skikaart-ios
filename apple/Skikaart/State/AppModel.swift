@@ -1146,6 +1146,17 @@ public final class AppModel {
                     }
                 }
             }
+        case "kaart":
+            // kaart/<lat>,<lon>,<zoom>[/3d]: kaartbeeld zonder gebied te openen (ook voor schermafdrukken).
+            guard parts.count >= 2 else { return }
+            let nums = parts[1].split(separator: ",").compactMap { Double($0) }
+            guard nums.count >= 2 else { return }
+            issueCamera(.flyTo(lon: nums[1], lat: nums[0], zoom: nums.count >= 3 ? nums[2] : 13, animated: false))
+            sheetDetent = .height(152)
+            if parts.count >= 3, parts[2] == "3d" {
+                try? await Task.sleep(for: .seconds(4))
+                openMap3D()
+            }
         case "skidag":
             if parts.count >= 2, parts[1] == "start" {
                 _ = await track.start(areaId: activeArea?.id, askNotifications: false)

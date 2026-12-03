@@ -29,6 +29,10 @@ struct AreaView: View {
                     HStack(spacing: 14) {
                         Label("\(Int(area.km.rounded())) km piste", systemImage: "figure.skiing.downhill")
                         Label("\(area.lifts) liften", systemImage: "cablecar.fill")
+                        if let bot = area.bot, let top = area.top {
+                            Label("\(Int(bot.rounded()))–\(Int(top.rounded())) m", systemImage: "mountain.2.fill")
+                                .monospacedDigit()
+                        }
                         Spacer(minLength: 0)
                     }
                     .font(.subheadline.weight(.medium))
@@ -452,25 +456,22 @@ struct AreaHeader: View {
         } else {
             parts.append(contentsOf: [area.c, area.r].filter { !$0.isEmpty })
         }
-        if let bot = area.bot, let top = area.top {
-            parts.append("\(Int(bot.rounded()))–\(Int(top.rounded())) m")
-        }
         return parts.joined(separator: " · ")
     }
 
     var body: some View {
         let isFavorite = model.isFavorite(area.id)
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(area.n)
                     .font(.title3.weight(.bold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
                 if !subtitle.isEmpty {
                     Text(subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .monospacedDigit()
                         .lineLimit(1)
                 }
             }

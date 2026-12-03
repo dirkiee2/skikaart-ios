@@ -90,7 +90,7 @@ struct RouteView: View {
                     } label: {
                         Image(systemName: "arrow.up.arrow.down")
                             .font(.system(size: 16, weight: .semibold))
-                            .frame(width: 44, height: 44)
+                            .frame(width: 24, height: 24)
                     }
                     .buttonStyle(.glass)
                     .tint(.primary)
