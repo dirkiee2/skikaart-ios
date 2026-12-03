@@ -3,6 +3,54 @@ import Foundation
 import Observation
 import SwiftUI
 
+public enum AppTab: Hashable, Sendable {
+    case map
+    case track
+    case family
+    case saved
+    case search
+}
+
+public enum MapAppearanceMode: String, CaseIterable, Identifiable, Sendable {
+    case automatic = "Automatisch"
+    case light = "Licht"
+    case dark = "Donker"
+
+    public var id: String { rawValue }
+
+    public var preferredColorScheme: ColorScheme? {
+        switch self {
+        case .automatic: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    public func resolvesDark(systemIsDark: Bool) -> Bool {
+        switch self {
+        case .automatic: return systemIsDark
+        case .light: return false
+        case .dark: return true
+        }
+    }
+}
+
+public struct SavedPlace: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let name: String
+    public let kind: String
+    public let lon: Double
+    public let lat: Double
+    public let ele: Int?
+    public let near: String?
+    public let areaId: String?
+    public let areaName: String?
+
+    public var asPoi: Poi {
+        Poi(id: id, name: name, kind: kind, lon: lon, lat: lat, ele: ele, onSlope: true, near: near)
+    }
+}
+
 public enum SheetDetentKind: Hashable, Sendable {
     case peek
     case medium
@@ -40,8 +88,7 @@ public enum SheetRoute: Hashable, Sendable {
     case poi(id: String)
     case route
     case offline
-    case track
-    case family(inviteCode: String?)
+    case weather
 }
 
 public struct NearbyAreaEntry: Identifiable, Sendable, Equatable {
@@ -157,18 +204,48 @@ public final class AppModel {
     public let offline = OfflineStore()
     public let track = TrackRecorder()
     public let family = FamilyModel()
+    public let skiedRuns = SkiedRunsStore()
+    public let liveActivity = LiveActivityManager()
     private let files = FileStore.shared
     private let areaStore = AreaStore()
     private let placeStore = PlaceStore()
+    private let weatherStore = WeatherStore()
     public private(set) var core: SkiCore?
 
-    // Kaartstijl & bronnen
+    // Tabbladen & modale presentatie (iOS 26 Liquid Glass TabView)
+    public var selectedTab: AppTab = .map
+    public var isMapSheetPresented = false
+    public var isMapLayersPresented = false
+
+    // Kaartstijl, lagen & weergavevoorkeur (#1)
+    nonisolated private static let appearanceKey = "skikaart.appearanceMode"
+    nonisolated private static let layerFoodKey = "skikaart.layer.food"
+    nonisolated private static let layerViewsKey = "skikaart.layer.views"
+    nonisolated private static let layerPracticalKey = "skikaart.layer.practical"
+    nonisolated private static let layerServicesKey = "skikaart.layer.services"
+    nonisolated private static let layerSkiedKey = "skikaart.layer.skiedRuns"
+
+    public var appearanceMode: MapAppearanceMode = {
+        if let raw = UserDefaults.standard.string(forKey: AppModel.appearanceKey),
+           let parsed = MapAppearanceMode(rawValue: raw) {
+            return parsed
+        }
+        return .automatic
+    }()
+    public var showFoodPois: Bool = UserDefaults.standard.object(forKey: AppModel.layerFoodKey) as? Bool ?? true
+    public var showViewPois: Bool = UserDefaults.standard.object(forKey: AppModel.layerViewsKey) as? Bool ?? true
+    public var showPracticalPois: Bool = UserDefaults.standard.object(forKey: AppModel.layerPracticalKey) as? Bool ?? true
+    public var showServicePois: Bool = UserDefaults.standard.object(forKey: AppModel.layerServicesKey) as? Bool ?? true
+    public var showSkiedRunsOnMap: Bool = UserDefaults.standard.object(forKey: AppModel.layerSkiedKey) as? Bool ?? true
+    public var showTrackOnMap = false
+
     public var mapStyleJSON: String = ""
     public var mapStyleRevision: Int = 0
     public var mapSources = MapSourcesSnapshot()
     public var cameraCommand: CameraCommand?
     private var nextCameraId = 1
     public private(set) var isDarkMode = false
+    private var lastSystemIsDark = false
 
     // Gebiedenindex & actief gebied
     public private(set) var areas: [SkiArea] = []
@@ -184,9 +261,21 @@ public final class AppModel {
     public private(set) var pois: [Poi] = []
     public private(set) var isLoadingPlaces = false
 
+    // Weer & sneeuwbericht (#6)
+    public private(set) var activeWeather: WeatherSnapshot?
+    public private(set) var isLoadingWeather = false
+    private var weatherTask: Task<Void, Never>?
+
+    // Automatische piste- & liftherkenning (#3)
+    public private(set) var trackMatches: [String: TrackSegmentMatch] = [:]
+    public private(set) var isMatchingTrack = false
+    private var trackMatchTask: Task<Void, Never>?
+    private var lastMatchedSignature = ""
+
     // UI-staat
     public var areaTab: AreaTab = .runs
     public var colorFilterHex: String?
+    public var skiedRunFilter: SkiedRunFilter = .all
     public var placeFilter: PlaceFilter?
     public var selectedKey: String?
     public var sheetDetent: PresentationDetent = .medium
@@ -209,11 +298,19 @@ public final class AppModel {
     private static let browseMinZoom = 10.0
     private static let browsePlacesMinZoom = 11.5
 
-    // Mijn skigebieden: favorieten en recent bekeken (in UserDefaults)
+    // Mijn skigebieden en favoriete hutten/plekken (in UserDefaults)
     nonisolated private static let favoritesKey = "skikaart.favoriteAreaIds"
     nonisolated private static let recentsKey = "skikaart.recentAreaIds"
+    nonisolated private static let favoritePlacesKey = "skikaart.favoritePlaces"
     public private(set) var favoriteAreaIds: [String] = UserDefaults.standard.stringArray(forKey: AppModel.favoritesKey) ?? []
     public private(set) var recentAreaIds: [String] = UserDefaults.standard.stringArray(forKey: AppModel.recentsKey) ?? []
+    public private(set) var favoritePlaces: [SavedPlace] = {
+        guard let data = UserDefaults.standard.data(forKey: AppModel.favoritePlacesKey),
+              let decoded = try? JSONDecoder().decode([SavedPlace].self, from: data) else {
+            return []
+        }
+        return decoded
+    }()
 
     // Routeplanner & "Waar ben ik?"
     public var routeDraft = RouteDraft()
@@ -243,9 +340,21 @@ public final class AppModel {
         !browsePois.isEmpty
     }
 
+    public var searchPrompt: String {
+        if activeArea != nil {
+            return "Zoek piste, lift, hut of skigebied"
+        }
+        return hasBrowsePois ? "Zoek skigebied, dorp of hut" : "Zoek skigebied of dorp"
+    }
+
+    public func area(byId id: String) -> SkiArea? {
+        areasById[id]
+    }
+
     public func poi(byId id: String) -> Poi? {
         if let found = pois.first(where: { $0.id == id }) { return found }
         if let found = browsePois.first(where: { $0.id == id }) { return found }
+        if let saved = favoritePlaces.first(where: { $0.id == id }) { return saved.asPoi }
         if selectedPoiCache?.id == id { return selectedPoiCache }
         return nil
     }
@@ -258,16 +367,33 @@ public final class AppModel {
 
     public func bootstrap(initialTarget: String?, isDark: Bool = false) async {
         do {
-            self.isDarkMode = isDark
+            self.lastSystemIsDark = isDark
+            let effectiveDark = appearanceMode.resolvesDark(systemIsDark: isDark)
+            self.isDarkMode = effectiveDark
             let skiCore = try SkiCore()
             self.core = skiCore
-            self.mapStyleJSON = try await skiCore.fullNativeMapStyleJSON(convention: .europe, dark: isDark)
+            self.mapStyleJSON = try await skiCore.fullNativeMapStyleJSON(convention: .europe, dark: effectiveDark)
             self.mapStyleRevision += 1
 
             track.onRecordedPoint = { [weak self] point in
                 self?.family.handleTrackedPoint(point)
             }
+            track.onStatsChanged = { [weak self] in
+                self?.handleTrackStatsChanged()
+            }
+            SkiDayIntentRouter.shared.handler = { [weak self] action in
+                guard let self else { return }
+                switch action {
+                case .startSkiDay:
+                    _ = await self.startSkiDay(askNotifications: true)
+                    self.openTrack()
+                case .stopSkiDay:
+                    self.stopSkiDay()
+                }
+            }
+
             await offline.loadRecords()
+            await skiedRuns.load()
             await track.loadInitialState()
             await family.loadInitialState()
             syncFamilyOverlay()
@@ -287,6 +413,17 @@ public final class AppModel {
             if let vp = viewport {
                 handleViewportChange(vp)
             }
+            handleTrackStatsChanged()
+
+            if let pending = SkiDayIntentRouter.shared.consumePending() {
+                switch pending {
+                case .startSkiDay:
+                    _ = await startSkiDay(askNotifications: true)
+                    openTrack()
+                case .stopSkiDay:
+                    stopSkiDay()
+                }
+            }
 
             if let initialTarget, !initialTarget.isEmpty {
                 await handleDeepLink(initialTarget)
@@ -297,7 +434,20 @@ public final class AppModel {
         }
     }
 
-    public func setDarkMode(_ dark: Bool) {
+    public func setSystemDarkMode(_ systemIsDark: Bool) {
+        lastSystemIsDark = systemIsDark
+        applyEffectiveDarkMode()
+    }
+
+    public func setAppearanceMode(_ mode: MapAppearanceMode) {
+        guard appearanceMode != mode else { return }
+        appearanceMode = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: Self.appearanceKey)
+        applyEffectiveDarkMode()
+    }
+
+    private func applyEffectiveDarkMode() {
+        let dark = appearanceMode.resolvesDark(systemIsDark: lastSystemIsDark)
         guard isDarkMode != dark else { return }
         isDarkMode = dark
         guard let core else { return }
@@ -307,6 +457,69 @@ public final class AppModel {
             guard self.isDarkMode == dark else { return }
             self.mapStyleJSON = updated
             self.mapStyleRevision += 1
+        }
+    }
+
+    public func setPoiLayerVisibility(food: Bool? = nil, views: Bool? = nil, practical: Bool? = nil, services: Bool? = nil) {
+        if let food {
+            showFoodPois = food
+            UserDefaults.standard.set(food, forKey: Self.layerFoodKey)
+        }
+        if let views {
+            showViewPois = views
+            UserDefaults.standard.set(views, forKey: Self.layerViewsKey)
+        }
+        if let practical {
+            showPracticalPois = practical
+            UserDefaults.standard.set(practical, forKey: Self.layerPracticalKey)
+        }
+        if let services {
+            showServicePois = services
+            UserDefaults.standard.set(services, forKey: Self.layerServicesKey)
+        }
+        Task { await refreshPlacesSource() }
+    }
+
+    public func setShowSkiedRunsOnMap(_ enabled: Bool) {
+        guard showSkiedRunsOnMap != enabled else { return }
+        showSkiedRunsOnMap = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.layerSkiedKey)
+        Task { await refreshSkiedRunsSource() }
+    }
+
+    public func setShowTrackOnMap(_ enabled: Bool) {
+        showTrackOnMap = enabled
+        if enabled {
+            syncTrackOverlay()
+        } else {
+            clearTrackOverlay()
+        }
+    }
+
+    public func mapShowsPoi(kind: String) -> Bool {
+        switch kind {
+        case "restaurant", "hut", "cafe", "bar":
+            return showFoodPois
+        case "viewpoint", "peak":
+            return showViewPois
+        case "toilets", "medical", "shelter":
+            return showPracticalPois
+        case "parking", "shop", "info", "bus", "atm":
+            return showServicePois
+        default:
+            return true
+        }
+    }
+
+    public func handleTabChanged(to tab: AppTab) {
+        if tab != .map {
+            isMapSheetPresented = false
+            isMapLayersPresented = false
+        }
+        if tab == .search {
+            isSearchActive = true
+        } else {
+            isSearchActive = false
         }
     }
 
@@ -320,6 +533,7 @@ public final class AppModel {
     ) {
         activeLoadTask?.cancel()
         placesTask?.cancel()
+        weatherTask?.cancel()
         rememberRecent(area.id)
         browsePlacesAreaId = nil
         browsePois = []
@@ -327,6 +541,7 @@ public final class AppModel {
         let previousId = activeArea?.id
         activeArea = area
         colorFilterHex = nil
+        skiedRunFilter = .all
         placeFilter = nil
         activeAreaPoisTruncated = false
         selectedKey = nil
@@ -337,8 +552,15 @@ public final class AppModel {
         searchQuery = ""
         isLoadingArea = true
         isLoadingPlaces = true
+        selectedTab = .map
         sheetDetent = detent
         navPath = []
+        isMapSheetPresented = true
+
+        if previousId != area.id {
+            activeWeather = nil
+        }
+        loadWeatherForActiveArea(area, forceRefresh: false)
 
         if fitCamera {
             issueCamera(.fitBounds(area.b, animated: animated))
@@ -401,6 +623,11 @@ public final class AppModel {
 
                 self.activeEntries = entries
                 await self.rebuildSkiSources()
+                await self.refreshSkiedRunsSource()
+                if !self.track.timelineSegments.isEmpty {
+                    self.lastMatchedSignature = ""
+                    self.scheduleTrackMatching()
+                }
 
                 if previousId != area.id {
                     self.pois = []
@@ -416,7 +643,7 @@ public final class AppModel {
                     self.activeAreaPoisTruncated = result.truncated
                     self.isLoadingPlaces = false
                     await self.refreshPlacesSource()
-                    if self.isSearchActive && !self.searchQuery.isEmpty {
+                    if !self.searchQuery.isEmpty {
                         self.updateSearch(query: self.searchQuery)
                     }
                     if result.truncated, let vp = self.viewport, vp.zoom >= 12.0 {
@@ -435,14 +662,18 @@ public final class AppModel {
     public func closeArea() {
         activeLoadTask?.cancel()
         placesTask?.cancel()
+        weatherTask?.cancel()
         activeArea = nil
         activeAreaPlaceText = ""
         activeComposition = []
+        activeWeather = nil
+        isLoadingWeather = false
         nearbyAreas = []
         runs = []
         lifts = []
         pois = []
         colorFilterHex = nil
+        skiedRunFilter = .all
         placeFilter = nil
         activeAreaPoisTruncated = false
         selectedKey = nil
@@ -450,6 +681,7 @@ public final class AppModel {
         isLoadingArea = false
         isLoadingPlaces = false
         navPath = []
+        isMapSheetPresented = false
         sheetDetent = .medium
 
         activeEntries = []
@@ -457,6 +689,7 @@ public final class AppModel {
         Task {
             try? await core?.clearLoadedArea()
             await rebuildSkiSources()
+            await refreshSkiedRunsSource()
             await refreshPlacesSource()
             await refreshWorldAreasSource()
             if let vp = viewport {
@@ -614,7 +847,8 @@ public final class AppModel {
 
     private func refreshPlacesSource() async {
         guard let core else { return }
-        let list = activeArea != nil ? pois : browsePois
+        let rawList = activeArea != nil ? pois : browsePois
+        let list = rawList.filter { mapShowsPoi(kind: $0.kind) }
         let areaId = activeArea?.id ?? browsePlacesAreaId
         var geo = MapSourcesSnapshot.emptyGeoJSON
         if !list.isEmpty, let made = try? await core.placesGeoJSON(list, areaId: areaId) {
@@ -623,6 +857,21 @@ public final class AppModel {
         if mapSources.placesJSON != geo {
             mapSources.placesJSON = geo
             mapSources.placesRev += 1
+        }
+    }
+
+    public func refreshSkiedRunsSource() async {
+        guard let core else { return }
+        var geo = MapSourcesSnapshot.emptyGeoJSON
+        if showSkiedRunsOnMap, let areaId = activeArea?.id {
+            let keys = skiedRuns.skiedKeys(in: areaId)
+            if !keys.isEmpty, let made = try? await core.skiedRunsGeoJSON(keys: keys) {
+                geo = made
+            }
+        }
+        if mapSources.skiedRunsJSON != geo {
+            mapSources.skiedRunsJSON = geo
+            mapSources.skiedRunsRev += 1
         }
     }
 
@@ -649,7 +898,7 @@ public final class AppModel {
         b.count == 4 && lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3]
     }
 
-    // MARK: - Mijn skigebieden (favorieten, offline, recent)
+    // MARK: - Mijn skigebieden & bewaarde plekken (favorieten, offline, recent)
 
     public func isFavorite(_ areaId: String) -> Bool {
         favoriteAreaIds.contains(areaId)
@@ -662,6 +911,59 @@ public final class AppModel {
             favoriteAreaIds.insert(areaId, at: 0)
         }
         UserDefaults.standard.set(favoriteAreaIds, forKey: Self.favoritesKey)
+    }
+
+    public var favoriteAreas: [SkiArea] {
+        favoriteAreaIds.compactMap { areasById[$0] }
+    }
+
+    public func isFavoritePlace(_ poiId: String) -> Bool {
+        favoritePlaces.contains { $0.id == poiId }
+    }
+
+    public func toggleFavoritePlace(_ poi: Poi) {
+        if let idx = favoritePlaces.firstIndex(where: { $0.id == poi.id }) {
+            favoritePlaces.remove(at: idx)
+        } else {
+            let saved = SavedPlace(
+                id: poi.id,
+                name: poi.name,
+                kind: poi.kind,
+                lon: poi.lon,
+                lat: poi.lat,
+                ele: poi.ele,
+                near: poi.near,
+                areaId: activeArea?.id,
+                areaName: activeArea?.n
+            )
+            favoritePlaces.insert(saved, at: 0)
+        }
+        persistFavoritePlaces()
+    }
+
+    public func removeFavoritePlace(id: String) {
+        favoritePlaces.removeAll { $0.id == id }
+        persistFavoritePlaces()
+    }
+
+    public func openSavedPlace(_ place: SavedPlace) {
+        selectedTab = .map
+        let poi = place.asPoi
+        if let areaId = place.areaId, activeArea?.id != areaId, let area = areasById[areaId] {
+            openArea(area, fitCamera: false)
+            Task { [weak self] in
+                await self?.activeLoadTask?.value
+                self?.selectPoi(poi)
+            }
+        } else {
+            selectPoi(poi)
+        }
+    }
+
+    private func persistFavoritePlaces() {
+        if let data = try? JSONEncoder().encode(favoritePlaces) {
+            UserDefaults.standard.set(data, forKey: Self.favoritePlacesKey)
+        }
     }
 
     private func rememberRecent(_ areaId: String) {
@@ -733,11 +1035,9 @@ public final class AppModel {
     // MARK: - Zoeken
 
     public func openSearch() {
-        if !isSearchActive {
-            preSearchDetent = sheetDetent
-            isSearchActive = true
-        }
-        sheetDetent = .large
+        isMapSheetPresented = false
+        isSearchActive = true
+        selectedTab = .search
         updateSearch(query: searchQuery)
     }
 
@@ -745,7 +1045,9 @@ public final class AppModel {
         isSearchActive = false
         searchQuery = ""
         searchResults = SearchResults()
-        sheetDetent = preSearchDetent
+        if selectedTab == .search {
+            selectedTab = .map
+        }
     }
 
     public func updateSearch(query: String) {
@@ -786,11 +1088,48 @@ public final class AppModel {
         }
     }
 
-    // MARK: - Kleurfilter, plekfilter, selectie & navigatie
+    // MARK: - Kleurfilter, geskiede pistes (#7), plekfilter, selectie & navigatie
+
+    public func isRunSkied(_ runKey: String) -> Bool {
+        guard let areaId = activeArea?.id else { return false }
+        return skiedRuns.isSkied(areaId: areaId, runKey: runKey)
+    }
+
+    public func skiedRunRecord(_ runKey: String) -> SkiedRunRecord? {
+        guard let areaId = activeArea?.id else { return nil }
+        return skiedRuns.record(areaId: areaId, runKey: runKey)
+    }
+
+    public var skiedCountInActiveArea: Int {
+        guard let areaId = activeArea?.id else { return 0 }
+        let knownKeys = Set(runs.map(\.key))
+        return skiedRuns.skiedKeys(in: areaId).filter { knownKeys.contains($0) }.count
+    }
+
+    public func toggleRunSkied(_ runKey: String) {
+        guard let areaId = activeArea?.id else { return }
+        skiedRuns.toggleManual(areaId: areaId, runKey: runKey)
+        Task { await refreshSkiedRunsSource() }
+    }
+
+    public func toggleSkiedRunFilter(_ filter: SkiedRunFilter) {
+        skiedRunFilter = (skiedRunFilter == filter) ? .all : filter
+    }
 
     public var filteredRuns: [RunSummary] {
-        guard let hex = colorFilterHex else { return runs }
-        return runs.filter { $0.colorHex == hex }
+        var list = runs
+        if let hex = colorFilterHex {
+            list = list.filter { $0.colorHex == hex }
+        }
+        switch skiedRunFilter {
+        case .all:
+            break
+        case .skied:
+            list = list.filter { isRunSkied($0.key) }
+        case .todo:
+            list = list.filter { !isRunSkied($0.key) }
+        }
+        return list
     }
 
     /// Relevante plekken voor het tabblad Plekken (hotels & liftstations blijven wél vindbaar via zoeken).
@@ -818,8 +1157,10 @@ public final class AppModel {
         if run.midpoint.count >= 2 {
             issueCamera(.flyTo(lon: run.midpoint[0], lat: run.midpoint[1], zoom: 14.2, animated: true))
         }
+        selectedTab = .map
         sheetDetent = .medium
         navPath = [.run(key: run.key)]
+        isMapSheetPresented = true
     }
 
     public func selectLift(_ lift: LiftSummary) {
@@ -829,8 +1170,10 @@ public final class AppModel {
         if lift.midpoint.count >= 2 {
             issueCamera(.flyTo(lon: lift.midpoint[0], lat: lift.midpoint[1], zoom: 14.2, animated: true))
         }
+        selectedTab = .map
         sheetDetent = .medium
         navPath = [.lift(id: lift.id)]
+        isMapSheetPresented = true
     }
 
     public func selectPoi(_ poi: Poi) {
@@ -839,8 +1182,16 @@ public final class AppModel {
         selectedKey = nil
         selectedPoiCache = poi
         issueCamera(.flyTo(lon: poi.lon, lat: poi.lat, zoom: 15.0, animated: true))
+        selectedTab = .map
         sheetDetent = .medium
         navPath = [.poi(id: poi.id)]
+        isMapSheetPresented = true
+    }
+
+    public func focusMapPoint(lon: Double, lat: Double, zoom: Double = 15.0) {
+        selectedTab = .map
+        isMapSheetPresented = false
+        issueCamera(.flyTo(lon: lon, lat: lat, zoom: zoom, animated: true))
     }
 
     public func fitBounds(_ bbox: [Double], animated: Bool = true) {
@@ -883,8 +1234,10 @@ public final class AppModel {
         routeDraft.mapPickActive = false
         routeDraft.activeLegIndex = nil
         routeDraft.errorMessage = nil
+        selectedTab = .map
         sheetDetent = .medium
         navPath = [.route]
+        isMapSheetPresented = true
         recomputeRouteIfReady()
     }
 
@@ -1084,16 +1437,56 @@ public final class AppModel {
         }
     }
 
-    // MARK: - Offline, Skidag, Familie & 3D
+    // MARK: - Weer & sneeuwbericht (#6)
+
+    public func openWeather() {
+        guard activeArea != nil else { return }
+        selectedTab = .map
+        sheetDetent = .large
+        navPath = [.weather]
+        isMapSheetPresented = true
+    }
+
+    public func refreshActiveWeather(force: Bool = true) {
+        guard let area = activeArea else { return }
+        loadWeatherForActiveArea(area, forceRefresh: force)
+    }
+
+    private func loadWeatherForActiveArea(_ area: SkiArea, forceRefresh: Bool) {
+        weatherTask?.cancel()
+        isLoadingWeather = true
+        weatherTask = Task { [weak self] in
+            guard let self else { return }
+            let fetched = await self.weatherStore.weather(for: area, forceRefresh: forceRefresh)
+            if Task.isCancelled || self.activeArea?.id != area.id { return }
+            self.activeWeather = fetched
+            self.isLoadingWeather = false
+        }
+    }
+
+    // MARK: - Offline, Bewaard, Skidag, Live Activity (#2/#3/#10) & Familie
 
     public func openOffline() {
         isSearchActive = false
+        selectedTab = .map
         sheetDetent = .medium
         navPath = [.offline]
+        isMapSheetPresented = true
+    }
+
+    public func openSaved() {
+        isSearchActive = false
+        isMapSheetPresented = false
+        selectedTab = .saved
     }
 
     public func saveActiveAreaOffline() {
-        guard let area = activeArea, let core else { return }
+        guard let area = activeArea else { return }
+        saveAreaOffline(area)
+    }
+
+    public func saveAreaOffline(_ area: SkiArea) {
+        guard let core else { return }
         Task {
             await offline.saveArea(area, core: core, areaStore: areaStore, placeStore: placeStore, demStore: dem)
         }
@@ -1108,15 +1501,221 @@ public final class AppModel {
 
     public func removeActiveAreaOffline() {
         guard let area = activeArea else { return }
+        removeAreaOffline(area.id)
+    }
+
+    public func removeAreaOffline(_ areaId: String) {
         Task {
-            await offline.removeArea(area.id)
+            await offline.removeArea(areaId)
         }
     }
 
     public func openTrack() {
         isSearchActive = false
-        sheetDetent = .medium
-        navPath = [.track]
+        isMapSheetPresented = false
+        selectedTab = .track
+    }
+
+    @discardableResult
+    public func startSkiDay(askNotifications: Bool = true) async -> TrackStartOutcome {
+        let outcome = await track.start(areaId: activeArea?.id, askNotifications: askNotifications)
+        if outcome != .noPermission {
+            showTrackOnMap = true
+            syncTrackOverlay()
+            let areaName = activeArea?.n ?? resolvedTrackAreaName()
+            liveActivity.start(
+                areaName: areaName,
+                state: makeLiveActivityState(),
+                date: track.selectedDate
+            )
+        }
+        return outcome
+    }
+
+    public func stopSkiDay() {
+        let finalState = makeLiveActivityState()
+        let areaName = activeArea?.n ?? resolvedTrackAreaName()
+        let date = track.selectedDate
+        track.stop()
+        liveActivity.stop(areaName: areaName, finalState: finalState, date: date)
+    }
+
+    private func handleTrackStatsChanged() {
+        if showTrackOnMap || track.isRecording {
+            syncTrackOverlay()
+        }
+        scheduleTrackMatching()
+        syncLiveActivityAndWidget(force: false)
+    }
+
+    public func scheduleTrackMatching() {
+        let segments = track.timelineSegments
+        guard !segments.isEmpty else {
+            trackMatches = [:]
+            lastMatchedSignature = ""
+            return
+        }
+        let targetAreaId = track.selectedDayAreaId ?? activeArea?.id ?? ""
+        let sig = "\(track.selectedDate)|\(targetAreaId)|\(segments.map(\.id).joined(separator: ","))|\(activeArea?.id ?? "")"
+        guard sig != lastMatchedSignature else { return }
+        lastMatchedSignature = sig
+
+        trackMatchTask?.cancel()
+        let payloads = segments.map { seg in
+            TrackSegmentInputPayload(
+                id: seg.id,
+                kind: seg.kind.rawValue,
+                coords: track.sampledCoords(for: seg, maxPoints: 20)
+            )
+        }
+        let firstPoint = track.stats.points.first
+        let date = track.selectedDate
+
+        trackMatchTask = Task { [weak self] in
+            guard let self, let core = self.core else { return }
+            self.isMatchingTrack = true
+            defer { self.isMatchingTrack = false }
+
+            var matchedAreaId: String?
+            var results: [TrackSegmentMatch] = []
+
+            // 1. Gebruik direct de geladen gebiedsdata wanneer die overeenkomt met de skidag.
+            if let active = self.activeArea,
+               !self.isLoadingArea,
+               (self.track.selectedDayAreaId == nil || self.track.selectedDayAreaId == active.id) {
+                matchedAreaId = active.id
+                results = (try? await core.matchTrackSegments(payloads)) ?? []
+            } else {
+                // 2. Zoek het gebied van deze dag op (uit dayFile of dichtstbijzijnd GPS-punt) en laad uit cache.
+                var area: SkiArea? = self.track.selectedDayAreaId.flatMap { self.areasById[$0] }
+                if area == nil, let pt = firstPoint {
+                    if let nearest = try? await core.nearestArea(lon: pt.lon, lat: pt.lat), nearest.inside || nearest.km < 8 {
+                        area = nearest.area
+                    }
+                }
+                if let area {
+                    matchedAreaId = area.id
+                    let dataJSON: String?
+                    if let cached = self.areaDataCache[area.id] {
+                        dataJSON = cached
+                    } else if let loaded = try? await self.areaStore.loadAreaData(areaId: area.id, preferCache: true) {
+                        self.rememberAreaData(area.id, loaded.dataJSON)
+                        dataJSON = loaded.dataJSON
+                    } else {
+                        dataJSON = nil
+                    }
+                    if let dataJSON {
+                        results = (try? await core.matchTrackSegments(
+                            areaDataJSON: dataJSON,
+                            convention: area.rc,
+                            segments: payloads
+                        )) ?? []
+                    }
+                }
+            }
+
+            if Task.isCancelled { return }
+            self.trackMatches = Dictionary(uniqueKeysWithValues: results.map { ($0.segmentId, $0) })
+
+            // Automatisch herkende pistes afvinken voor "Gebied uitspelen" (#7).
+            if let matchedAreaId {
+                var addedAny = false
+                for m in results where m.kind == "run" && m.confidence >= 0.45 {
+                    if self.skiedRuns.markAutoDetected(areaId: matchedAreaId, runKey: m.key, segmentId: m.segmentId, date: date) {
+                        addedAny = true
+                    }
+                }
+                if addedAny && matchedAreaId == self.activeArea?.id {
+                    await self.refreshSkiedRunsSource()
+                }
+            }
+            self.syncLiveActivityAndWidget(force: true)
+        }
+    }
+
+    /// Springt vanuit de skidag-tijdlijn direct naar het betreffende segment of de herkende piste/lift op de kaart.
+    public func showTrackSegmentOnMap(_ segment: TrackSegment, match: TrackSegmentMatch?) {
+        showTrackOnMap = true
+        syncTrackOverlay()
+        selectedTab = .map
+
+        if let match {
+            if match.kind == "run", let run = runs.first(where: { $0.key == match.key }) {
+                selectRun(run)
+                return
+            }
+            if match.kind == "lift", let lift = lifts.first(where: { $0.id == match.key }) {
+                selectLift(lift)
+                return
+            }
+            isMapSheetPresented = false
+            if let bbox = match.bounds, bbox.count == 4 {
+                issueCamera(.fitBounds(bbox, animated: true))
+                return
+            }
+            if match.midpoint.count >= 2 {
+                issueCamera(.flyTo(lon: match.midpoint[0], lat: match.midpoint[1], zoom: 14.5, animated: true))
+                return
+            }
+        }
+
+        isMapSheetPresented = false
+        if let bbox = track.bounds(for: segment) {
+            issueCamera(.fitBounds(bbox, animated: true))
+        }
+    }
+
+    private func resolvedTrackAreaName() -> String {
+        if let id = track.selectedDayAreaId, let area = areasById[id] {
+            return area.n
+        }
+        return activeArea?.n ?? "Skikaart"
+    }
+
+    private func latestTrackActivityLabel() -> String? {
+        guard let lastSeg = track.timelineSegments.last else { return nil }
+        if let match = trackMatches[lastSeg.id] {
+            if match.kind == "lift" {
+                return "\(match.name) ↑"
+            }
+            return match.ref.isEmpty ? match.name : "Piste \(match.ref) · \(match.name)"
+        }
+        return lastSeg.kind == .lift ? "In de lift ↑" : "Afdaling \(track.stats.runs.count)"
+    }
+
+    private func makeLiveActivityState() -> SkiDayActivityAttributes.ContentState {
+        let start = track.startedAt
+            ?? track.stats.startT.map { Date(timeIntervalSince1970: $0 / 1000.0) }
+            ?? Date()
+        return SkiDayActivityAttributes.ContentState(
+            startedAt: start,
+            runCount: track.stats.runs.count,
+            liftCount: track.stats.lifts.count,
+            skiMeters: track.stats.skiMeters,
+            verticalMeters: Int(track.stats.vertical.rounded()),
+            topSpeedKmh: Int((track.stats.topSpeed * 3.6).rounded()),
+            currentAltitude: track.points.last?.alt.map { Int($0.rounded()) },
+            lastActivityLabel: latestTrackActivityLabel()
+        )
+    }
+
+    private func syncLiveActivityAndWidget(force: Bool) {
+        let areaName = activeArea?.n ?? resolvedTrackAreaName()
+        if track.isRecording {
+            liveActivity.update(
+                areaName: areaName,
+                state: makeLiveActivityState(),
+                date: track.selectedDate,
+                force: force
+            )
+        } else if track.selectedDate == TrackAnalyzer.todayDateString() {
+            liveActivity.syncIdleSnapshot(
+                date: track.selectedDate,
+                areaName: areaName,
+                stats: track.stats,
+                lastActivityLabel: latestTrackActivityLabel()
+            )
+        }
     }
 
     public func syncTrackOverlay() {
@@ -1144,11 +1743,11 @@ public final class AppModel {
 
     public func openFamily(code: String? = nil) {
         isSearchActive = false
+        isMapSheetPresented = false
         if let code {
             family.pendingInviteCode = code
         }
-        sheetDetent = .large
-        navPath = [.family(inviteCode: code)]
+        selectedTab = .family
     }
 
     public func openRun3D(run: RunSummary, fly: Bool) {
@@ -1256,9 +1855,25 @@ public final class AppModel {
         }
     }
 
-    // MARK: - Deep links & `-skikaartStart`
+    // MARK: - Deep links, Universal Links (#10) & `-skikaartStart`
 
     public func handleDeepLink(_ raw: String) async {
+        // 1. Gedeelde weblinks & Universal Links (https://ski-app.skikaart.workers.dev/#...)
+        if let url = URL(string: raw),
+           (url.scheme == "https" || url.scheme == "http"),
+           let fragment = url.fragment, !fragment.isEmpty {
+            await handleSharedFragment(fragment)
+            return
+        }
+        if raw.contains("#"), let hashRange = raw.range(of: "#") {
+            let fragment = String(raw[hashRange.upperBound...])
+            if !fragment.isEmpty {
+                await handleSharedFragment(fragment)
+                return
+            }
+        }
+
+        // 2. Native skikaart://-schema en `-skikaartStart`-argumenten
         let stripped = raw
             .replacingOccurrences(of: "skikaart://", with: "")
             .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -1268,6 +1883,12 @@ public final class AppModel {
         switch head {
         case "zoek":
             openSearch()
+        case "bewaard":
+            openSaved()
+        case "lagen":
+            selectedTab = .map
+            isMapSheetPresented = false
+            isMapLayersPresented = true
         case "gebied":
             guard parts.count >= 2 else { return }
             let areaId = parts[1]
@@ -1278,6 +1899,8 @@ public final class AppModel {
                     let sub = parts[2]
                     if sub == "zoek" {
                         openSearch()
+                    } else if sub == "weer" {
+                        openWeather()
                     } else if sub == "piste", parts.count >= 4 {
                         let key = parts[3].removingPercentEncoding ?? parts[3]
                         if let run = runs.first(where: { $0.key == key || $0.props.ref == key }) {
@@ -1320,20 +1943,66 @@ public final class AppModel {
             guard parts.count >= 2 else { return }
             let nums = parts[1].split(separator: ",").compactMap { Double($0) }
             guard nums.count >= 2 else { return }
+            selectedTab = .map
+            isMapSheetPresented = false
             issueCamera(.flyTo(lon: nums[1], lat: nums[0], zoom: nums.count >= 3 ? nums[2] : 13, animated: false))
-            sheetDetent = .height(152)
             if parts.count >= 3, parts[2] == "3d" {
                 try? await Task.sleep(for: .seconds(4))
                 openMap3D()
             }
         case "skidag":
             if parts.count >= 2, parts[1] == "start" {
-                _ = await track.start(areaId: activeArea?.id, askNotifications: false)
+                _ = await startSkiDay(askNotifications: false)
             }
             openTrack()
         case "familie":
             let code = parts.count >= 2 ? parts[1].uppercased() : nil
             openFamily(code: code)
+        default:
+            break
+        }
+    }
+
+    private func handleSharedFragment(_ fragment: String) async {
+        // Familie-uitnodigingslink (#familie=K7P-4QX)
+        let queryItems = URLComponents(string: "https://x/?\(fragment)")?.queryItems ?? []
+        if let famCode = queryItems.first(where: { $0.name == "familie" })?.value, !famCode.isEmpty {
+            openFamily(code: FamilyClient.normalizeCode(famCode))
+            return
+        }
+
+        guard let core, let shared = try? await core.parseShared(hash: fragment) else { return }
+        if let areaId = shared.area, let found = areasById[areaId] {
+            openArea(found, animated: false)
+            await activeLoadTask?.value
+        }
+
+        switch shared.kind {
+        case "route":
+            if let from = shared.from, let to = shared.to {
+                if let max = shared.max {
+                    routeDraft.max = max
+                }
+                openRoute(
+                    to: RouteEndpoint(label: to.name, lon: to.lon, lat: to.lat),
+                    from: RouteEndpoint(label: from.name, lon: from.lon, lat: from.lat)
+                )
+            }
+        case "plek", "waar", "ontmoet":
+            if let lon = shared.lon, let lat = shared.lat {
+                let name = shared.name ?? "Gedeelde plek"
+                let sharedPoi = Poi(
+                    id: "shared:\(String(format: "%.5f", lon)),\(String(format: "%.5f", lat))",
+                    name: shared.time.map { "\(name) (\($0))" } ?? name,
+                    kind: shared.kind == "ontmoet" ? "viewpoint" : "place",
+                    lon: lon,
+                    lat: lat,
+                    ele: nil,
+                    onSlope: true,
+                    near: shared.kind == "ontmoet" ? "Gedeeld ontmoetingspunt" : "Gedeelde locatie"
+                )
+                selectPoi(sharedPoi)
+            }
         default:
             break
         }

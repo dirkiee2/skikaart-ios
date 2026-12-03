@@ -32,17 +32,20 @@ struct FamilyView: View {
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
-        .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaPadding(.bottom, 28)
         .navigationTitle(fam.state?.group.name ?? "Familie")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .onAppear {
             if joinCode.isEmpty {
                 joinCode = initialInviteCode ?? fam.pendingInviteCode ?? ""
             }
             if fam.creds != nil {
                 Task { await fam.refresh() }
+            }
+        }
+        .onChange(of: fam.pendingInviteCode) { _, newCode in
+            if let newCode, !newCode.isEmpty {
+                joinCode = newCode
             }
         }
     }
@@ -196,8 +199,7 @@ struct FamilyView: View {
                 let isYou = (m.id == st.you)
                 Button {
                     guard let pos = m.pos else { return }
-                    model.flyTo(lon: pos.lon, lat: pos.lat, zoom: 15.0, animated: true)
-                    model.sheetDetent = .height(152)
+                    model.focusMapPoint(lon: pos.lon, lat: pos.lat, zoom: 15.0)
                 } label: {
                     HStack(spacing: 12) {
                         Text(String(m.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
@@ -248,8 +250,7 @@ struct FamilyView: View {
                         .accessibilityLabel(item.done ? "\(item.label), voltooid" : "\(item.label), niet voltooid")
 
                         Button {
-                            model.flyTo(lon: item.lon, lat: item.lat, zoom: 15.0, animated: true)
-                            model.sheetDetent = .height(152)
+                            model.focusMapPoint(lon: item.lon, lat: item.lat, zoom: 15.0)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.label)

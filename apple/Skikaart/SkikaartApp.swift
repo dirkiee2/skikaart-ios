@@ -6,7 +6,7 @@ struct SkikaartApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MapScreen(launchTarget: launchTarget)
+            RootTabView(launchTarget: launchTarget)
                 .onOpenURL { url in
                     launchTarget = url.absoluteString
                 }

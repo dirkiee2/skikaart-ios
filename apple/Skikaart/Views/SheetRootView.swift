@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Wortel van de altijd-open systeemsheet: één `NavigationStack` met alle schermen en de 3D-`fullScreenCover`.
+/// Contextuele gebieds- en detailsheet op de kaarttab: één `NavigationStack` voor gebied, piste, lift, plek, route, offline en weer.
 struct SheetRootView: View {
     @Bindable var model: AppModel
 
@@ -9,7 +9,7 @@ struct SheetRootView: View {
             rootContent
                 .navigationTitle(model.activeArea?.n ?? "Skikaart")
                 .navigationBarTitleDisplayMode(.inline)
-                // De wortel heeft een eigen compacte kop (zoekveld of gebiedskop) in plaats van een navigatiebalk.
+                // De wortel heeft een eigen compacte gebiedskop in plaats van een navigatiebalk.
                 .toolbarVisibility(.hidden, for: .navigationBar)
                 .navigationDestination(for: SheetRoute.self) { route in
                     destinationView(for: route)
@@ -29,26 +29,13 @@ struct SheetRootView: View {
         .onChange(of: model.navPath) { _, _ in
             model.onNavPathChanged()
         }
-        .fullScreenCover(item: $model.active3D) { presentation in
-            Run3DView(presentation: presentation)
-        }
-        .fullScreenCover(item: $model.activeMap3D) { presentation in
-            Map3DView(presentation: presentation)
-        }
     }
 
     @ViewBuilder
     private var rootContent: some View {
         VStack(spacing: 0) {
-            if let area = model.activeArea, !model.isSearchActive {
+            if let area = model.activeArea {
                 AreaHeader(model: model, area: area)
-            } else {
-                SheetSearchHeader(model: model)
-            }
-
-            if model.isSearchActive {
-                SearchResultsList(model: model)
-            } else if let area = model.activeArea {
                 AreaView(model: model, area: area)
             } else {
                 WelcomeView(model: model)
@@ -81,10 +68,12 @@ struct SheetRootView: View {
             RouteView(model: model)
         case .offline:
             OfflineView(model: model)
-        case .track:
-            TrackView(model: model)
-        case let .family(inviteCode):
-            FamilyView(model: model, initialInviteCode: inviteCode)
+        case .weather:
+            if let area = model.activeArea {
+                WeatherDetailView(model: model, area: area)
+            } else {
+                ContentUnavailableView("Geen gebied geopend", systemImage: "cloud.sun")
+            }
         }
     }
 }

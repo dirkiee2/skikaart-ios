@@ -14,7 +14,9 @@ public enum TrackStartOutcome: Sendable, Equatable {
 @Observable
 public final class TrackRecorder: NSObject {
     public private(set) var isRecording = false
+    public private(set) var startedAt: Date?
     public var selectedDate: String = TrackAnalyzer.todayDateString()
+    public private(set) var selectedDayAreaId: String?
     public private(set) var days: [String] = []
     public private(set) var points: [TrackPoint] = []
     public private(set) var stats: DayStats = TrackAnalyzer.analyzeDay([])
@@ -22,6 +24,7 @@ public final class TrackRecorder: NSObject {
     public private(set) var startAlertMessage: String?
 
     public var onRecordedPoint: ((TrackPoint) -> Void)?
+    public var onStatsChanged: (() -> Void)?
 
     private let files: FileStore
     private let manager = CLLocationManager()
@@ -53,6 +56,7 @@ public final class TrackRecorder: NSObject {
         let dayFile: DayFile? = await files.readJSON("days/\(date).json", as: DayFile.self)
         let loaded = dayFile?.points ?? []
         if selectedDate == date {
+            selectedDayAreaId = dayFile?.areaId
             points = loaded
             recomputeStats()
         }
@@ -71,13 +75,18 @@ public final class TrackRecorder: NSObject {
             manager.requestAlwaysAuthorization()
         }
 
+        let now = Date()
+        startedAt = now
         recordingAreaId = areaId
-        let state = TrackingStateFile(areaId: areaId, startedAt: Date().timeIntervalSince1970 * 1000.0)
+        let state = TrackingStateFile(areaId: areaId, startedAt: now.timeIntervalSince1970 * 1000.0)
         try? await files.writeJSON(state, to: "tracking.json")
 
         let today = TrackAnalyzer.todayDateString()
         selectedDate = today
         await loadDay(today)
+        if selectedDayAreaId == nil {
+            selectedDayAreaId = areaId
+        }
 
         manager.allowsBackgroundLocationUpdates = true
         manager.showsBackgroundLocationIndicator = true
@@ -106,10 +115,47 @@ public final class TrackRecorder: NSObject {
         backgroundSession?.invalidate()
         backgroundSession = nil
         isRecording = false
+        startedAt = nil
     }
 
     public func clearAlert() {
         startAlertMessage = nil
+    }
+
+    /// Chronologische lijst van alle afdalingen en liftritten van de geselecteerde dag.
+    public var timelineSegments: [TrackSegment] {
+        (stats.runs + stats.lifts).sorted { $0.startT < $1.startT }
+    }
+
+    /// Gelijkmatig bemonsterde GPS-coördinaten (`[lon, lat]`) van één segment voor snelle piste-/liftherkenning.
+    public func sampledCoords(for segment: TrackSegment, maxPoints: Int = 20) -> [[Double]] {
+        let pts = stats.points
+        guard segment.from >= 0, segment.to < pts.count, segment.from <= segment.to else { return [] }
+        let count = segment.to - segment.from + 1
+        if count <= maxPoints {
+            return (segment.from...segment.to).map { [pts[$0].lon, pts[$0].lat] }
+        }
+        let step = Double(count - 1) / Double(max(1, maxPoints - 1))
+        var out: [[Double]] = []
+        out.reserveCapacity(maxPoints)
+        for i in 0..<maxPoints {
+            let idx = min(segment.to, segment.from + Int((Double(i) * step).rounded()))
+            out.append([pts[idx].lon, pts[idx].lat])
+        }
+        return out
+    }
+
+    /// Kaartgrenzen (`[w, s, e, n]`) voor één opgenomen segment om erop in te zoomen.
+    public func bounds(for segment: TrackSegment) -> [Double]? {
+        let pts = stats.points
+        guard segment.from >= 0, segment.to < pts.count, segment.from <= segment.to else { return nil }
+        var w = 180.0, s = 90.0, e = -180.0, n = -90.0
+        for i in segment.from...segment.to {
+            let p = pts[i]
+            w = min(w, p.lon); e = max(e, p.lon)
+            s = min(s, p.lat); n = max(n, p.lat)
+        }
+        return [w - 0.002, s - 0.0014, e + 0.002, n + 0.0014]
     }
 
     private func recomputeStats() {
@@ -120,6 +166,7 @@ public final class TrackRecorder: NSObject {
         } else {
             trackGeoJSON = MapSourcesSnapshot.emptyGeoJSON
         }
+        onStatsChanged?()
     }
 }
 

@@ -1,5 +1,6 @@
 import CoreLocation
 import SwiftUI
+import UIKit
 
 /// Plek-detailscherm (hut, restaurant, uitzichtpunt, EHBO, toilet): hoogte, ligging, route en ShareLink.
 struct PoiDetailView: View {
@@ -51,6 +52,27 @@ struct PoiDetailView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
+
+                    Spacer(minLength: 4)
+
+                    let isFav = model.isFavoritePlace(poi.id)
+                    Button {
+                        UISelectionFeedbackGenerator().selectionChanged()
+                        withAnimation(.snappy) {
+                            model.toggleFavoritePlace(poi)
+                        }
+                    } label: {
+                        Image(systemName: isFav ? "star.fill" : "star")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(isFav ? Color.orange : Color.primary)
+                            .contentTransition(.symbolEffect(.replace))
+                            .frame(width: 24, height: 24)
+                    }
+                    .buttonStyle(.glass)
+                    .tint(.primary)
+                    .buttonBorderShape(.circle)
+                    .accessibilityLabel(isFav ? "Verwijder uit bewaarde plekken" : "Bewaar plek")
+                    .accessibilityIdentifier("poi.favoriteButton")
                 }
                 .padding(.vertical, 2)
 

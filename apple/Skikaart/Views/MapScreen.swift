@@ -1,22 +1,22 @@
 import SwiftUI
 
-/// Hoofdscherm: schermvullende MapLibre-kaart, zwevende Liquid Glass-knoppen rechtsboven en altijd-open systeemsheet.
+/// Kaarttab: schermvullende MapLibre-kaart, opgeruimde Liquid Glass-knoppen rechtsboven en contextuele gebiedssheet.
 struct MapScreen: View {
-    @State private var model = AppModel()
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.scenePhase) private var scenePhase
-    let launchTarget: String?
+    @Bindable var model: AppModel
+    @Namespace private var mapBannerNamespace
 
     var body: some View {
         GeometryReader { proxy in
-            let bottomInset = model.detentKind.estimatedBottomInset(screenHeight: proxy.size.height)
+            let bottomInset: CGFloat = model.isMapSheetPresented
+                ? model.detentKind.estimatedBottomInset(screenHeight: proxy.size.height)
+                : (model.track.isRecording ? 148 : 96)
 
             ZStack(alignment: .topTrailing) {
                 if !model.mapStyleJSON.isEmpty {
                     SkiMapView(
                         styleJSON: model.mapStyleJSON,
                         styleRevision: model.mapStyleRevision,
-                        isDarkMode: colorScheme == .dark,
+                        isDarkMode: model.isDarkMode,
                         sources: model.mapSources,
                         selectedKey: model.selectedKey,
                         colorFilterHex: model.colorFilterHex,
@@ -40,9 +40,9 @@ struct MapScreen: View {
                         .ignoresSafeArea()
                 }
 
-                // In donkere modus dempen we de onderste kaartstrook licht onder de glazen sheet,
-                // zodat tekst op de glazen sheet boven felle pistelijnen altijd scherp blijft (§5.4).
-                if colorScheme == .dark {
+                // In donkere modus dempen we de onderste kaartstrook licht onder de glazen sheet of tabbalk,
+                // zodat tekst boven felle pistelijnen altijd scherp blijft (§5.4).
+                if model.isDarkMode {
                     VStack(spacing: 0) {
                         Spacer(minLength: 0)
                         LinearGradient(
@@ -50,18 +50,54 @@ struct MapScreen: View {
                             startPoint: .top,
                             endPoint: .bottom
                         )
-                        .frame(height: min(proxy.size.height, bottomInset + 64))
+                        .frame(height: min(proxy.size.height, bottomInset + 56))
                     }
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                 }
 
+                // Zwevende glazen pil linksboven om het geminimaliseerde gebiedsoverzicht met 1 tik terug te halen.
+                if let area = model.activeArea, !model.isMapSheetPresented {
+                    HStack {
+                        GlassEffectContainer {
+                            Button {
+                                model.sheetDetent = .medium
+                                model.isMapSheetPresented = true
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "mountain.2.fill")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(Color.accentColor)
+                                    Text(area.n)
+                                        .font(.subheadline.weight(.semibold))
+                                        .lineLimit(1)
+                                    Image(systemName: "chevron.up")
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(.secondary)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 9)
+                            }
+                            .buttonStyle(.plain)
+                            .glassEffect(.regular.interactive(), in: .capsule)
+                            .glassEffectID("areaPill", in: mapBannerNamespace)
+                            .glassEffectTransition(.materialize)
+                            .accessibilityLabel("Toon overzicht van \(area.n)")
+                            .accessibilityIdentifier("map.reopenAreaPill")
+                        }
+                        Spacer(minLength: 64)
+                    }
+                    .padding(.top, 10)
+                    .padding(.leading, 12)
+                }
+
                 MapControlsView(
-                    isTracking: model.track.isRecording,
-                    familyCount: model.family.activeMapMemberCount,
+                    hasCustomLayers: hasCustomLayerSettings,
                     hasActiveArea: model.activeArea != nil,
-                    onTrack: { model.openTrack() },
-                    onFamily: { model.openFamily() },
+                    onLayers: {
+                        model.isMapSheetPresented = false
+                        model.isMapLayersPresented = true
+                    },
                     onLocate: {
                         Task { await model.locateUser() }
                     },
@@ -77,7 +113,7 @@ struct MapScreen: View {
                 .padding(.top, 8)
                 .padding(.trailing, 12)
             }
-            .sheet(isPresented: .constant(true)) {
+            .sheet(isPresented: $model.isMapSheetPresented) {
                 SheetRootView(model: model)
                     .presentationDetents(
                         [.height(152), .medium, .large],
@@ -85,30 +121,22 @@ struct MapScreen: View {
                     )
                     .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                     .presentationDragIndicator(.visible)
-                    .interactiveDismissDisabled()
+            }
+            .sheet(isPresented: $model.isMapLayersPresented) {
+                MapLayersSheet(model: model)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
             }
         }
-        .task {
-            await model.bootstrap(initialTarget: launchTarget, isDark: colorScheme == .dark)
-        }
-        .onChange(of: colorScheme) { _, newScheme in
-            model.setDarkMode(newScheme == .dark)
-        }
-        .onChange(of: launchTarget) { _, newTarget in
-            guard let newTarget, !newTarget.isEmpty else { return }
-            Task {
-                await model.handleDeepLink(newTarget)
-            }
-        }
-        .onChange(of: model.family.familyGeoJSON) { _, _ in
-            model.syncFamilyOverlay()
-        }
-        .onChange(of: scenePhase) { _, phase in
-            let active = (phase == .active)
-            model.family.setSceneActive(active)
-            if active {
-                Task { await model.track.loadDay(model.track.selectedDate) }
-            }
-        }
+    }
+
+    private var hasCustomLayerSettings: Bool {
+        model.appearanceMode != .automatic
+            || !model.showFoodPois
+            || !model.showViewPois
+            || !model.showPracticalPois
+            || !model.showServicePois
+            || !model.showSkiedRunsOnMap
+            || model.showTrackOnMap
     }
 }

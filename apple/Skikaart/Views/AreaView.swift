@@ -79,6 +79,24 @@ struct AreaView: View {
                 } message: {
                     Text(model.whereAmIError ?? "")
                 }
+
+                if let weather = model.activeWeather {
+                    WeatherSummaryRow(weather: weather) {
+                        model.openWeather()
+                    }
+                } else if model.isLoadingWeather {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Bergweer laden…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if !model.runs.isEmpty && model.skiedCountInActiveArea > 0 {
+                    skiedProgressRow
+                }
             }
 
             Section {
@@ -92,13 +110,15 @@ struct AreaView: View {
                 .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                 .listRowBackground(Color.clear)
 
-                if model.areaTab == .runs && !model.activeComposition.isEmpty {
+                if model.areaTab == .runs && (!model.activeComposition.isEmpty || model.skiedCountInActiveArea > 0) {
                     ScrollView(.horizontal) {
                         HStack(spacing: 8) {
                             ForEach(model.activeComposition, id: \.key) { seg in
                                 let isSelected = model.colorFilterHex == seg.color
                                 colorChip(segment: seg, isSelected: isSelected)
                             }
+                            skiedFilterChip(.skied, systemImage: "checkmark.circle.fill")
+                            skiedFilterChip(.todo, systemImage: "circle")
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 2)
@@ -280,6 +300,59 @@ struct AreaView: View {
         }
     }
 
+    private var skiedProgressRow: some View {
+        let skied = model.skiedCountInActiveArea
+        let total = max(1, model.runs.count)
+        let pct = Int((Double(skied) / Double(total) * 100.0).rounded())
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Label("\(skied) van \(total) pistes geskied", systemImage: "checkmark.circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(SkikaartColor.ok)
+                Spacer()
+                Text("\(pct)%")
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            ProgressView(value: Double(skied), total: Double(total))
+                .tint(SkikaartColor.ok)
+        }
+        .padding(.top, 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("area.skiedProgress")
+    }
+
+    @ViewBuilder
+    private func skiedFilterChip(_ filter: SkiedRunFilter, systemImage: String) -> some View {
+        let isSelected = model.skiedRunFilter == filter
+        if isSelected {
+            Button {
+                model.toggleSkiedRunFilter(filter)
+            } label: {
+                Label(filter.rawValue, systemImage: systemImage)
+                    .font(.caption.weight(.semibold))
+            }
+            .buttonStyle(.glassProminent)
+            .tint(filter == .skied ? SkikaartColor.ok : Color.accentColor)
+            .controlSize(.small)
+            .accessibilityLabel("Filter \(filter.rawValue), actief")
+            .accessibilityAddTraits(.isSelected)
+        } else {
+            Button {
+                model.toggleSkiedRunFilter(filter)
+            } label: {
+                Label(filter.rawValue, systemImage: systemImage)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.primary)
+            }
+            .buttonStyle(.glass)
+            .tint(.primary)
+            .controlSize(.small)
+            .accessibilityLabel("Filter op \(filter.rawValue)")
+        }
+    }
+
     @ViewBuilder
     private var contentSection: some View {
         if model.isLoadingArea {
@@ -294,18 +367,35 @@ struct AreaView: View {
             switch model.areaTab {
             case .runs:
                 let list = model.filteredRuns
-                Section(model.colorFilterHex != nil ? "Gefilterde pistes (\(list.count))" : "Pistes") {
+                let filtered = (model.colorFilterHex != nil || model.skiedRunFilter != .all)
+                let headerTitle = filtered
+                    ? (model.skiedRunFilter != .all ? "\(model.skiedRunFilter.rawValue) (\(list.count))" : "Gefilterde pistes (\(list.count))")
+                    : "Pistes"
+                Section(headerTitle) {
                     if list.isEmpty {
                         Text("Geen pistes gevonden voor dit filter.")
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(list) { run in
+                            let rec = model.skiedRunRecord(run.key)
                             Button {
                                 model.selectRun(run)
                             } label: {
-                                RunListRow(run: run)
+                                RunListRow(run: run, skiedRecord: rec)
                             }
                             .tint(.primary)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button {
+                                    UISelectionFeedbackGenerator().selectionChanged()
+                                    model.toggleRunSkied(run.key)
+                                } label: {
+                                    Label(
+                                        rec != nil ? "Wis vinkje" : "Geskied",
+                                        systemImage: rec != nil ? "xmark.circle" : "checkmark.circle.fill"
+                                    )
+                                }
+                                .tint(rec != nil ? .orange : SkikaartColor.ok)
+                            }
                         }
                     }
                 }
@@ -385,6 +475,7 @@ private struct CompositionBar: View {
 
 struct RunListRow: View {
     let run: RunSummary
+    var skiedRecord: SkiedRunRecord? = nil
 
     private var lengthText: String {
         if run.length >= 1000 {
@@ -403,10 +494,26 @@ struct RunListRow: View {
             )
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(run.props.name.isEmpty ? (run.props.ref.isEmpty ? run.kindLabel : "Piste \(run.props.ref)") : run.props.name)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(run.props.name.isEmpty ? (run.props.ref.isEmpty ? run.kindLabel : "Piste \(run.props.ref)") : run.props.name)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    if let rec = skiedRecord {
+                        HStack(spacing: 2) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(SkikaartColor.ok)
+                            if rec.count > 1 {
+                                Text("×\(rec.count)")
+                                    .font(.caption2.weight(.semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(SkikaartColor.ok)
+                            }
+                        }
+                        .accessibilityLabel(rec.count > 1 ? "Geskied, \(rec.count) keer" : "Geskied")
+                    }
+                }
                 Text([run.difficultyLabel, run.kindLabel].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption)
                     .foregroundStyle(.secondary)
