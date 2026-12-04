@@ -63,7 +63,15 @@ TEST_ARGS=(
   -derivedDataPath "$DERIVED"
   -resultBundlePath "$RESULT_BUNDLE"
 )
-if [ -n "$FILTER" ]; then
+if [ "$FILTER" = "audit-remaining" ]; then
+  python3 -u scripts/audit/mock_family.py > "$OUT_ABS/local-family.log" 2>&1 &
+  FIXTURE_PID=$!
+  trap 'stop_video; kill "$FIXTURE_PID" 2>/dev/null || true' EXIT
+  APP_DATA=$(xcrun simctl get_app_container "$DEVICE" "$BUNDLE" data)
+  mkdir -p "$APP_DATA/Documents"
+  cp scripts/audit/audit-import.gpx "$APP_DATA/Documents/SkiAuditGPX.gpx"
+  TEST_ARGS+=(-parallel-testing-enabled NO -only-testing:SkikaartUITests/AuditFamily -only-testing:SkikaartUITests/AuditImport -only-testing:SkikaartUITests/AuditRemainingControls)
+elif [ -n "$FILTER" ]; then
   TEST_ARGS+=("-only-testing:$FILTER")
 fi
 
@@ -109,4 +117,9 @@ if [ -f "$VIDEO_PATH" ]; then
   ls -lh "$VIDEO_PATH"
 fi
 
+if [ "$FILTER" = "audit-remaining" ]; then
+  cat "$OUT_ABS/summary.json" || true
+  grep -E "Test Case .* (passed|failed)|error: .*|XCTAssert.*failed" "$OUT_ABS/xcodebuild-uitest.log" | tail -n 40 || true
+  kill "$FIXTURE_PID" 2>/dev/null || true
+fi
 exit "$TEST_STATUS"

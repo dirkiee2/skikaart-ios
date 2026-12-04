@@ -99,7 +99,7 @@ public actor FamilyClient {
 
     public init(session: URLSession = .shared, baseURL: URL = AppConstants.webBase.appendingPathComponent("api/groups")) {
         self.session = session
-        self.baseURL = baseURL
+        self.baseURL = ProcessInfo.processInfo.environment["SKIKAART_AUDIT_LOCAL_FAMILY"] == "1" ? URL(string: "http://localhost:8765/api/groups")! : baseURL
     }
 
     public func createGroup(groupName: String, memberName: String) async throws -> FamilyCredentials {
