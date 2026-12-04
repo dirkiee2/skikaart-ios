@@ -30,6 +30,8 @@ struct SkiDayDetailView: View {
             return TrackDayData(
                 date: date,
                 areaId: resolvedAreaId ?? model.track.liveAreaId,
+                locationName: model.track.liveLocationName,
+                source: model.track.liveSource,
                 points: model.track.livePoints,
                 stats: liveStats,
                 trackGeoJSON: TrackAnalyzer.geoJSON(for: liveStats.points)
@@ -47,7 +49,15 @@ struct SkiDayDetailView: View {
 
     private var resolvedAreaName: String? {
         let id = resolvedAreaId ?? effectiveData?.areaId
-        return id.flatMap { model.area(byId: $0)?.n }
+        return id.flatMap { model.area(byId: $0)?.n } ?? effectiveData?.locationName
+    }
+
+    private var sourceSubtitle: String? {
+        switch effectiveData?.source {
+        case "slopes": return "Geïmporteerd uit Slopes"
+        case "gpx": return "Geïmporteerd uit GPX"
+        default: return nil
+        }
     }
 
     var body: some View {
@@ -131,10 +141,17 @@ struct SkiDayDetailView: View {
                     Image(systemName: resolvedAreaName != nil ? "mountain.2.fill" : "location.fill")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.accentColor)
-                    Text(resolvedAreaName ?? "GPS-opname")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(resolvedAreaName ?? "GPS-opname")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        if let sourceSubtitle, !isRecordingThisDay {
+                            Text(sourceSubtitle)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                     Spacer(minLength: 8)
                     if let span = timeRangeText(stats: data.stats) {
                         Text(span)
@@ -707,7 +724,9 @@ enum SkiDayDateFormatter {
         guard let date = inFmt.date(from: iso) else { return iso }
         let outFmt = DateFormatter()
         outFmt.locale = Locale(identifier: "nl_NL")
-        outFmt.dateFormat = "EEEE d MMMM"
+        let cal = Calendar.current
+        let sameYear = cal.component(.year, from: date) == cal.component(.year, from: Date())
+        outFmt.dateFormat = sameYear ? "EEEE d MMMM" : "EEEE d MMMM yyyy"
         return outFmt.string(from: date).capitalized
     }
 
@@ -720,7 +739,9 @@ enum SkiDayDateFormatter {
         guard let date = inFmt.date(from: iso) else { return iso }
         let outFmt = DateFormatter()
         outFmt.locale = Locale(identifier: "nl_NL")
-        outFmt.dateFormat = "d MMM"
+        let cal = Calendar.current
+        let sameYear = cal.component(.year, from: date) == cal.component(.year, from: Date())
+        outFmt.dateFormat = sameYear ? "d MMM" : "d MMM yyyy"
         return outFmt.string(from: date)
     }
 }

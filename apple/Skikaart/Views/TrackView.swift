@@ -1,20 +1,48 @@
 import SwiftUI
 import UIKit
 
-/// Tabblad "Mijn skidag": live opname starten/stoppen, directe live cijfers (ook bij vlakke testritten)
-/// en een klikbare lijst van alle opgenomen dagen die openen in `SkiDayDetailView`.
+/// Tabblad "Mijn skidag": live opname starten/stoppen, directe live cijfers,
+/// Slopes/GPX-import en klikbare geschiedenis gegroepeerd per skiseizoen.
 struct TrackView: View {
     @Bindable var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulseOpacity = 1.0
+    @State private var showFileImporter = false
 
     private var recorder: TrackRecorder { model.track }
     private var today: String { TrackAnalyzer.todayDateString() }
     private var liveStats: DayStats { recorder.liveStats }
     private var recordedDays: [String] { recorder.recordedDays }
+    private var seasons: [SkiSeasonSummary] {
+        TrackAnalyzer.groupBySeason(dates: recordedDays, summaries: recorder.daySummaries)
+    }
 
     var body: some View {
         List {
+            // 0. Bevestigingsmelding na het importeren uit Slopes of GPX
+            if let banner = model.importBannerMessage {
+                Section {
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.green)
+                        Text(banner)
+                            .font(.subheadline)
+                            .foregroundStyle(.primary)
+                        Spacer(minLength: 4)
+                        Button {
+                            model.importBannerMessage = nil
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Sluit melding")
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+
             // 1. Start / Stop opname
             Section {
                 if recorder.isRecording {
@@ -110,11 +138,13 @@ struct TrackView: View {
                 } else {
                     todayStatsGrid
 
-                    NavigationLink {
-                        SkiDayDetailView(model: model, date: today)
-                    } label: {
-                        Label("Bekijk volledig dagoverzicht, pistes & liften", systemImage: "chart.bar.doc.horizontal")
-                            .font(.subheadline.weight(.medium))
+                    NavigationLink(value: today) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "chart.bar.doc.horizontal")
+                                .foregroundStyle(Color.accentColor)
+                            Text("Bekijk volledig dagoverzicht, pistes & liften")
+                                .font(.subheadline.weight(.medium))
+                        }
                     }
                     .accessibilityIdentifier("track.todayDetailLink")
 
@@ -134,21 +164,51 @@ struct TrackView: View {
                 }
             }
 
-            // 3. Opgenomen dagen (vandaag + eerdere dagen) — klikbaar naar SkiDayDetailView
-            if !recordedDays.isEmpty {
+            // 3. Geschiedenis gegroepeerd per skiseizoen
+            if seasons.isEmpty {
                 Section {
-                    ForEach(recordedDays, id: \.self) { day in
-                        NavigationLink {
-                            SkiDayDetailView(model: model, date: day)
-                        } label: {
-                            recordedDayRow(day: day)
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        showFileImporter = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "square.and.arrow.down")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(Color.accentColor)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Importeer uit Slopes of GPX")
+                                    .font(.body.weight(.medium))
+                                    .foregroundStyle(.primary)
+                                Text("Laad één of meerdere .slopes- of .gpx-bestanden als geschiedenis")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
-                        .accessibilityIdentifier("track.dayRow.\(day)")
+                        .padding(.vertical, 2)
                     }
+                    .tint(.primary)
+                    .accessibilityIdentifier("track.emptyImportButton")
                 } header: {
-                    Text("Opgenomen dagen")
-                } footer: {
-                    Text("Tik op een dag voor alle statistieken, de genomen pistes en liften en om de route op de kaart te bekijken.")
+                    Text("Geschiedenis")
+                }
+            } else {
+                ForEach(Array(seasons.enumerated()), id: \.element.id) { index, season in
+                    Section {
+                        seasonSummaryRow(season: season)
+
+                        ForEach(season.days, id: \.self) { day in
+                            NavigationLink(value: day) {
+                                recordedDayRow(day: day)
+                            }
+                            .accessibilityIdentifier("track.dayRow.\(day)")
+                        }
+                    } header: {
+                        Text(season.title)
+                    } footer: {
+                        if index == seasons.count - 1 {
+                            Text("Tik op een dag voor alle statistieken, de genomen pistes en liften en om de route op de kaart te bekijken. Via Importeer rechtsboven voeg je Slopes- (.slopes) of GPX-bestanden toe.")
+                        }
+                    }
                 }
             }
 
@@ -162,11 +222,55 @@ struct TrackView: View {
         .listSectionSpacing(.compact)
         .navigationTitle("Mijn skidag")
         .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if model.isImportingTracks {
+                    ProgressView()
+                        .accessibilityLabel("Bezig met importeren")
+                } else {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        showFileImporter = true
+                    } label: {
+                        Label("Importeer", systemImage: "square.and.arrow.down")
+                    }
+                    .accessibilityIdentifier("track.importButton")
+                }
+            }
+        }
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: TrackImportParser.supportedContentTypes,
+            allowsMultipleSelection: true
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard !urls.isEmpty else { return }
+                Task {
+                    await model.importTrackFiles(urls)
+                }
+            case .failure(let error):
+                model.importErrorMessage = error.localizedDescription
+            }
+        }
+        .alert(
+            "Importeren mislukt",
+            isPresented: Binding(
+                get: { model.importErrorMessage != nil },
+                set: { if !$0 { model.importErrorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.importErrorMessage ?? "")
+        }
         .onAppear {
             model.scheduleTrackMatching()
             Task { await recorder.refreshDaySummaries() }
         }
     }
+
+    // MARK: - Subviews
 
     @ViewBuilder
     private var todayStatsGrid: some View {
@@ -217,12 +321,68 @@ struct TrackView: View {
         }
     }
 
+    private func seasonSummaryRow(season: SkiSeasonSummary) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                MetricColumn(
+                    label: season.dayCount == 1 ? "Dag" : "Dagen",
+                    value: "\(season.dayCount)"
+                )
+                Divider()
+                MetricColumn(
+                    label: season.hasSkiActivity ? "Skiën" : "Afstand",
+                    value: TrackAnalyzer.formatDistance(season.totalMeters)
+                )
+                Divider()
+                if season.hasSkiActivity {
+                    MetricColumn(
+                        label: "Hoogtemeters",
+                        value: "\(Int(season.totalVertical.rounded())) m"
+                    )
+                } else {
+                    MetricColumn(
+                        label: "Topsnelheid",
+                        value: TrackAnalyzer.formatKmh(season.topSpeed)
+                    )
+                }
+            }
+
+            let detail = seasonSummaryFootnote(season: season)
+            if !detail.isEmpty {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func seasonSummaryFootnote(season: SkiSeasonSummary) -> String {
+        var parts: [String] = []
+        if season.totalRuns > 0 {
+            parts.append(season.totalRuns == 1 ? "1 afdaling" : "\(season.totalRuns) afdalingen")
+        }
+        if season.totalLifts > 0 {
+            parts.append(season.totalLifts == 1 ? "1 lift" : "\(season.totalLifts) liften")
+        }
+        if season.hasSkiActivity && season.topSpeed > 0 {
+            parts.append("top \(TrackAnalyzer.formatKmh(season.topSpeed))")
+        }
+        if let maxAlt = season.maxAlt, maxAlt > 0 {
+            parts.append("max \(Int(maxAlt.rounded())) m")
+        }
+        return parts.joined(separator: " · ")
+    }
+
     private func recordedDayRow(day: String) -> some View {
         let summary = recorder.daySummaries[day]
-        let areaName = summary?.areaId.flatMap { model.area(byId: $0)?.n }
+        let areaName = summary?.areaId.flatMap { model.area(byId: $0)?.n } ?? summary?.locationName
         let titleText = day == today
             ? "Vandaag · \(SkiDayDateFormatter.longDate(day))"
             : SkiDayDateFormatter.longDate(day)
+        let sourceTag = sourceBadgeText(summary?.source)
 
         return HStack(spacing: 12) {
             Image(systemName: (summary?.runCount ?? 0) > 0 ? "figure.skiing.downhill" : "point.topleft.down.to.point.bottomright.curvepath")
@@ -233,10 +393,20 @@ struct TrackView: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(titleText)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(titleText)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    if let sourceTag {
+                        Text(sourceTag)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.quaternary, in: .capsule)
+                    }
+                }
 
                 Text(dayRowSubtitle(summary: summary, areaName: areaName))
                     .font(.caption)
@@ -247,6 +417,14 @@ struct TrackView: View {
             Spacer(minLength: 4)
         }
         .padding(.vertical, 2)
+    }
+
+    private func sourceBadgeText(_ source: String?) -> String? {
+        switch source {
+        case "slopes": return "Slopes"
+        case "gpx": return "GPX"
+        default: return nil
+        }
     }
 
     private func dayRowSubtitle(summary: TrackDaySummary?, areaName: String?) -> String {

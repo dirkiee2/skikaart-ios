@@ -17,6 +17,8 @@ public final class TrackRecorder: NSObject {
     public private(set) var startedAt: Date?
     public var selectedDate: String = TrackAnalyzer.todayDateString()
     public private(set) var selectedDayAreaId: String?
+    public private(set) var selectedDayLocationName: String?
+    public private(set) var selectedDaySource: String?
     public private(set) var days: [String] = []
     public private(set) var daySummaries: [String: TrackDaySummary] = [:]
     public private(set) var points: [TrackPoint] = []
@@ -28,6 +30,8 @@ public final class TrackRecorder: NSObject {
     public private(set) var livePoints: [TrackPoint] = []
     public private(set) var liveStats: DayStats = TrackAnalyzer.analyzeDay([])
     public private(set) var liveAreaId: String?
+    public private(set) var liveLocationName: String?
+    public private(set) var liveSource: String?
 
     public var onRecordedPoint: ((TrackPoint) -> Void)?
     public var onStatsChanged: (() -> Void)?
@@ -58,8 +62,10 @@ public final class TrackRecorder: NSObject {
         livePoints = points
         liveStats = stats
         liveAreaId = selectedDayAreaId
+        liveLocationName = selectedDayLocationName
+        liveSource = selectedDaySource
 
-        // Laad samenvattingen voor alle opgenomen dagen zodat de daglijst direct afstand, afdalingen en snelheid toont.
+        // Laad samenvattingen voor alle opgenomen en geïmporteerde dagen zodat de daglijst direct afstand, afdalingen en snelheid toont.
         await refreshDaySummaries(for: index)
     }
 
@@ -68,12 +74,24 @@ public final class TrackRecorder: NSObject {
         for date in targets {
             let today = TrackAnalyzer.todayDateString()
             if date == today && (!livePoints.isEmpty || isRecording) {
-                daySummaries[date] = TrackDaySummary(date: date, areaId: liveAreaId ?? recordingAreaId, stats: liveStats)
+                daySummaries[date] = TrackDaySummary(
+                    date: date,
+                    areaId: liveAreaId ?? recordingAreaId,
+                    locationName: liveLocationName,
+                    source: liveSource,
+                    stats: liveStats
+                )
                 continue
             }
             if let dayFile: DayFile = await files.readJSON("days/\(date).json", as: DayFile.self) {
                 let s = TrackAnalyzer.analyzeDay(dayFile.points)
-                daySummaries[date] = TrackDaySummary(date: date, areaId: dayFile.areaId, stats: s)
+                daySummaries[date] = TrackDaySummary(
+                    date: date,
+                    areaId: dayFile.areaId,
+                    locationName: dayFile.locationName,
+                    source: dayFile.source,
+                    stats: s
+                )
             }
         }
     }
@@ -88,6 +106,8 @@ public final class TrackRecorder: NSObject {
         if date == today && isRecording && !livePoints.isEmpty {
             if selectedDate == date {
                 selectedDayAreaId = liveAreaId ?? recordingAreaId
+                selectedDayLocationName = liveLocationName
+                selectedDaySource = liveSource
                 points = livePoints
                 recomputeStats()
             }
@@ -97,15 +117,25 @@ public final class TrackRecorder: NSObject {
         let loaded = dayFile?.points ?? []
         let analyzed = TrackAnalyzer.analyzeDay(loaded)
         if !loaded.isEmpty {
-            daySummaries[date] = TrackDaySummary(date: date, areaId: dayFile?.areaId, stats: analyzed)
+            daySummaries[date] = TrackDaySummary(
+                date: date,
+                areaId: dayFile?.areaId,
+                locationName: dayFile?.locationName,
+                source: dayFile?.source,
+                stats: analyzed
+            )
         }
         if date == today {
             livePoints = loaded
             liveStats = analyzed
             liveAreaId = dayFile?.areaId
+            liveLocationName = dayFile?.locationName
+            liveSource = dayFile?.source
         }
         if selectedDate == date {
             selectedDayAreaId = dayFile?.areaId
+            selectedDayLocationName = dayFile?.locationName
+            selectedDaySource = dayFile?.source
             points = loaded
             stats = analyzed
             trackGeoJSON = TrackAnalyzer.geoJSON(for: analyzed.points)
@@ -119,16 +149,166 @@ public final class TrackRecorder: NSObject {
         if date == today && (isRecording || !livePoints.isEmpty) {
             let areaId = liveAreaId ?? recordingAreaId
             let geo = TrackAnalyzer.geoJSON(for: liveStats.points)
-            return TrackDayData(date: date, areaId: areaId, points: livePoints, stats: liveStats, trackGeoJSON: geo)
+            return TrackDayData(
+                date: date,
+                areaId: areaId,
+                locationName: liveLocationName,
+                source: liveSource,
+                points: livePoints,
+                stats: liveStats,
+                trackGeoJSON: geo
+            )
         }
         let dayFile: DayFile? = await files.readJSON("days/\(date).json", as: DayFile.self)
         let pts = dayFile?.points ?? []
         let analyzed = TrackAnalyzer.analyzeDay(pts)
         if !pts.isEmpty {
-            daySummaries[date] = TrackDaySummary(date: date, areaId: dayFile?.areaId, stats: analyzed)
+            daySummaries[date] = TrackDaySummary(
+                date: date,
+                areaId: dayFile?.areaId,
+                locationName: dayFile?.locationName,
+                source: dayFile?.source,
+                stats: analyzed
+            )
         }
         let geo = TrackAnalyzer.geoJSON(for: analyzed.points)
-        return TrackDayData(date: date, areaId: dayFile?.areaId, points: pts, stats: analyzed, trackGeoJSON: geo)
+        return TrackDayData(
+            date: date,
+            areaId: dayFile?.areaId,
+            locationName: dayFile?.locationName,
+            source: dayFile?.source,
+            points: pts,
+            stats: analyzed,
+            trackGeoJSON: geo
+        )
+    }
+
+    /// Importeert één of meer geparste skidagen (uit `.slopes` of `.gpx`) met automatische deduplicatie en gebiedskoppeling.
+    public func importDays(
+        _ imported: [ImportedSkiDay],
+        resolveAreaId: (@MainActor (TrackPoint) async -> String?)? = nil
+    ) async -> TrackImportSummary {
+        guard !imported.isEmpty else {
+            return TrackImportSummary(importedDates: [], addedDays: 0, mergedDays: 0, duplicateDays: 0, failedFiles: [])
+        }
+
+        await saveQueue?.value
+
+        // Combineer eventuele meerdere bestanden van dezelfde kalenderdag eerst samen.
+        var groupedByDate: [String: (locationName: String?, source: String, points: [TrackPoint])] = [:]
+        for item in imported {
+            if var existing = groupedByDate[item.date] {
+                existing.points.append(contentsOf: item.points)
+                if existing.locationName == nil {
+                    existing.locationName = item.locationName
+                }
+                groupedByDate[item.date] = existing
+            } else {
+                groupedByDate[item.date] = (item.locationName, item.source, item.points)
+            }
+        }
+
+        var index = (await files.readJSON("days-index.json", as: [String].self)) ?? []
+        var importedDates: [String] = []
+        var addedDays = 0
+        var mergedDays = 0
+        var duplicateDays = 0
+        let today = TrackAnalyzer.todayDateString()
+
+        for date in groupedByDate.keys.sorted() {
+            guard let bundle = groupedByDate[date] else { continue }
+            let relPath = "days/\(date).json"
+            let existingFile = await files.readJSON(relPath, as: DayFile.self)
+
+            let merged = TrackAnalyzer.mergePoints(existingFile?.points ?? [], with: bundle.points)
+            guard merged.points.count >= 2 else { continue }
+
+            var resolvedAreaId = existingFile?.areaId
+            if resolvedAreaId == nil, let resolver = resolveAreaId {
+                let midpoint = merged.points[merged.points.count / 2]
+                resolvedAreaId = await resolver(midpoint)
+                if resolvedAreaId == nil, let first = merged.points.first {
+                    resolvedAreaId = await resolver(first)
+                }
+            }
+
+            let resolvedLocationName = existingFile?.locationName ?? bundle.locationName
+            let resolvedSource = existingFile?.source ?? (existingFile == nil ? bundle.source : nil)
+
+            let metadataChanged = (resolvedAreaId != existingFile?.areaId)
+                || (resolvedLocationName != existingFile?.locationName)
+
+            if existingFile != nil && merged.addedCount == 0 {
+                duplicateDays += 1
+                if metadataChanged {
+                    let updated = DayFile(
+                        date: date,
+                        areaId: resolvedAreaId,
+                        locationName: resolvedLocationName,
+                        source: resolvedSource,
+                        points: merged.points
+                    )
+                    try? await files.writeJSON(updated, to: relPath)
+                }
+            } else {
+                if existingFile == nil {
+                    addedDays += 1
+                } else {
+                    mergedDays += 1
+                }
+                let dayFile = DayFile(
+                    date: date,
+                    areaId: resolvedAreaId,
+                    locationName: resolvedLocationName,
+                    source: resolvedSource,
+                    points: merged.points
+                )
+                try? await files.writeJSON(dayFile, to: relPath)
+            }
+
+            if !index.contains(date) {
+                index.append(date)
+            }
+            importedDates.append(date)
+
+            let analyzed = TrackAnalyzer.analyzeDay(merged.points)
+            daySummaries[date] = TrackDaySummary(
+                date: date,
+                areaId: resolvedAreaId,
+                locationName: resolvedLocationName,
+                source: resolvedSource,
+                stats: analyzed
+            )
+
+            if date == today && !isRecording {
+                livePoints = merged.points
+                liveStats = analyzed
+                liveAreaId = resolvedAreaId
+                liveLocationName = resolvedLocationName
+                liveSource = resolvedSource
+            }
+            if selectedDate == date && !(date == today && isRecording) {
+                selectedDayAreaId = resolvedAreaId
+                selectedDayLocationName = resolvedLocationName
+                selectedDaySource = resolvedSource
+                points = merged.points
+                stats = analyzed
+                trackGeoJSON = TrackAnalyzer.geoJSON(for: analyzed.points)
+                onStatsChanged?()
+            }
+        }
+
+        let sortedIndex = Array(Set(index)).sorted(by: >)
+        try? await files.writeJSON(sortedIndex, to: "days-index.json")
+        days = sortedIndex
+
+        return TrackImportSummary(
+            importedDates: importedDates.sorted(by: >),
+            addedDays: addedDays,
+            mergedDays: mergedDays,
+            duplicateDays: duplicateDays,
+            failedFiles: []
+        )
     }
 
     /// Slaat een automatisch herkende `areaId` op bij een opgenomen dag (voor gebiedsnaam in de daglijst).
@@ -141,11 +321,7 @@ public final class TrackRecorder: NSObject {
             selectedDayAreaId = areaId
         }
         if let existing = daySummaries[date], existing.areaId == nil {
-            daySummaries[date] = TrackDaySummary(
-                date: date,
-                areaId: areaId,
-                stats: date == TrackAnalyzer.todayDateString() ? liveStats : stats
-            )
+            daySummaries[date] = existing.withAreaId(areaId)
         }
         let prev = saveQueue
         saveQueue = Task { [files = self.files] in
@@ -174,12 +350,16 @@ public final class TrackRecorder: NSObject {
             livePoints = []
             liveStats = TrackAnalyzer.analyzeDay([])
             liveAreaId = nil
+            liveLocationName = nil
+            liveSource = nil
         }
         if selectedDate == date {
             selectedDate = today
             if date == today {
                 points = []
                 selectedDayAreaId = nil
+                selectedDayLocationName = nil
+                selectedDaySource = nil
                 recomputeStats()
             } else {
                 await loadDay(today)
@@ -285,11 +465,15 @@ public final class TrackRecorder: NSObject {
             livePoints = points
             liveStats = stats
             liveAreaId = selectedDayAreaId ?? recordingAreaId
+            liveLocationName = selectedDayLocationName
+            liveSource = selectedDaySource
         }
         if !points.isEmpty {
             daySummaries[selectedDate] = TrackDaySummary(
                 date: selectedDate,
                 areaId: selectedDayAreaId ?? recordingAreaId,
+                locationName: selectedDayLocationName,
+                source: selectedDaySource,
                 stats: stats
             )
         }
@@ -319,6 +503,8 @@ extension TrackRecorder: CLLocationManagerDelegate {
             self.daySummaries[today] = TrackDaySummary(
                 date: today,
                 areaId: self.liveAreaId ?? self.recordingAreaId,
+                locationName: self.liveLocationName,
+                source: self.liveSource,
                 stats: self.liveStats
             )
             if !self.days.contains(today) {

@@ -267,6 +267,10 @@ public final class AppModel {
     public var showSkiedRunsOnMap: Bool = UserDefaults.standard.object(forKey: AppModel.layerSkiedKey) as? Bool ?? true
     public var showTrackOnMap = false
     public var viewingTrackDate: String?
+    public var trackNavigationPath: [String] = []
+    public private(set) var isImportingTracks = false
+    public var importBannerMessage: String?
+    public var importErrorMessage: String?
 
     public var mapStyleJSON: String = ""
     public var mapStyleRevision: Int = 0
@@ -1600,15 +1604,90 @@ public final class AppModel {
         syncLiveActivityAndWidget(force: false)
     }
 
-    /// Herkent pistes en liften voor een willekeurige opgenomen dag (vandaag of een eerdere dag) en vinkt herkende pistes af.
+    /// Importeert één of meer `.slopes`-, `.gpx`- of `.zip`-bestanden naar de skidag-geschiedenis.
+    public func importTrackFiles(_ urls: [URL], openTrackTab: Bool = false) async {
+        guard !urls.isEmpty else { return }
+        if openTrackTab {
+            selectedTab = .track
+        }
+        isImportingTracks = true
+        importErrorMessage = nil
+        defer { isImportingTracks = false }
+
+        // Lees alle bestanden direct (met security-scoped toegang waar nodig) en parseer daarna buiten de hoofdthread.
+        let loadedFiles = TrackImportParser.readFiles(from: urls)
+        let parseOutcome: (days: [ImportedSkiDay], failed: [String], firstError: String?) = await Task.detached(priority: .userInitiated) {
+            var allDays: [ImportedSkiDay] = []
+            var failedNames: [String] = []
+            var firstMessage: String?
+
+            for item in loadedFiles {
+                switch item.result {
+                case .failure(let error):
+                    failedNames.append(item.fileName)
+                    if firstMessage == nil {
+                        firstMessage = error.localizedDescription
+                    }
+                case .success(let data):
+                    do {
+                        let parsed = try TrackImportParser.parse(data: data, fileName: item.fileName)
+                        allDays.append(contentsOf: parsed)
+                    } catch {
+                        failedNames.append(item.fileName)
+                        if firstMessage == nil {
+                            firstMessage = error.localizedDescription
+                        }
+                    }
+                }
+            }
+            return (allDays, failedNames, firstMessage)
+        }.value
+
+        guard !parseOutcome.days.isEmpty else {
+            importErrorMessage = parseOutcome.firstError
+                ?? "Kon geen skidagen vinden in de gekozen bestanden."
+            return
+        }
+
+        let summary = await track.importDays(parseOutcome.days) { [weak self] pt in
+            guard let self, let core = self.core else { return nil }
+            if let nearest = try? await core.nearestArea(lon: pt.lon, lat: pt.lat),
+               nearest.inside || nearest.km < 12 {
+                return nearest.area.id
+            }
+            return nil
+        }
+
+        var message = summary.headlineMessage
+        if !parseOutcome.failed.isEmpty {
+            let count = parseOutcome.failed.count
+            message += count == 1 ? " (1 bestand overgeslagen)" : " (\(count) bestanden overgeslagen)"
+        }
+        importBannerMessage = message
+
+        // Open bij een enkelvoudige import direct het dagoverzicht zodat kaart, stats en pistes meteen zichtbaar zijn.
+        if summary.importedDates.count == 1,
+           let onlyDate = summary.importedDates.first,
+           (openTrackTab || summary.addedDays == 1) {
+            trackNavigationPath = [onlyDate]
+        }
+    }
+
+    /// Herkent pistes en liften voor een willekeurige opgenomen of geïmporteerde dag en vinkt herkende pistes af.
     public func matchSegments(for dayData: TrackDayData) async -> (areaId: String?, matches: [String: TrackSegmentMatch]) {
         guard let core else { return (dayData.areaId, [:]) }
         let segments = dayData.stats.timelineSegments
-        let firstPoint = dayData.stats.points.first
+        let pts = dayData.stats.points
+        let samplePoint: TrackPoint? = pts.isEmpty ? nil : pts[pts.count / 2]
 
         var area: SkiArea? = dayData.areaId.flatMap { areasById[$0] }
-        if area == nil, let pt = firstPoint {
-            if let nearest = try? await core.nearestArea(lon: pt.lon, lat: pt.lat), nearest.inside || nearest.km < 8 {
+        if area == nil, let pt = samplePoint {
+            if let nearest = try? await core.nearestArea(lon: pt.lon, lat: pt.lat), nearest.inside || nearest.km < 12 {
+                area = nearest.area
+                track.persistAreaId(nearest.area.id, for: dayData.date)
+            } else if let first = pts.first,
+                      let nearest = try? await core.nearestArea(lon: first.lon, lat: first.lat),
+                      nearest.inside || nearest.km < 12 {
                 area = nearest.area
                 track.persistAreaId(nearest.area.id, for: dayData.date)
             }
