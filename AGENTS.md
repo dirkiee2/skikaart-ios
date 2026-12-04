@@ -1,41 +1,36 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+This is a native **SwiftUI iOS 26+** application (`apple/`) backed by a shared TypeScript core (`shared/` + `apple/core/` bundled into `apple/Skikaart/Resources/SkiCore.js` for Apple JavaScriptCore).
 
-## Expo has changed — do not trust your training data
+## Architecture
 
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
-
-1. Read the major version of the `expo` package in `package.json`.
-2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+- `apple/Skikaart/` — Main SwiftUI app (iOS 26 Liquid Glass, MapLibre Native iOS via SPM, MapKit route previews, Swift Charts, ActivityKit Live Activities, CoreLocation background tracking).
+- `apple/SkikaartWidgetExtension/` — WidgetKit widget & Live Activity (`SkiDayLiveActivity`, `SkiDayWidget`).
+- `apple/Shared/` — Shared Swift models between app and widget extension (`SkiDayLiveShared.swift`, App Group `group.nl.skikaart.app`).
+- `apple/SkikaartTests/` — Swift Testing unit tests (`SkiCoreTests`, `TrackStatsTests`, `NewFeaturesTests`).
+- `apple/SkikaartUITests/` — Interactive XCUITest suite run on GitHub Actions iOS Simulator.
+- `apple/project.yml` — XcodeGen project specification (`apple/Skikaart.xcodeproj` is generated and gitignored).
+- `shared/` — Shared TypeScript domain logic synced from the web app (`scripts/sync-shared.mjs`). **Never edit `shared/` directly.**
+- `apple/core/` — JavaScriptCore bridge (`entry.ts`, `polyfills.ts`, `build.mjs`, `golden.test.ts`) compiling `shared/` into `apple/Skikaart/Resources/SkiCore.js` (gitignored, built by `npm run build:core`).
 
 ## Commands
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
+Run all checks locally before declaring any task done:
 
 ```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
+npm run build:core   # Bundle shared/ + apple/core/ into apple/Skikaart/Resources/SkiCore.js
+npm run typecheck    # TypeScript check (tsc --noEmit)
+npm test             # Vitest golden tests for SkiCore
+npm run lint:glass   # Liquid Glass linter (must pass with 0 errors, 0 warnings)
 ```
 
-Run lint and typecheck before declaring any task done.
+## CI & Distribution
 
-## Navigation & Routing
-
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
-
-## Building with EAS
-
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
+- `.github/workflows/ios.yml` — Runs `check` (`build:core`, `typecheck`, `test`, `lint:glass`) and `swiftui` (XcodeGen, Swift unit tests, light/dark simulator screenshots, and XCUITests) on every push to `main` and every PR.
+- `.github/workflows/native-ui-tests.yml` — On-demand XCUITests in light or dark mode.
+- `.github/workflows/native-testflight.yml` — Manual `workflow_dispatch` to archive, cloud-sign, and upload to App Store Connect / TestFlight.
 
 ## Rules
 
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+- Target **iOS 26.0+** with Swift 6 concurrency safety and native Liquid Glass (`docs/liquid-glass/SKILL.md`).
+- Never edit `shared/` directly; put iOS-specific TypeScript bridge logic in `apple/core/entry.ts`.
+- Never commit `apple/Skikaart.xcodeproj` or `apple/Skikaart/Resources/SkiCore.js` (both are generated).
+- Bump `MARKETING_VERSION` in `apple/project.yml` for user-facing releases; `CURRENT_PROJECT_VERSION` is injected automatically from `github.run_number` in `native-testflight.yml`.

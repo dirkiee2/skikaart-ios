@@ -1,22 +1,14 @@
 name: iOS-app bouwen
 
-# Bouwt de Skikaart voor iPhone op een Mac van GitHub (gratis in een publieke repo):
-# - "Skikaart-ipa": ongetekende .ipa, te installeren met Sideloadly (ondertekent met je eigen Apple ID)
-# - "Schermafdrukken": de app in de iPhone-simulator, als controle dat alles werkt
+# Controleert SkiCore (TypeScript + Vitest), Liquid Glass-linter en bouwt & test de native SwiftUI-app
+# op een GitHub macOS-runner (Swift-tests, simulator-schermafdrukken licht & donker en XCUITests).
 on:
   push:
     branches: [main]
-    # Een versielabel (bijv. v1.0) maakt een blijvende Release met de .ipa erbij.
-    tags: ["v*"]
     paths-ignore: ["**.md"]
   pull_request:
     paths-ignore: ["**.md"]
   workflow_dispatch:
-    inputs:
-      versie:
-        description: "Versie om blijvend uit te brengen als Release, bijv. v1.0 (leeg = alleen bouwen)"
-        required: false
-        default: ""
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -24,6 +16,7 @@ concurrency:
 
 jobs:
   check:
+    name: SkiCore & controles
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,15 +26,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:core
-      - run: npx tsc --noEmit
+      - run: npm run typecheck
       - run: npm test
-      - run: npx expo-doctor
       - name: Liquid Glass-linter (SwiftUI)
-        run: python3 docs/liquid-glass/scripts/check_glass.py apple --target 26.0 --strict
+        run: npm run lint:glass
 
-  native:
+  swiftui:
+    name: SwiftUI-app testen & schermafdrukken
     needs: check
-    if: ${{ !startsWith(github.ref, 'refs/tags/') && !inputs.versie }}
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -64,7 +56,7 @@ jobs:
             echo "Poging $i mislukt, opnieuw over 20 s"; sleep 20
           done
           exit 1
-      - name: Native Swift-tests (SkiCore gouden testen)
+      - name: Swift-tests (SkiCore, TrackStats & nieuwe functies)
         run: |
           set -o pipefail
           SIM_UDID=$(xcrun simctl list devices available -j | python3 -c '
@@ -77,13 +69,13 @@ jobs:
           xcodebuild test -project apple/Skikaart.xcodeproj -scheme Skikaart \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -derivedDataPath build-native | tail -n 120
-      - name: Native SwiftUI-app bouwen voor simulator
+      - name: SwiftUI-app bouwen voor simulator
         run: |
           set -o pipefail
           xcodebuild build -project apple/Skikaart.xcodeproj -scheme Skikaart \
             -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build-native ARCHS=arm64 ONLY_ACTIVE_ARCH=YES | tail -n 80
-      - name: Native simulator-schermafdrukken (licht & donker)
+      - name: Simulator-schermafdrukken (licht & donker)
         run: bash scripts/simulator-native-screens.sh build-native/Build/Products/Release-iphonesimulator/Skikaart.app shots-native
       - name: Interactieve XCUITests op simulator
         run: bash scripts/simulator-native-ui-tests.sh ui-test-results "" light build-native
@@ -97,105 +89,3 @@ jobs:
             ui-test-results/ui-tests-video.mp4
             ui-test-results/summary.json
           retention-days: 14
-
-  ipa:
-    needs: check
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Native iOS-project maken
-        run: npx expo prebuild --platform ios --clean
-      - name: Pakketten ophalen (met herhaling bij netwerkfouten)
-        run: |
-          for i in 1 2 3 4; do
-            xcodebuild -resolvePackageDependencies -workspace ios/Skikaart.xcworkspace -scheme Skikaart -derivedDataPath build && exit 0
-            echo "Poging $i mislukt, opnieuw over 20 s"; sleep 20
-          done
-          exit 1
-      - name: Bouwen voor iPhone (zonder ondertekening)
-        run: |
-          set -o pipefail
-          xcodebuild -workspace ios/Skikaart.xcworkspace -scheme Skikaart -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build | tail -n 60
-      - name: .ipa maken
-        run: |
-          mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/Skikaart.app Payload/
-          zip -qry Skikaart.ipa Payload
-          ls -lh Skikaart.ipa
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Skikaart-ipa
-          path: Skikaart.ipa
-          retention-days: 30
-
-  simulator:
-    needs: check
-    # Bij een versielabel alleen de .ipa bouwen en uitbrengen.
-    if: ${{ !startsWith(github.ref, 'refs/tags/') && !inputs.versie }}
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Native iOS-project maken
-        run: npx expo prebuild --platform ios --clean
-      - name: Pakketten ophalen (met herhaling bij netwerkfouten)
-        run: |
-          for i in 1 2 3 4; do
-            xcodebuild -resolvePackageDependencies -workspace ios/Skikaart.xcworkspace -scheme Skikaart -derivedDataPath build && exit 0
-            echo "Poging $i mislukt, opnieuw over 20 s"; sleep 20
-          done
-          exit 1
-      - name: Bouwen voor de simulator
-        run: |
-          set -o pipefail
-          xcodebuild -workspace ios/Skikaart.xcworkspace -scheme Skikaart -configuration Release \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
-            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
-            build | tail -n 60
-      - name: Simulator starten en schermafdrukken maken
-        run: bash scripts/simulator-screens.sh build/Build/Products/Release-iphonesimulator/Skikaart.app shots
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Schermafdrukken
-          path: shots
-          retention-days: 14
-
-  release:
-    # Blijvende Release (verloopt niet, anders dan de downloads bij een build).
-    if: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.versie != '' }}
-    needs: ipa
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Skikaart-ipa
-      - name: Release maken
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSIE: ${{ inputs.versie || github.ref_name }}
-        run: |
-          # Bestaat de Release al (bijv. handmatig gemaakt voor de native TestFlight-app), dan niets overschrijven.
-          if gh release view "$VERSIE" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $VERSIE bestaat al; geen .ipa toegevoegd."
-            exit 0
-          fi
-          gh release create "$VERSIE" Skikaart.ipa --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Skikaart $VERSIE" \
-            --notes "Installeer Skikaart.ipa met Sideloadly (zie de README). Gebouwd uit $GITHUB_SHA."
