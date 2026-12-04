@@ -6,32 +6,74 @@ import Foundation
 public struct SkiDayActivityAttributes: ActivityAttributes, Sendable {
     public struct ContentState: Codable, Hashable, Sendable {
         public var startedAt: Date
+        public var isRecording: Bool
         public var runCount: Int
         public var liftCount: Int
         public var skiMeters: Double
+        public var totalMeters: Double
         public var verticalMeters: Int
         public var topSpeedKmh: Int
+        public var currentSpeedKmh: Int
         public var currentAltitude: Int?
         public var lastActivityLabel: String?
 
+        public var displayMeters: Double {
+            skiMeters > 0 ? skiMeters : totalMeters
+        }
+
         public init(
             startedAt: Date,
+            isRecording: Bool = true,
             runCount: Int,
             liftCount: Int,
             skiMeters: Double,
+            totalMeters: Double = 0,
             verticalMeters: Int,
             topSpeedKmh: Int,
+            currentSpeedKmh: Int = 0,
             currentAltitude: Int? = nil,
             lastActivityLabel: String? = nil
         ) {
             self.startedAt = startedAt
+            self.isRecording = isRecording
             self.runCount = runCount
             self.liftCount = liftCount
             self.skiMeters = skiMeters
+            self.totalMeters = totalMeters
             self.verticalMeters = verticalMeters
             self.topSpeedKmh = topSpeedKmh
+            self.currentSpeedKmh = currentSpeedKmh
             self.currentAltitude = currentAltitude
             self.lastActivityLabel = lastActivityLabel
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case startedAt
+            case isRecording
+            case runCount
+            case liftCount
+            case skiMeters
+            case totalMeters
+            case verticalMeters
+            case topSpeedKmh
+            case currentSpeedKmh
+            case currentAltitude
+            case lastActivityLabel
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            startedAt = try c.decode(Date.self, forKey: .startedAt)
+            isRecording = try c.decodeIfPresent(Bool.self, forKey: .isRecording) ?? true
+            runCount = try c.decode(Int.self, forKey: .runCount)
+            liftCount = try c.decode(Int.self, forKey: .liftCount)
+            skiMeters = try c.decode(Double.self, forKey: .skiMeters)
+            totalMeters = try c.decodeIfPresent(Double.self, forKey: .totalMeters) ?? 0
+            verticalMeters = try c.decode(Int.self, forKey: .verticalMeters)
+            topSpeedKmh = try c.decode(Int.self, forKey: .topSpeedKmh)
+            currentSpeedKmh = try c.decodeIfPresent(Int.self, forKey: .currentSpeedKmh) ?? 0
+            currentAltitude = try c.decodeIfPresent(Int.self, forKey: .currentAltitude)
+            lastActivityLabel = try c.decodeIfPresent(String.self, forKey: .lastActivityLabel)
         }
     }
 
@@ -51,8 +93,10 @@ public struct SharedSkiDaySnapshot: Codable, Sendable, Equatable {
     public var runCount: Int
     public var liftCount: Int
     public var skiMeters: Double
+    public var totalMeters: Double
     public var verticalMeters: Int
     public var topSpeedKmh: Int
+    public var durationSeconds: Int
     public var lastActivityLabel: String?
     public var updatedAt: Date
 
@@ -64,8 +108,10 @@ public struct SharedSkiDaySnapshot: Codable, Sendable, Equatable {
         runCount: Int,
         liftCount: Int,
         skiMeters: Double,
+        totalMeters: Double = 0,
         verticalMeters: Int,
         topSpeedKmh: Int,
+        durationSeconds: Int = 0,
         lastActivityLabel: String? = nil,
         updatedAt: Date = Date()
     ) {
@@ -76,17 +122,57 @@ public struct SharedSkiDaySnapshot: Codable, Sendable, Equatable {
         self.runCount = runCount
         self.liftCount = liftCount
         self.skiMeters = skiMeters
+        self.totalMeters = totalMeters
         self.verticalMeters = verticalMeters
         self.topSpeedKmh = topSpeedKmh
+        self.durationSeconds = durationSeconds
         self.lastActivityLabel = lastActivityLabel
         self.updatedAt = updatedAt
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case date
+        case areaName
+        case isRecording
+        case startedAt
+        case runCount
+        case liftCount
+        case skiMeters
+        case totalMeters
+        case verticalMeters
+        case topSpeedKmh
+        case durationSeconds
+        case lastActivityLabel
+        case updatedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        date = try c.decode(String.self, forKey: .date)
+        areaName = try c.decode(String.self, forKey: .areaName)
+        isRecording = try c.decode(Bool.self, forKey: .isRecording)
+        startedAt = try c.decodeIfPresent(Date.self, forKey: .startedAt)
+        runCount = try c.decode(Int.self, forKey: .runCount)
+        liftCount = try c.decode(Int.self, forKey: .liftCount)
+        skiMeters = try c.decode(Double.self, forKey: .skiMeters)
+        totalMeters = try c.decodeIfPresent(Double.self, forKey: .totalMeters) ?? 0
+        verticalMeters = try c.decode(Int.self, forKey: .verticalMeters)
+        topSpeedKmh = try c.decode(Int.self, forKey: .topSpeedKmh)
+        durationSeconds = try c.decodeIfPresent(Int.self, forKey: .durationSeconds) ?? 0
+        lastActivityLabel = try c.decodeIfPresent(String.self, forKey: .lastActivityLabel)
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+    }
+
+    public var displayMeters: Double {
+        skiMeters > 0 ? skiMeters : totalMeters
+    }
+
     public var formattedDistance: String {
-        if skiMeters >= 1000 {
-            return String(format: "%.1f km", skiMeters / 1000.0)
+        let meters = displayMeters
+        if meters >= 1000 {
+            return String(format: "%.1f km", meters / 1000.0)
         }
-        return "\(Int(skiMeters.rounded())) m"
+        return "\(Int(meters.rounded())) m"
     }
 }
 

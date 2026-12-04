@@ -266,6 +266,7 @@ public final class AppModel {
     public var showServicePois: Bool = UserDefaults.standard.object(forKey: AppModel.layerServicesKey) as? Bool ?? true
     public var showSkiedRunsOnMap: Bool = UserDefaults.standard.object(forKey: AppModel.layerSkiedKey) as? Bool ?? true
     public var showTrackOnMap = false
+    public var viewingTrackDate: String?
 
     public var mapStyleJSON: String = ""
     public var mapStyleRevision: Int = 0
@@ -423,6 +424,9 @@ public final class AppModel {
             await offline.loadRecords()
             await skiedRuns.load()
             await track.loadInitialState()
+            if !track.isRecording {
+                liveActivity.cleanupOrphanedActivitiesIfIdle()
+            }
             await family.loadInitialState()
             syncFamilyOverlay()
             if let prefs: RoutePrefs = await files.readJSON("route-prefs.json", as: RoutePrefs.self) {
@@ -518,9 +522,23 @@ public final class AppModel {
     public func setShowTrackOnMap(_ enabled: Bool) {
         showTrackOnMap = enabled
         if enabled {
+            if viewingTrackDate == nil {
+                viewingTrackDate = track.selectedDate
+            }
             syncTrackOverlay()
         } else {
+            viewingTrackDate = nil
             clearTrackOverlay()
+        }
+    }
+
+    public func closeRecordedDayOnMap() {
+        viewingTrackDate = nil
+        if !track.isRecording {
+            showTrackOnMap = false
+            clearTrackOverlay()
+        } else {
+            syncTrackOverlay()
         }
     }
 
@@ -557,7 +575,8 @@ public final class AppModel {
         _ area: SkiArea,
         snapTo detent: PresentationDetent = .medium,
         animated: Bool = true,
-        fitCamera: Bool = true
+        fitCamera: Bool = true,
+        presentSheet: Bool = true
     ) {
         activeLoadTask?.cancel()
         placesTask?.cancel()
@@ -583,7 +602,7 @@ public final class AppModel {
         selectedTab = .map
         sheetDetent = detent
         navPath = []
-        isMapSheetPresented = true
+        isMapSheetPresented = presentSheet
 
         if previousId != area.id {
             activeWeather = nil
@@ -1549,216 +1568,318 @@ public final class AppModel {
         let outcome = await track.start(areaId: activeArea?.id, askNotifications: askNotifications)
         if outcome != .noPermission {
             showTrackOnMap = true
+            viewingTrackDate = TrackAnalyzer.todayDateString()
             syncTrackOverlay()
             let areaName = activeArea?.n ?? resolvedTrackAreaName()
             liveActivity.start(
                 areaName: areaName,
-                state: makeLiveActivityState(),
-                date: track.selectedDate
+                state: makeLiveActivityState(isRecording: true),
+                date: TrackAnalyzer.todayDateString(),
+                durationSeconds: Int(track.liveStats.effectiveDurationSeconds.rounded())
             )
         }
         return outcome
     }
 
     public func stopSkiDay() {
-        let finalState = makeLiveActivityState()
+        let finalState = makeLiveActivityState(isRecording: false)
         let areaName = activeArea?.n ?? resolvedTrackAreaName()
-        let date = track.selectedDate
+        let date = TrackAnalyzer.todayDateString()
+        let duration = Int(track.liveStats.effectiveDurationSeconds.rounded())
         track.stop()
-        liveActivity.stop(areaName: areaName, finalState: finalState, date: date)
+        liveActivity.stop(areaName: areaName, finalState: finalState, date: date, durationSeconds: duration)
     }
 
     private func handleTrackStatsChanged() {
         if showTrackOnMap || track.isRecording {
-            syncTrackOverlay()
+            if viewingTrackDate == nil || viewingTrackDate == TrackAnalyzer.todayDateString() || track.isRecording {
+                syncTrackOverlay()
+            }
         }
         scheduleTrackMatching()
         syncLiveActivityAndWidget(force: false)
     }
 
+    /// Herkent pistes en liften voor een willekeurige opgenomen dag (vandaag of een eerdere dag) en vinkt herkende pistes af.
+    public func matchSegments(for dayData: TrackDayData) async -> (areaId: String?, matches: [String: TrackSegmentMatch]) {
+        guard let core else { return (dayData.areaId, [:]) }
+        let segments = dayData.stats.timelineSegments
+        let firstPoint = dayData.stats.points.first
+
+        var area: SkiArea? = dayData.areaId.flatMap { areasById[$0] }
+        if area == nil, let pt = firstPoint {
+            if let nearest = try? await core.nearestArea(lon: pt.lon, lat: pt.lat), nearest.inside || nearest.km < 8 {
+                area = nearest.area
+                track.persistAreaId(nearest.area.id, for: dayData.date)
+            }
+        }
+        guard !segments.isEmpty else {
+            return (area?.id ?? dayData.areaId, [:])
+        }
+
+        let payloads = segments.map { seg in
+            TrackSegmentInputPayload(
+                id: seg.id,
+                kind: seg.kind.rawValue,
+                coords: TrackAnalyzer.sampledCoords(for: seg, in: dayData.stats.points, maxPoints: 20)
+            )
+        }
+
+        var matchedAreaId: String?
+        var results: [TrackSegmentMatch] = []
+
+        if let active = activeArea,
+           !isLoadingArea,
+           (area == nil || area?.id == active.id) {
+            matchedAreaId = active.id
+            results = (try? await core.matchTrackSegments(payloads)) ?? []
+        } else if let area {
+            matchedAreaId = area.id
+            let dataJSON: String?
+            if let cached = areaDataCache[area.id] {
+                dataJSON = cached
+            } else if let loaded = try? await areaStore.loadAreaData(areaId: area.id, preferCache: true) {
+                rememberAreaData(area.id, loaded.dataJSON)
+                dataJSON = loaded.dataJSON
+            } else {
+                dataJSON = nil
+            }
+            if let dataJSON {
+                results = (try? await core.matchTrackSegments(
+                    areaDataJSON: dataJSON,
+                    convention: area.rc,
+                    segments: payloads
+                )) ?? []
+            }
+        }
+
+        if let matchedAreaId {
+            var addedAny = false
+            for m in results where m.kind == "run" && m.confidence >= 0.45 {
+                if skiedRuns.markAutoDetected(areaId: matchedAreaId, runKey: m.key, segmentId: m.segmentId, date: dayData.date) {
+                    addedAny = true
+                }
+            }
+            if addedAny && matchedAreaId == activeArea?.id {
+                await refreshSkiedRunsSource()
+            }
+        }
+
+        let dict = Dictionary(uniqueKeysWithValues: results.map { ($0.segmentId, $0) })
+        return (matchedAreaId ?? area?.id ?? dayData.areaId, dict)
+    }
+
     public func scheduleTrackMatching() {
-        let segments = track.timelineSegments
+        let segments = track.liveStats.timelineSegments
         guard !segments.isEmpty else {
             trackMatches = [:]
             lastMatchedSignature = ""
             return
         }
-        let targetAreaId = track.selectedDayAreaId ?? activeArea?.id ?? ""
-        let sig = "\(track.selectedDate)|\(targetAreaId)|\(segments.map(\.id).joined(separator: ","))|\(activeArea?.id ?? "")"
+        let today = TrackAnalyzer.todayDateString()
+        let targetAreaId = track.liveAreaId ?? activeArea?.id ?? ""
+        let sig = "\(today)|\(targetAreaId)|\(segments.map(\.id).joined(separator: ","))|\(activeArea?.id ?? "")"
         guard sig != lastMatchedSignature else { return }
         lastMatchedSignature = sig
 
-        trackMatchTask?.cancel()
-        let payloads = segments.map { seg in
-            TrackSegmentInputPayload(
-                id: seg.id,
-                kind: seg.kind.rawValue,
-                coords: track.sampledCoords(for: seg, maxPoints: 20)
-            )
-        }
-        let firstPoint = track.stats.points.first
-        let date = track.selectedDate
+        let snapshot = TrackDayData(
+            date: today,
+            areaId: track.liveAreaId,
+            points: track.livePoints,
+            stats: track.liveStats,
+            trackGeoJSON: TrackAnalyzer.geoJSON(for: track.liveStats.points)
+        )
 
+        trackMatchTask?.cancel()
         trackMatchTask = Task { [weak self] in
-            guard let self, let core = self.core else { return }
+            guard let self else { return }
             self.isMatchingTrack = true
             defer { self.isMatchingTrack = false }
 
-            var matchedAreaId: String?
-            var results: [TrackSegmentMatch] = []
-
-            // 1. Gebruik direct de geladen gebiedsdata wanneer die overeenkomt met de skidag.
-            if let active = self.activeArea,
-               !self.isLoadingArea,
-               (self.track.selectedDayAreaId == nil || self.track.selectedDayAreaId == active.id) {
-                matchedAreaId = active.id
-                results = (try? await core.matchTrackSegments(payloads)) ?? []
-            } else {
-                // 2. Zoek het gebied van deze dag op (uit dayFile of dichtstbijzijnd GPS-punt) en laad uit cache.
-                var area: SkiArea? = self.track.selectedDayAreaId.flatMap { self.areasById[$0] }
-                if area == nil, let pt = firstPoint {
-                    if let nearest = try? await core.nearestArea(lon: pt.lon, lat: pt.lat), nearest.inside || nearest.km < 8 {
-                        area = nearest.area
-                    }
-                }
-                if let area {
-                    matchedAreaId = area.id
-                    let dataJSON: String?
-                    if let cached = self.areaDataCache[area.id] {
-                        dataJSON = cached
-                    } else if let loaded = try? await self.areaStore.loadAreaData(areaId: area.id, preferCache: true) {
-                        self.rememberAreaData(area.id, loaded.dataJSON)
-                        dataJSON = loaded.dataJSON
-                    } else {
-                        dataJSON = nil
-                    }
-                    if let dataJSON {
-                        results = (try? await core.matchTrackSegments(
-                            areaDataJSON: dataJSON,
-                            convention: area.rc,
-                            segments: payloads
-                        )) ?? []
-                    }
-                }
-            }
-
+            let (_, dict) = await self.matchSegments(for: snapshot)
             if Task.isCancelled { return }
-            self.trackMatches = Dictionary(uniqueKeysWithValues: results.map { ($0.segmentId, $0) })
-
-            // Automatisch herkende pistes afvinken voor "Gebied uitspelen" (#7).
-            if let matchedAreaId {
-                var addedAny = false
-                for m in results where m.kind == "run" && m.confidence >= 0.45 {
-                    if self.skiedRuns.markAutoDetected(areaId: matchedAreaId, runKey: m.key, segmentId: m.segmentId, date: date) {
-                        addedAny = true
-                    }
-                }
-                if addedAny && matchedAreaId == self.activeArea?.id {
-                    await self.refreshSkiedRunsSource()
-                }
-            }
+            self.trackMatches = dict
             self.syncLiveActivityAndWidget(force: true)
         }
     }
 
-    /// Springt vanuit de skidag-tijdlijn direct naar het betreffende segment of de herkende piste/lift op de kaart.
-    public func showTrackSegmentOnMap(_ segment: TrackSegment, match: TrackSegmentMatch?) {
+    /// Toont het volledige GPS-spoor van een opgenomen dag op de kaart, inclusief het skigebied en geskiede pistes.
+    public func showRecordedDayOnMap(dayData: TrackDayData, resolvedAreaId: String? = nil) {
         showTrackOnMap = true
-        syncTrackOverlay()
+        viewingTrackDate = dayData.date
+        applyTrackGeoJSON(dayData.trackGeoJSON)
+        isSearchActive = false
         selectedTab = .map
 
-        if let match {
-            if match.kind == "run", let run = runs.first(where: { $0.key == match.key }) {
-                selectRun(run)
-                return
-            }
-            if match.kind == "lift", let lift = lifts.first(where: { $0.id == match.key }) {
-                selectLift(lift)
-                return
-            }
+        let targetAreaId = resolvedAreaId ?? dayData.areaId
+        if let targetAreaId, let area = areasById[targetAreaId], activeArea?.id != area.id {
+            openArea(area, fitCamera: false, presentSheet: false)
+        } else {
             isMapSheetPresented = false
-            if let bbox = match.bounds, bbox.count == 4 {
-                issueCamera(.fitBounds(bbox, animated: true))
+        }
+
+        if let bbox = TrackAnalyzer.bounds(for: dayData.stats.points) {
+            issueCamera(.fitBounds(bbox, animated: true))
+        }
+    }
+
+    /// Springt vanuit een dagoverzicht direct naar een gegroepeerde piste of lift op de kaart (met het dagspoor aan).
+    public func showMatchedItemOnMap(match: TrackSegmentMatch, dayData: TrackDayData, resolvedAreaId: String? = nil) {
+        showTrackOnMap = true
+        viewingTrackDate = dayData.date
+        applyTrackGeoJSON(dayData.trackGeoJSON)
+        isSearchActive = false
+        selectedTab = .map
+
+        let targetAreaId = resolvedAreaId ?? dayData.areaId
+        if let targetAreaId, let area = areasById[targetAreaId], activeArea?.id != area.id {
+            openArea(area, fitCamera: false, presentSheet: false)
+            Task { [weak self] in
+                await self?.activeLoadTask?.value
+                self?.focusMatchedItem(match)
+            }
+            return
+        }
+        focusMatchedItem(match)
+    }
+
+    /// Springt vanuit de skidag-tijdlijn direct naar het betreffende segment of de herkende piste/lift op de kaart.
+    public func showTrackSegmentOnMap(
+        _ segment: TrackSegment,
+        in dayData: TrackDayData? = nil,
+        match: TrackSegmentMatch?,
+        resolvedAreaId: String? = nil
+    ) {
+        showTrackOnMap = true
+        if let dayData {
+            viewingTrackDate = dayData.date
+            applyTrackGeoJSON(dayData.trackGeoJSON)
+        } else {
+            viewingTrackDate = track.selectedDate
+            syncTrackOverlay()
+        }
+        isSearchActive = false
+        selectedTab = .map
+
+        let targetAreaId = resolvedAreaId ?? dayData?.areaId ?? track.selectedDayAreaId
+        if let match {
+            if let targetAreaId, let area = areasById[targetAreaId], activeArea?.id != area.id {
+                openArea(area, fitCamera: false, presentSheet: false)
+                Task { [weak self] in
+                    await self?.activeLoadTask?.value
+                    self?.focusMatchedItem(match)
+                }
                 return
             }
-            if match.midpoint.count >= 2 {
-                issueCamera(.flyTo(lon: match.midpoint[0], lat: match.midpoint[1], zoom: 14.5, animated: true))
+            if focusMatchedItem(match) {
                 return
             }
         }
 
         isMapSheetPresented = false
-        if let bbox = track.bounds(for: segment) {
+        let pts = dayData?.stats.points ?? track.stats.points
+        if let bbox = TrackAnalyzer.bounds(for: segment, in: pts) {
             issueCamera(.fitBounds(bbox, animated: true))
         }
     }
 
+    @discardableResult
+    private func focusMatchedItem(_ match: TrackSegmentMatch) -> Bool {
+        if match.kind == "run", let run = runs.first(where: { $0.key == match.key }) {
+            selectRun(run)
+            return true
+        }
+        if match.kind == "lift", let lift = lifts.first(where: { $0.id == match.key }) {
+            selectLift(lift)
+            return true
+        }
+        isMapSheetPresented = false
+        if let bbox = match.bounds, bbox.count == 4 {
+            issueCamera(.fitBounds(bbox, animated: true))
+            return true
+        }
+        if match.midpoint.count >= 2 {
+            issueCamera(.flyTo(lon: match.midpoint[0], lat: match.midpoint[1], zoom: 14.5, animated: true))
+            return true
+        }
+        return false
+    }
+
     private func resolvedTrackAreaName() -> String {
-        if let id = track.selectedDayAreaId, let area = areasById[id] {
+        if let id = track.liveAreaId ?? track.selectedDayAreaId, let area = areasById[id] {
             return area.n
         }
         return activeArea?.n ?? "Skikaart"
     }
 
     private func latestTrackActivityLabel() -> String? {
-        guard let lastSeg = track.timelineSegments.last else { return nil }
+        guard let lastSeg = track.liveStats.timelineSegments.last else { return nil }
         if let match = trackMatches[lastSeg.id] {
             if match.kind == "lift" {
                 return "\(match.name) ↑"
             }
             return match.ref.isEmpty ? match.name : "Piste \(match.ref) · \(match.name)"
         }
-        return lastSeg.kind == .lift ? "In de lift ↑" : "Afdaling \(track.stats.runs.count)"
+        return lastSeg.kind == .lift ? "In de lift ↑" : "Afdaling \(track.liveStats.runs.count)"
     }
 
-    private func makeLiveActivityState() -> SkiDayActivityAttributes.ContentState {
+    private func makeLiveActivityState(isRecording: Bool) -> SkiDayActivityAttributes.ContentState {
+        let s = track.liveStats
         let start = track.startedAt
-            ?? track.stats.startT.map { Date(timeIntervalSince1970: $0 / 1000.0) }
+            ?? s.startT.map { Date(timeIntervalSince1970: $0 / 1000.0) }
             ?? Date()
         return SkiDayActivityAttributes.ContentState(
             startedAt: start,
-            runCount: track.stats.runs.count,
-            liftCount: track.stats.lifts.count,
-            skiMeters: track.stats.skiMeters,
-            verticalMeters: Int(track.stats.vertical.rounded()),
-            topSpeedKmh: Int((track.stats.topSpeed * 3.6).rounded()),
-            currentAltitude: track.points.last?.alt.map { Int($0.rounded()) },
+            isRecording: isRecording,
+            runCount: s.runs.count,
+            liftCount: s.lifts.count,
+            skiMeters: s.skiMeters,
+            totalMeters: s.totalMeters,
+            verticalMeters: Int(s.vertical.rounded()),
+            topSpeedKmh: Int((s.effectiveTopSpeed * 3.6).rounded()),
+            currentSpeedKmh: isRecording ? Int((s.currentSpeed * 3.6).rounded()) : 0,
+            currentAltitude: track.livePoints.last?.alt.map { Int($0.rounded()) },
             lastActivityLabel: latestTrackActivityLabel()
         )
     }
 
     private func syncLiveActivityAndWidget(force: Bool) {
         let areaName = activeArea?.n ?? resolvedTrackAreaName()
+        let today = TrackAnalyzer.todayDateString()
         if track.isRecording {
             liveActivity.update(
                 areaName: areaName,
-                state: makeLiveActivityState(),
-                date: track.selectedDate,
+                state: makeLiveActivityState(isRecording: true),
+                date: today,
+                durationSeconds: Int(track.liveStats.effectiveDurationSeconds.rounded()),
                 force: force
             )
-        } else if track.selectedDate == TrackAnalyzer.todayDateString() {
+        } else {
             liveActivity.syncIdleSnapshot(
-                date: track.selectedDate,
+                date: today,
                 areaName: areaName,
-                stats: track.stats,
+                stats: track.liveStats,
                 lastActivityLabel: latestTrackActivityLabel()
             )
         }
     }
 
-    public func syncTrackOverlay() {
-        let geo = track.trackGeoJSON
+    private func applyTrackGeoJSON(_ geo: String) {
         if mapSources.trackJSON != geo {
             mapSources.trackJSON = geo
             mapSources.trackRev += 1
         }
     }
 
+    public func syncTrackOverlay() {
+        let geo = track.isRecording
+            ? TrackAnalyzer.geoJSON(for: track.liveStats.points)
+            : track.trackGeoJSON
+        applyTrackGeoJSON(geo)
+    }
+
     public func clearTrackOverlay() {
-        if mapSources.trackJSON != MapSourcesSnapshot.emptyGeoJSON {
-            mapSources.trackJSON = MapSourcesSnapshot.emptyGeoJSON
-            mapSources.trackRev += 1
-        }
+        applyTrackGeoJSON(MapSourcesSnapshot.emptyGeoJSON)
     }
 
     public func syncFamilyOverlay() {

@@ -4,12 +4,17 @@ import os
 import WidgetKit
 
 /// Beheert de ActivityKit Live Activity (Vergrendelscherm & Dynamic Island) en de gedeelde WidgetKit-snapshot.
+/// Alle start-, update- en stop-operaties lopen geserialiseerd met generatieteller zodat snel starten/stoppen
+/// nooit een achtergebleven Live Activity kan opleveren.
 @MainActor
 public final class LiveActivityManager {
     nonisolated private static let logger = Logger(subsystem: "nl.skikaart.app", category: "LiveActivity")
     private static let widgetKind = "SkiDayWidget"
 
     private var activityId: String?
+    private var generation = 0
+    private var isActiveSession = false
+    private var operationTask: Task<Void, Never>?
     private var lastActivityUpdateAt: Date = .distantPast
     private var lastWidgetReloadAt: Date = .distantPast
     private var lastActivitySignature = ""
@@ -17,12 +22,20 @@ public final class LiveActivityManager {
 
     public init() {}
 
-    public func start(areaName: String, state: SkiDayActivityAttributes.ContentState, date: String) {
+    public func start(areaName: String, state: SkiDayActivityAttributes.ContentState, date: String, durationSeconds: Int = 0) {
+        generation += 1
+        let token = generation
+        isActiveSession = true
+
+        var activeState = state
+        activeState.isRecording = true
+
         saveWidgetSnapshot(
             date: date,
             areaName: areaName,
             isRecording: true,
-            state: state,
+            state: activeState,
+            durationSeconds: durationSeconds,
             forceReload: true
         )
 
@@ -32,60 +45,119 @@ public final class LiveActivityManager {
         }
 
         let staleDate = Date().addingTimeInterval(30 * 60)
-        let sig = signature(for: state)
+        let sig = signature(for: activeState)
+        let prev = operationTask
 
-        Task { [weak self] in
-            await Self.endAllActivities(finalState: nil, dismissAfterSeconds: nil)
-            let createdId = Self.requestActivity(areaName: areaName, state: state, staleDate: staleDate)
-            await MainActor.run { [weak self] in
-                guard let self else { return }
+        operationTask = Task { [weak self] in
+            await prev?.value
+            await Self.endAllActivities(finalState: nil)
+
+            let stillCurrent = await MainActor.run { [weak self] in
+                guard let self else { return false }
+                return self.generation == token && self.isActiveSession
+            }
+            guard stillCurrent else { return }
+
+            let createdId = Self.requestActivity(areaName: areaName, state: activeState, staleDate: staleDate)
+
+            let accepted = await MainActor.run { [weak self] () -> Bool in
+                guard let self, self.generation == token, self.isActiveSession else { return false }
                 self.activityId = createdId
                 self.lastActivityUpdateAt = Date()
                 self.lastActivitySignature = sig
+                return true
+            }
+            if !accepted, let createdId {
+                await Self.endActivity(id: createdId, finalState: nil)
             }
         }
     }
 
-    public func update(areaName: String, state: SkiDayActivityAttributes.ContentState, date: String, force: Bool = false) {
+    public func update(
+        areaName: String,
+        state: SkiDayActivityAttributes.ContentState,
+        date: String,
+        durationSeconds: Int = 0,
+        force: Bool = false
+    ) {
+        guard isActiveSession else { return }
+        var activeState = state
+        activeState.isRecording = true
+
         saveWidgetSnapshot(
             date: date,
             areaName: areaName,
             isRecording: true,
-            state: state,
+            state: activeState,
+            durationSeconds: durationSeconds,
             forceReload: force
         )
 
         let now = Date()
-        let sig = signature(for: state)
+        let sig = signature(for: activeState)
         let importantChange = (sig != lastActivitySignature)
-        guard force || importantChange || now.timeIntervalSince(lastActivityUpdateAt) >= 10 else {
+        guard force || importantChange || now.timeIntervalSince(lastActivityUpdateAt) >= 8 else {
             return
         }
 
         lastActivityUpdateAt = now
         lastActivitySignature = sig
+        let token = generation
         let wantedId = activityId
         let staleDate = now.addingTimeInterval(30 * 60)
+        let prev = operationTask
 
-        Task {
-            await Self.updateActivity(id: wantedId, state: state, staleDate: staleDate)
+        operationTask = Task { [weak self] in
+            await prev?.value
+            let stillCurrent = await MainActor.run { [weak self] in
+                guard let self else { return false }
+                return self.generation == token && self.isActiveSession
+            }
+            guard stillCurrent else { return }
+            let targetId = await MainActor.run { [weak self] in self?.activityId ?? wantedId }
+            await Self.updateActivity(id: targetId, state: activeState, staleDate: staleDate)
         }
     }
 
-    public func stop(areaName: String, finalState: SkiDayActivityAttributes.ContentState, date: String) {
+    public func stop(areaName: String, finalState: SkiDayActivityAttributes.ContentState, date: String, durationSeconds: Int = 0) {
+        generation += 1
+        isActiveSession = false
+        activityId = nil
+        lastActivitySignature = ""
+
+        var stoppedState = finalState
+        stoppedState.isRecording = false
+        stoppedState.currentSpeedKmh = 0
+
         saveWidgetSnapshot(
             date: date,
             areaName: areaName,
             isRecording: false,
-            state: finalState,
+            state: stoppedState,
+            durationSeconds: durationSeconds,
             forceReload: true
         )
 
-        activityId = nil
-        lastActivitySignature = ""
+        let prev = operationTask
+        operationTask = Task {
+            await prev?.value
+            await Self.endAllActivities(finalState: stoppedState)
+        }
+    }
 
-        Task {
-            await Self.endAllActivities(finalState: finalState, dismissAfterSeconds: 5 * 60)
+    /// Ruimt achtergebleven Live Activities (bijv. na een eerdere app-crash of oude versie) direct op als er geen opname loopt.
+    public func cleanupOrphanedActivitiesIfIdle() {
+        guard !isActiveSession else { return }
+        let token = generation
+        let prev = operationTask
+        operationTask = Task { [weak self] in
+            await prev?.value
+            let stillIdle = await MainActor.run { [weak self] in
+                guard let self else { return false }
+                return self.generation == token && !self.isActiveSession
+            }
+            guard stillIdle else { return }
+            await Self.endAllActivities(finalState: nil)
         }
     }
 
@@ -93,11 +165,14 @@ public final class LiveActivityManager {
     public func syncIdleSnapshot(date: String, areaName: String, stats: DayStats, lastActivityLabel: String?) {
         let state = SkiDayActivityAttributes.ContentState(
             startedAt: stats.startT.map { Date(timeIntervalSince1970: $0 / 1000.0) } ?? Date(),
+            isRecording: false,
             runCount: stats.runs.count,
             liftCount: stats.lifts.count,
             skiMeters: stats.skiMeters,
+            totalMeters: stats.totalMeters,
             verticalMeters: Int(stats.vertical.rounded()),
-            topSpeedKmh: Int((stats.topSpeed * 3.6).rounded()),
+            topSpeedKmh: Int((stats.effectiveTopSpeed * 3.6).rounded()),
+            currentSpeedKmh: 0,
             currentAltitude: stats.points.last?.alt.map { Int($0.rounded()) },
             lastActivityLabel: lastActivityLabel
         )
@@ -106,6 +181,7 @@ public final class LiveActivityManager {
             areaName: areaName,
             isRecording: false,
             state: state,
+            durationSeconds: Int(stats.effectiveDurationSeconds.rounded()),
             forceReload: false
         )
     }
@@ -139,18 +215,26 @@ public final class LiveActivityManager {
         await target?.update(content)
     }
 
-    private nonisolated static func endAllActivities(
-        finalState: SkiDayActivityAttributes.ContentState?,
-        dismissAfterSeconds: TimeInterval?
+    private nonisolated static func endActivity(
+        id: String,
+        finalState: SkiDayActivityAttributes.ContentState?
     ) async {
         let content: ActivityContent<SkiDayActivityAttributes.ContentState>? = finalState.map {
             ActivityContent(state: $0, staleDate: nil)
         }
-        let policy: ActivityUIDismissalPolicy = dismissAfterSeconds.map {
-            .after(Date().addingTimeInterval($0))
-        } ?? .immediate
+        for item in Activity<SkiDayActivityAttributes>.activities where item.id == id {
+            await item.end(content, dismissalPolicy: .immediate)
+        }
+    }
+
+    private nonisolated static func endAllActivities(
+        finalState: SkiDayActivityAttributes.ContentState?
+    ) async {
+        let content: ActivityContent<SkiDayActivityAttributes.ContentState>? = finalState.map {
+            ActivityContent(state: $0, staleDate: nil)
+        }
         for item in Activity<SkiDayActivityAttributes>.activities {
-            await item.end(content, dismissalPolicy: policy)
+            await item.end(content, dismissalPolicy: .immediate)
         }
     }
 
@@ -161,6 +245,7 @@ public final class LiveActivityManager {
         areaName: String,
         isRecording: Bool,
         state: SkiDayActivityAttributes.ContentState,
+        durationSeconds: Int,
         forceReload: Bool
     ) {
         let snapshot = SharedSkiDaySnapshot(
@@ -171,16 +256,18 @@ public final class LiveActivityManager {
             runCount: state.runCount,
             liftCount: state.liftCount,
             skiMeters: state.skiMeters,
+            totalMeters: state.totalMeters,
             verticalMeters: state.verticalMeters,
             topSpeedKmh: state.topSpeedKmh,
+            durationSeconds: durationSeconds,
             lastActivityLabel: state.lastActivityLabel,
             updatedAt: Date()
         )
         SkiDaySharedStore.save(snapshot)
 
         let now = Date()
-        let sig = "\(date)|\(isRecording)|\(state.runCount)|\(state.liftCount)|\(Int(state.skiMeters / 100))|\(state.verticalMeters / 25)"
-        if forceReload || (sig != lastWidgetSignature && now.timeIntervalSince(lastWidgetReloadAt) >= 30) {
+        let sig = "\(date)|\(isRecording)|\(state.runCount)|\(state.liftCount)|\(Int(state.displayMeters / 100))|\(state.verticalMeters / 25)|\(state.topSpeedKmh)"
+        if forceReload || (sig != lastWidgetSignature && now.timeIntervalSince(lastWidgetReloadAt) >= 20) {
             lastWidgetSignature = sig
             lastWidgetReloadAt = now
             WidgetCenter.shared.reloadTimelines(ofKind: Self.widgetKind)
@@ -188,6 +275,6 @@ public final class LiveActivityManager {
     }
 
     private func signature(for state: SkiDayActivityAttributes.ContentState) -> String {
-        "\(state.runCount)|\(state.liftCount)|\(state.lastActivityLabel ?? "")"
+        "\(state.runCount)|\(state.liftCount)|\(Int(state.displayMeters / 100))|\(state.topSpeedKmh)|\(state.lastActivityLabel ?? "")"
     }
 }

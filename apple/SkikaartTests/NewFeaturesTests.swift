@@ -139,13 +139,48 @@ struct NewFeaturesTests {
             runCount: 5,
             liftCount: 6,
             skiMeters: 14_360,
+            totalMeters: 18_900,
             verticalMeters: 2650,
             topSpeedKmh: 61,
+            durationSeconds: 5400,
             lastActivityLabel: "Piste 14 · Pardatschgrat"
         )
         let data = try JSONEncoder().encode(snap)
         let decoded = try JSONDecoder().decode(SharedSkiDaySnapshot.self, from: data)
         #expect(decoded == snap)
         #expect(decoded.formattedDistance == "14.4 km")
+
+        // Vlakke opname (0 skiMeters) valt netjes terug op totalMeters
+        let flat = SharedSkiDaySnapshot(
+            date: "2026-12-03",
+            areaName: "Skikaart",
+            isRecording: false,
+            runCount: 0,
+            liftCount: 0,
+            skiMeters: 0,
+            totalMeters: 4_820,
+            verticalMeters: 0,
+            topSpeedKmh: 62,
+            durationSeconds: 720
+        )
+        #expect(flat.displayMeters == 4_820)
+        #expect(flat.formattedDistance == "4.8 km")
+
+        // Live Activity ContentState ondersteunt isRecording=false zonder fouten
+        let stoppedState = SkiDayActivityAttributes.ContentState(
+            startedAt: Date(timeIntervalSince1970: 1_770_000_000),
+            isRecording: false,
+            runCount: 0,
+            liftCount: 0,
+            skiMeters: 0,
+            totalMeters: 4_820,
+            verticalMeters: 0,
+            topSpeedKmh: 62,
+            currentSpeedKmh: 0
+        )
+        let encodedState = try JSONEncoder().encode(stoppedState)
+        let decodedState = try JSONDecoder().decode(SkiDayActivityAttributes.ContentState.self, from: encodedState)
+        #expect(decodedState.isRecording == false)
+        #expect(decodedState.displayMeters == 4_820)
     }
 }

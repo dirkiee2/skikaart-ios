@@ -52,40 +52,82 @@ struct MapScreen: View {
                 }
             }
             .overlay(alignment: .topLeading) {
-                // Zwevende glazen pil linksboven om het geminimaliseerde gebiedsoverzicht met 1 tik terug te halen.
-                if let area = model.activeArea, !model.isMapSheetPresented {
-                    GlassEffectContainer {
-                        Button {
-                            model.sheetDetent = .medium
-                            model.isMapSheetPresented = true
-                        } label: {
+                GlassEffectContainer(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        // Zwevende glazen pil linksboven om het geminimaliseerde gebiedsoverzicht met 1 tik terug te halen.
+                        if let area = model.activeArea, !model.isMapSheetPresented {
+                            Button {
+                                model.sheetDetent = .medium
+                                model.isMapSheetPresented = true
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "mountain.2.fill")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(Color.accentColor)
+                                    Text(area.n)
+                                        .font(.subheadline.weight(.semibold))
+                                        .lineLimit(1)
+                                    Image(systemName: "chevron.up")
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(.secondary)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 9)
+                                .contentShape(.capsule)
+                            }
+                            .buttonStyle(.plain)
+                            .contentShape(.capsule)
+                            .glassEffect(.regular.interactive(), in: .capsule)
+                            .glassEffectID("areaPill", in: mapBannerNamespace)
+                            .glassEffectTransition(.materialize)
+                            .accessibilityLabel("Toon overzicht van \(area.n)")
+                            .accessibilityIdentifier("map.reopenAreaPill")
+                        }
+
+                        // Glazen spoorbanner wanneer een opgenomen skidag op de kaart wordt bekeken.
+                        if let viewingDate = model.viewingTrackDate,
+                           model.showTrackOnMap,
+                           !model.track.isRecording,
+                           !model.isMapSheetPresented {
                             HStack(spacing: 6) {
-                                Image(systemName: "mountain.2.fill")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Color.accentColor)
-                                Text(area.n)
-                                    .font(.subheadline.weight(.semibold))
-                                    .lineLimit(1)
-                                Image(systemName: "chevron.up")
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(.secondary)
+                                Button {
+                                    model.openTrack()
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(Color.accentColor)
+                                        Text("Skidag · \(SkiDayDateFormatter.shortDate(viewingDate))")
+                                            .font(.caption.weight(.semibold))
+                                            .lineLimit(1)
+                                    }
+                                    .contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Terug naar skidag \(SkiDayDateFormatter.shortDate(viewingDate))")
+
+                                Button {
+                                    model.closeRecordedDayOnMap()
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Verberg dagspoor van kaart")
+                                .accessibilityIdentifier("map.closeDayTrackButton")
                             }
                             .padding(.horizontal, 12)
-                            .padding(.vertical, 9)
-                            .contentShape(.capsule)
+                            .padding(.vertical, 8)
+                            .glassEffect(.regular.interactive(), in: .capsule)
+                            .glassEffectID("dayTrackPill", in: mapBannerNamespace)
+                            .glassEffectTransition(.materialize)
                         }
-                        .buttonStyle(.plain)
-                        .contentShape(.capsule)
-                        .glassEffect(.regular.interactive(), in: .capsule)
-                        .glassEffectID("areaPill", in: mapBannerNamespace)
-                        .glassEffectTransition(.materialize)
-                        .accessibilityLabel("Toon overzicht van \(area.n)")
-                        .accessibilityIdentifier("map.reopenAreaPill")
                     }
-                    .padding(.top, 10)
-                    .padding(.leading, 12)
-                    .padding(.trailing, 76)
                 }
+                .padding(.top, 10)
+                .padding(.leading, 12)
+                .padding(.trailing, 76)
             }
             .overlay(alignment: .topTrailing) {
                 MapControlsView(

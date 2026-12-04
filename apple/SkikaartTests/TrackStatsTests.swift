@@ -81,6 +81,48 @@ struct TrackStatsTests {
         #expect(TrackAnalyzer.analyzeDay([]).runs.isEmpty)
     }
 
+    @Test("Meet afstand, snelheid en duur ook bij een vlak testrondje met de auto")
+    func flatDriveComputesDistanceSpeedAndDuration() {
+        // 30 punten over 150 s op vlakke weg (±16 m/s ≈ 58 km/u, 0 m hoogteverschil).
+        let t0 = 1_770_714_000_000.0
+        let flat = leg(t0: t0, from: (5.10, 52.08, 4.0), to: (5.135, 52.08, 4.0), secs: 150)
+        let stats = TrackAnalyzer.analyzeDay(flat)
+        #expect(stats.runs.isEmpty)
+        #expect(stats.lifts.isEmpty)
+        #expect(stats.totalMeters > 2200)
+        #expect(stats.totalMeters < 2600)
+        #expect(stats.effectiveMeters == stats.totalMeters)
+        #expect(stats.overallTopSpeed > 14)
+        #expect(stats.overallTopSpeed < 19)
+        #expect(stats.effectiveTopSpeed == stats.overallTopSpeed)
+        #expect(stats.avgMovingSpeed > 14)
+        #expect(stats.movingSeconds >= 140)
+        #expect(stats.effectiveDurationSeconds >= 140)
+    }
+
+    @Test("Behoudt GPS-punten zonder hoogte en splitst losse sessies in MultiLineString")
+    func keepsPointsWithoutAltitudeAndSplitsSessionGaps() {
+        let t0 = 1_770_714_000_000.0
+        let morning = (0...6).map { i in
+            TrackPoint(t: t0 + Double(i) * 5_000, lon: 5.10 + Double(i) * 0.001, lat: 52.08, alt: nil, speed: 12.0, acc: 8)
+        }
+        // 15 minuten later een nieuwe sessie 2 km verderop: sprong mag niet bij totalMeters komen.
+        let afternoonStart = t0 + 900_000
+        let afternoon = (0...6).map { i in
+            TrackPoint(t: afternoonStart + Double(i) * 5_000, lon: 5.13 + Double(i) * 0.001, lat: 52.08, alt: nil, speed: 15.0, acc: 8)
+        }
+        let stats = TrackAnalyzer.analyzeDay(morning + afternoon)
+        #expect(stats.points.count == 14)
+        #expect(stats.maxAlt == nil)
+        #expect(stats.totalMeters > 700)
+        #expect(stats.totalMeters < 1100)
+        #expect(stats.overallTopSpeed == 15.0)
+        #expect(stats.currentSpeed == 15.0)
+
+        let geo = TrackAnalyzer.geoJSON(for: stats.points)
+        #expect(geo.contains("MultiLineString"))
+    }
+
     @Test("TrackPoint en DayFile zijn compatibel met het React Native JSON-formaat")
     func reactNativeJsonCompatibility() throws {
         let raw = #"{"date":"2026-02-10","areaId":"7c2f2690d339","points":[[1770714000000,10.3,46.96,1800,null,5],[1770714005000,10.301,46.961,1795,8.5,4]]}"#
