@@ -15,6 +15,9 @@ struct SkiDayDetailView: View {
     @State private var isLoading = true
     @State private var isMatching = false
     @State private var confirmDelete = false
+    @State private var replay = SkiDayReplayState()
+    @State private var inlineCamera: MapCameraPosition = .automatic
+    @State private var showFullScreenReplay = false
 
     private var isToday: Bool {
         date == TrackAnalyzer.todayDateString()
@@ -111,6 +114,7 @@ struct SkiDayDetailView: View {
         ) {
             Button("Verwijder dag", role: .destructive) {
                 Task {
+                    replay.pause()
                     if model.viewingTrackDate == date {
                         model.closeRecordedDayOnMap()
                     }
@@ -122,12 +126,41 @@ struct SkiDayDetailView: View {
         } message: {
             Text("Het GPS-spoor en de statistieken van \(SkiDayDateFormatter.longDate(date).lowercased()) worden van dit toestel verwijderd.")
         }
+        .fullScreenCover(isPresented: $showFullScreenReplay) {
+            if let data = effectiveData {
+                SkiDayFullScreenReplayView(
+                    title: SkiDayDateFormatter.longDate(date),
+                    areaName: resolvedAreaName,
+                    points: data.stats.points,
+                    segments: data.stats.timelineSegments,
+                    matches: effectiveMatches,
+                    replay: replay
+                ) {
+                    model.showRecordedDayOnMap(
+                        dayData: data,
+                        matches: effectiveMatches,
+                        colorMode: replay.colorMode,
+                        resolvedAreaId: resolvedAreaId
+                    )
+                }
+            }
+        }
         .task(id: date) {
             await loadAndMatch()
         }
+        .onChange(of: model.track.liveStats.points.count) { _, _ in
+            guard isToday, let data = effectiveData else { return }
+            syncReplayData(data)
+        }
         .onChange(of: model.track.liveStats.timelineSegments.count) { _, _ in
             guard isToday else { return }
+            if let data = effectiveData {
+                syncReplayData(data)
+            }
             Task { await refreshMatchesIfNeeded() }
+        }
+        .onDisappear {
+            replay.pause()
         }
     }
 
@@ -161,34 +194,98 @@ struct SkiDayDetailView: View {
                     }
                 }
 
-                SkiDayRouteMapPreview(
+                // Schakelaar tussen pistekleuren + liften en snelheidsverloop (groen -> rood)
+                Picker("Kleurweergave", selection: $replay.colorMode) {
+                    ForEach(TrackColorMode.allCases) { mode in
+                        Text(mode.label).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("dayDetail.colorModePicker")
+
+                // Live kaart met pistekleuren, liften of snelheidsverloop + geanimeerde skiër-cursor
+                SkiDayRouteMapView(
                     points: data.stats.points,
                     segments: data.stats.timelineSegments,
-                    matches: effectiveMatches
+                    matches: effectiveMatches,
+                    replay: replay,
+                    interactive: false,
+                    cameraPosition: $inlineCamera
                 )
-                .frame(height: 210)
+                .frame(height: 240)
                 .clipShape(.rect(cornerRadius: 14))
+                .overlay(alignment: .topTrailing) {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        showFullScreenReplay = true
+                    } label: {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 32, height: 32)
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .padding(10)
+                    .accessibilityLabel("Vergroot interactieve kaart")
+                }
                 .contentShape(.rect(cornerRadius: 14))
                 .onTapGesture {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    model.showRecordedDayOnMap(dayData: data, resolvedAreaId: resolvedAreaId)
+                    showFullScreenReplay = true
                 }
-                .accessibilityLabel("Kaartvoorbeeld van de opgenomen route")
-                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel("Kaart van je skidag. Tik om de schermvullende interactieve kaart te openen.")
 
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    model.showRecordedDayOnMap(dayData: data, resolvedAreaId: resolvedAreaId)
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "map.fill")
-                        Text("Bekijk hele dag op de kaart")
+                SkiDayColorLegend(mode: replay.colorMode, maxSpeedKmh: replay.maxSpeedKmh)
+
+                Divider()
+
+                // Interactieve chronologische tijdlijn met Play/Pauze, vorig/volgend en snelheidskeuze
+                SkiDayReplayDeck(
+                    replay: replay,
+                    matches: effectiveMatches,
+                    onExpandFullScreen: {
+                        showFullScreenReplay = true
                     }
-                    .frame(maxWidth: .infinity)
+                )
+
+                VStack(spacing: 8) {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        showFullScreenReplay = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "play.circle.fill")
+                            Text("Interactieve kaart & afspelen")
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("dayDetail.interactiveReplayButton")
+
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        replay.pause()
+                        model.showRecordedDayOnMap(
+                            dayData: data,
+                            matches: effectiveMatches,
+                            colorMode: replay.colorMode,
+                            resolvedAreaId: resolvedAreaId
+                        )
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "map.fill")
+                            Text("Bekijk op Skikaart-pistekaart")
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("dayDetail.showOnMapButton")
                 }
-                .buttonStyle(.glassProminent)
-                .controlSize(.large)
-                .accessibilityIdentifier("dayDetail.showOnMapButton")
+                .padding(.top, 2)
             }
             .padding(.vertical, 4)
         }
@@ -267,7 +364,14 @@ struct SkiDayDetailView: View {
             Section {
                 ForEach(grouped) { item in
                     Button {
-                        model.showMatchedItemOnMap(match: item.match, dayData: data, resolvedAreaId: resolvedAreaId)
+                        replay.pause()
+                        model.showMatchedItemOnMap(
+                            match: item.match,
+                            dayData: data,
+                            matches: effectiveMatches,
+                            colorMode: replay.colorMode,
+                            resolvedAreaId: resolvedAreaId
+                        )
                     } label: {
                         HStack(spacing: 12) {
                             if let hex = item.match.colorHex, let shape = item.match.shape {
@@ -322,7 +426,14 @@ struct SkiDayDetailView: View {
             Section {
                 ForEach(grouped) { item in
                     Button {
-                        model.showMatchedItemOnMap(match: item.match, dayData: data, resolvedAreaId: resolvedAreaId)
+                        replay.pause()
+                        model.showMatchedItemOnMap(
+                            match: item.match,
+                            dayData: data,
+                            matches: effectiveMatches,
+                            colorMode: replay.colorMode,
+                            resolvedAreaId: resolvedAreaId
+                        )
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: LiftSymbol.systemName(for: item.match.liftType ?? "chair_lift"))
@@ -372,17 +483,43 @@ struct SkiDayDetailView: View {
             Section {
                 ForEach(segments) { seg in
                     let match = effectiveMatches[seg.id]
-                    Button {
-                        model.showTrackSegmentOnMap(seg, in: data, match: match, resolvedAreaId: resolvedAreaId)
-                    } label: {
-                        TrackTimelineRow(
-                            segment: seg,
-                            runNumber: runIndexMap[seg.id],
-                            match: match
-                        )
+                    HStack(spacing: 10) {
+                        Button {
+                            replay.pause()
+                            model.showTrackSegmentOnMap(
+                                seg,
+                                in: data,
+                                match: match,
+                                matches: effectiveMatches,
+                                colorMode: replay.colorMode,
+                                resolvedAreaId: resolvedAreaId
+                            )
+                        } label: {
+                            TrackTimelineRow(
+                                segment: seg,
+                                runNumber: runIndexMap[seg.id],
+                                match: match
+                            )
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("dayDetail.timeline.\(seg.id)")
+
+                        Button {
+                            syncReplayData(data)
+                            replay.jumpToSegment(seg, startPlaying: true)
+                            showFullScreenReplay = true
+                        } label: {
+                            Image(systemName: "play.circle.fill")
+                                .font(.title3)
+                                .foregroundStyle(Color.accentColor)
+                                .frame(width: 32, height: 32)
+                                .contentShape(.circle)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Speel dit onderdeel af op de kaart")
                     }
-                    .tint(.primary)
-                    .accessibilityIdentifier("dayDetail.timeline.\(seg.id)")
                 }
             } header: {
                 HStack {
@@ -394,7 +531,7 @@ struct SkiDayDetailView: View {
                     }
                 }
             } footer: {
-                Text("Tik op een piste, lift of onderdeel om dat stuk direct op de kaart te zien.")
+                Text("Tik op een piste of lift voor de Skikaart-pistekaart, of tik op de afspeelknop om dat stuk op de interactieve kaart af te spelen.")
             }
         }
     }
@@ -406,8 +543,18 @@ struct SkiDayDetailView: View {
         let loaded = await model.track.loadDaySnapshot(date)
         dayData = loaded
         resolvedAreaId = loaded.areaId
+        syncReplayData(loaded)
         isLoading = false
         await refreshMatchesIfNeeded()
+    }
+
+    private func syncReplayData(_ data: TrackDayData) {
+        replay.configure(
+            points: data.stats.points,
+            segments: data.stats.timelineSegments,
+            stats: data.stats
+        )
+        inlineCamera = .region(replay.fitRegion)
     }
 
     private func refreshMatchesIfNeeded() async {
@@ -474,153 +621,6 @@ struct SkiDayDetailView: View {
     private func timeRangeText(stats: DayStats) -> String? {
         guard let start = stats.startT, let end = stats.endT else { return nil }
         return "\(SkiDayDateFormatter.time(start)) – \(SkiDayDateFormatter.time(end))"
-    }
-}
-
-/// Echte interactievrije Apple MapKit-kaartpreview van de opgenomen route (wegen/bergen, gekleurde afdalingen, liften en start/eindpunt).
-private struct SkiDayRouteMapPreview: View {
-    let points: [TrackPoint]
-    let segments: [TrackSegment]
-    let matches: [String: TrackSegmentMatch]
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var mapIdentity: String {
-        "\(points.count)-\(Int(points.first?.t ?? 0))-\(Int(points.last?.t ?? 0))-\(segments.count)"
-    }
-
-    private var region: MKCoordinateRegion {
-        guard !points.isEmpty else {
-            return MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: 47.0, longitude: 10.3),
-                span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
-            )
-        }
-        var minLon = points[0].lon
-        var maxLon = points[0].lon
-        var minLat = points[0].lat
-        var maxLat = points[0].lat
-        for p in points {
-            minLon = min(minLon, p.lon)
-            maxLon = max(maxLon, p.lon)
-            minLat = min(minLat, p.lat)
-            maxLat = max(maxLat, p.lat)
-        }
-        let center = CLLocationCoordinate2D(
-            latitude: (minLat + maxLat) / 2.0,
-            longitude: (minLon + maxLon) / 2.0
-        )
-        let latDelta = max(0.004, (maxLat - minLat) * 1.45)
-        let lonDelta = max(0.005, (maxLon - minLon) * 1.45)
-        return MKCoordinateRegion(
-            center: center,
-            span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
-        )
-    }
-
-    /// Splitst het GPS-spoor op lange pauzes (> 5 min) in losse polylines.
-    private var sessionPolylines: [[CLLocationCoordinate2D]] {
-        guard points.count >= 2 else { return [] }
-        var lines: [[CLLocationCoordinate2D]] = []
-        var current: [CLLocationCoordinate2D] = [CLLocationCoordinate2D(latitude: points[0].lat, longitude: points[0].lon)]
-        for idx in 1..<points.count {
-            let gap = points[idx].t - points[idx - 1].t
-            let coord = CLLocationCoordinate2D(latitude: points[idx].lat, longitude: points[idx].lon)
-            if gap > 300_000 {
-                if current.count >= 2 { lines.append(current) }
-                current = [coord]
-            } else {
-                current.append(coord)
-            }
-        }
-        if current.count >= 2 {
-            lines.append(current)
-        }
-        return lines
-    }
-
-    private func coordinates(for segment: TrackSegment) -> [CLLocationCoordinate2D] {
-        guard segment.from >= 0, segment.to < points.count, segment.from < segment.to else { return [] }
-        return (segment.from...segment.to).map {
-            CLLocationCoordinate2D(latitude: points[$0].lat, longitude: points[$0].lon)
-        }
-    }
-
-    private func runColor(for segment: TrackSegment) -> Color {
-        if let hex = matches[segment.id]?.colorHex {
-            return Color(hex: hex)
-        }
-        return Color.accentColor
-    }
-
-    var body: some View {
-        let casingColor: Color = colorScheme == .dark ? Color.black.opacity(0.65) : Color.white.opacity(0.9)
-
-        Map(initialPosition: .region(region), interactionModes: []) {
-            ForEach(Array(sessionPolylines.enumerated()), id: \.offset) { _, coords in
-                MapPolyline(coordinates: coords)
-                    .stroke(
-                        casingColor,
-                        style: StrokeStyle(lineWidth: segments.isEmpty ? 7.0 : 4.5, lineCap: .round, lineJoin: .round)
-                    )
-                MapPolyline(coordinates: coords)
-                    .stroke(
-                        segments.isEmpty ? Color.accentColor : Color.secondary.opacity(0.55),
-                        style: StrokeStyle(lineWidth: segments.isEmpty ? 4.0 : 2.5, lineCap: .round, lineJoin: .round)
-                    )
-            }
-
-            ForEach(segments) { seg in
-                let coords = coordinates(for: seg)
-                if coords.count >= 2 {
-                    if seg.kind == .lift {
-                        MapPolyline(coordinates: coords)
-                            .stroke(
-                                Color.secondary.opacity(0.85),
-                                style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [5, 5])
-                            )
-                    } else {
-                        MapPolyline(coordinates: coords)
-                            .stroke(
-                                casingColor,
-                                style: StrokeStyle(lineWidth: 7.0, lineCap: .round, lineJoin: .round)
-                            )
-                        MapPolyline(coordinates: coords)
-                            .stroke(
-                                runColor(for: seg),
-                                style: StrokeStyle(lineWidth: 4.2, lineCap: .round, lineJoin: .round)
-                            )
-                    }
-                }
-            }
-
-            if let first = points.first {
-                Annotation("Start", coordinate: CLLocationCoordinate2D(latitude: first.lat, longitude: first.lon)) {
-                    Circle()
-                        .fill(Color.green)
-                        .frame(width: 11, height: 11)
-                        .overlay {
-                            Circle().stroke(.white, lineWidth: 2)
-                        }
-                }
-                .annotationTitles(.hidden)
-            }
-
-            if let last = points.last, points.count >= 2 {
-                Annotation("Einde", coordinate: CLLocationCoordinate2D(latitude: last.lat, longitude: last.lon)) {
-                    Circle()
-                        .fill(Color.red)
-                        .frame(width: 11, height: 11)
-                        .overlay {
-                            Circle().stroke(.white, lineWidth: 2)
-                        }
-                }
-                .annotationTitles(.hidden)
-            }
-        }
-        .mapStyle(.standard(elevation: .realistic, pointsOfInterest: .excludingAll))
-        .mapControlVisibility(.hidden)
-        .id(mapIdentity)
     }
 }
 

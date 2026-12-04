@@ -267,6 +267,9 @@ public final class AppModel {
     public var showSkiedRunsOnMap: Bool = UserDefaults.standard.object(forKey: AppModel.layerSkiedKey) as? Bool ?? true
     public var showTrackOnMap = false
     public var viewingTrackDate: String?
+    public var mapTrackColorMode: TrackColorMode = .piste
+    private var viewingTrackData: TrackDayData?
+    private var viewingTrackMatches: [String: TrackSegmentMatch] = [:]
     public var trackNavigationPath: [String] = []
     public private(set) var isImportingTracks = false
     public var importBannerMessage: String?
@@ -532,18 +535,34 @@ public final class AppModel {
             syncTrackOverlay()
         } else {
             viewingTrackDate = nil
+            viewingTrackData = nil
+            viewingTrackMatches = [:]
             clearTrackOverlay()
         }
     }
 
     public func closeRecordedDayOnMap() {
         viewingTrackDate = nil
+        viewingTrackData = nil
+        viewingTrackMatches = [:]
         if !track.isRecording {
             showTrackOnMap = false
             clearTrackOverlay()
         } else {
             syncTrackOverlay()
         }
+    }
+
+    public func setMapTrackColorMode(_ mode: TrackColorMode) {
+        guard mapTrackColorMode != mode else { return }
+        mapTrackColorMode = mode
+        if showTrackOnMap || track.isRecording {
+            syncTrackOverlay()
+        }
+    }
+
+    public func toggleMapTrackColorMode() {
+        setMapTrackColorMode(mapTrackColorMode == .piste ? .speed : .piste)
     }
 
     public func mapShowsPoi(kind: String) -> Bool {
@@ -1782,11 +1801,21 @@ public final class AppModel {
         }
     }
 
-    /// Toont het volledige GPS-spoor van een opgenomen dag op de kaart, inclusief het skigebied en geskiede pistes.
-    public func showRecordedDayOnMap(dayData: TrackDayData, resolvedAreaId: String? = nil) {
+    /// Toont het volledige GPS-spoor van een opgenomen of geïmporteerde dag op de Skikaart-pistekaart (met pistekleuren/liften of snelheidsverloop).
+    public func showRecordedDayOnMap(
+        dayData: TrackDayData,
+        matches: [String: TrackSegmentMatch] = [:],
+        colorMode: TrackColorMode? = nil,
+        resolvedAreaId: String? = nil
+    ) {
         showTrackOnMap = true
         viewingTrackDate = dayData.date
-        applyTrackGeoJSON(dayData.trackGeoJSON)
+        viewingTrackData = dayData
+        viewingTrackMatches = matches
+        if let colorMode {
+            mapTrackColorMode = colorMode
+        }
+        applyStyledTrackGeoJSON(for: dayData, matches: matches)
         isSearchActive = false
         selectedTab = .map
 
@@ -1802,11 +1831,22 @@ public final class AppModel {
         }
     }
 
-    /// Springt vanuit een dagoverzicht direct naar een gegroepeerde piste of lift op de kaart (met het dagspoor aan).
-    public func showMatchedItemOnMap(match: TrackSegmentMatch, dayData: TrackDayData, resolvedAreaId: String? = nil) {
+    /// Springt vanuit een dagoverzicht direct naar een gegroepeerde piste of lift op de kaart (met het gekleurde dagspoor aan).
+    public func showMatchedItemOnMap(
+        match: TrackSegmentMatch,
+        dayData: TrackDayData,
+        matches: [String: TrackSegmentMatch] = [:],
+        colorMode: TrackColorMode? = nil,
+        resolvedAreaId: String? = nil
+    ) {
         showTrackOnMap = true
         viewingTrackDate = dayData.date
-        applyTrackGeoJSON(dayData.trackGeoJSON)
+        viewingTrackData = dayData
+        viewingTrackMatches = matches
+        if let colorMode {
+            mapTrackColorMode = colorMode
+        }
+        applyStyledTrackGeoJSON(for: dayData, matches: matches)
         isSearchActive = false
         selectedTab = .map
 
@@ -1827,14 +1867,23 @@ public final class AppModel {
         _ segment: TrackSegment,
         in dayData: TrackDayData? = nil,
         match: TrackSegmentMatch?,
+        matches: [String: TrackSegmentMatch] = [:],
+        colorMode: TrackColorMode? = nil,
         resolvedAreaId: String? = nil
     ) {
         showTrackOnMap = true
+        if let colorMode {
+            mapTrackColorMode = colorMode
+        }
         if let dayData {
             viewingTrackDate = dayData.date
-            applyTrackGeoJSON(dayData.trackGeoJSON)
+            viewingTrackData = dayData
+            viewingTrackMatches = matches
+            applyStyledTrackGeoJSON(for: dayData, matches: matches)
         } else {
             viewingTrackDate = track.selectedDate
+            viewingTrackData = nil
+            viewingTrackMatches = [:]
             syncTrackOverlay()
         }
         isSearchActive = false
@@ -1950,10 +1999,35 @@ public final class AppModel {
         }
     }
 
+    private func applyStyledTrackGeoJSON(for dayData: TrackDayData, matches: [String: TrackSegmentMatch]) {
+        let maxKmh = TrackSpeedGradient.scaleMaxKmh(for: dayData.stats)
+        let geo = TrackVisualization.styledGeoJSON(
+            points: dayData.stats.points,
+            segments: dayData.stats.timelineSegments,
+            matches: matches,
+            mode: mapTrackColorMode,
+            maxKmh: maxKmh,
+            dark: isDarkMode
+        )
+        applyTrackGeoJSON(geo)
+    }
+
     public func syncTrackOverlay() {
-        let geo = track.isRecording
-            ? TrackAnalyzer.geoJSON(for: track.liveStats.points)
-            : track.trackGeoJSON
+        if !track.isRecording, let dayData = viewingTrackData {
+            applyStyledTrackGeoJSON(for: dayData, matches: viewingTrackMatches)
+            return
+        }
+        let activeStats = track.isRecording ? track.liveStats : track.stats
+        let matches = track.isRecording || track.selectedDate == TrackAnalyzer.todayDateString() ? trackMatches : [:]
+        let maxKmh = TrackSpeedGradient.scaleMaxKmh(for: activeStats)
+        let geo = TrackVisualization.styledGeoJSON(
+            points: activeStats.points,
+            segments: activeStats.timelineSegments,
+            matches: matches,
+            mode: mapTrackColorMode,
+            maxKmh: maxKmh,
+            dark: isDarkMode
+        )
         applyTrackGeoJSON(geo)
     }
 
