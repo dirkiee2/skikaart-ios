@@ -98,11 +98,13 @@ public struct DayStats: Sendable, Equatable {
     }
 }
 
-/// Compacte samenvatting van één opgenomen dag voor de daglijst in het tabblad "Skidag".
+/// Compacte samenvatting van één opgenomen of geïmporteerde skidag voor de daglijst in het tabblad "Skidag".
 public struct TrackDaySummary: Sendable, Equatable, Identifiable {
     public var id: String { date }
     public let date: String
     public let areaId: String?
+    public let locationName: String?
+    public let source: String?
     public let pointCount: Int
     public let runCount: Int
     public let liftCount: Int
@@ -110,6 +112,7 @@ public struct TrackDaySummary: Sendable, Equatable, Identifiable {
     public let totalMeters: Double
     public let vertical: Double
     public let topSpeed: Double
+    public let maxAlt: Double?
     public let durationSeconds: Double
     public let startT: Double?
     public let endT: Double?
@@ -118,9 +121,17 @@ public struct TrackDaySummary: Sendable, Equatable, Identifiable {
         skiMeters > 0 ? skiMeters : totalMeters
     }
 
-    public init(date: String, areaId: String?, stats: DayStats) {
+    public init(
+        date: String,
+        areaId: String?,
+        locationName: String? = nil,
+        source: String? = nil,
+        stats: DayStats
+    ) {
         self.date = date
         self.areaId = areaId
+        self.locationName = locationName
+        self.source = source
         self.pointCount = stats.points.count
         self.runCount = stats.runs.count
         self.liftCount = stats.lifts.count
@@ -128,29 +139,137 @@ public struct TrackDaySummary: Sendable, Equatable, Identifiable {
         self.totalMeters = stats.totalMeters
         self.vertical = stats.vertical
         self.topSpeed = stats.effectiveTopSpeed
+        self.maxAlt = stats.maxAlt
         self.durationSeconds = stats.effectiveDurationSeconds
         self.startT = stats.startT
         self.endT = stats.endT
     }
+
+    /// Retourneert een kopie met bijgewerkte `areaId` zonder de berekende dagstatistieken te verliezen.
+    public func withAreaId(_ newAreaId: String) -> TrackDaySummary {
+        TrackDaySummary(
+            date: date,
+            areaId: newAreaId,
+            locationName: locationName,
+            source: source,
+            pointCount: pointCount,
+            runCount: runCount,
+            liftCount: liftCount,
+            skiMeters: skiMeters,
+            totalMeters: totalMeters,
+            vertical: vertical,
+            topSpeed: topSpeed,
+            maxAlt: maxAlt,
+            durationSeconds: durationSeconds,
+            startT: startT,
+            endT: endT
+        )
+    }
+
+    private init(
+        date: String,
+        areaId: String?,
+        locationName: String?,
+        source: String?,
+        pointCount: Int,
+        runCount: Int,
+        liftCount: Int,
+        skiMeters: Double,
+        totalMeters: Double,
+        vertical: Double,
+        topSpeed: Double,
+        maxAlt: Double?,
+        durationSeconds: Double,
+        startT: Double?,
+        endT: Double?
+    ) {
+        self.date = date
+        self.areaId = areaId
+        self.locationName = locationName
+        self.source = source
+        self.pointCount = pointCount
+        self.runCount = runCount
+        self.liftCount = liftCount
+        self.skiMeters = skiMeters
+        self.totalMeters = totalMeters
+        self.vertical = vertical
+        self.topSpeed = topSpeed
+        self.maxAlt = maxAlt
+        self.durationSeconds = durationSeconds
+        self.startT = startT
+        self.endT = endT
+    }
 }
 
-/// Volledige gegevens van één opgenomen dag voor het dagdetailscherm en de kaartweergave.
+/// Samenvatting van alle skidagen binnen één skiseizoen (bijv. "2025/2026": september t/m augustus).
+public struct SkiSeasonSummary: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let startYear: Int
+    public let days: [String]
+    public let dayCount: Int
+    public let totalRuns: Int
+    public let totalLifts: Int
+    public let totalMeters: Double
+    public let totalVertical: Double
+    public let topSpeed: Double
+    public let maxAlt: Double?
+
+    public var title: String {
+        "Seizoen \(id)"
+    }
+
+    public var hasSkiActivity: Bool {
+        totalRuns > 0 || totalLifts > 0
+    }
+}
+
+/// Volledige gegevens van één opgenomen of geïmporteerde dag voor het dagdetailscherm en de kaartweergave.
 public struct TrackDayData: Sendable, Equatable {
     public let date: String
     public let areaId: String?
+    public let locationName: String?
+    public let source: String?
     public let points: [TrackPoint]
     public let stats: DayStats
     public let trackGeoJSON: String
+
+    public init(
+        date: String,
+        areaId: String?,
+        locationName: String? = nil,
+        source: String? = nil,
+        points: [TrackPoint],
+        stats: DayStats,
+        trackGeoJSON: String
+    ) {
+        self.date = date
+        self.areaId = areaId
+        self.locationName = locationName
+        self.source = source
+        self.points = points
+        self.stats = stats
+        self.trackGeoJSON = trackGeoJSON
+    }
 }
 
 public struct DayFile: Codable, Sendable, Equatable {
     public let date: String
     public var areaId: String?
+    public var locationName: String?
+    public var source: String?
     public var points: [TrackPoint]
 
-    public init(date: String, areaId: String?, points: [TrackPoint]) {
+    public init(
+        date: String,
+        areaId: String?,
+        locationName: String? = nil,
+        source: String? = nil,
+        points: [TrackPoint]
+    ) {
         self.date = date
         self.areaId = areaId
+        self.locationName = locationName
+        self.source = source
         self.points = points
     }
 }
@@ -547,4 +666,130 @@ public enum TrackAnalyzer {
         let c = cal.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year ?? 2026, c.month ?? 1, c.day ?? 1)
     }
+
+    /// Voegt bestaande en nieuw geïmporteerde GPS-punten samen, gesorteerd op tijd en zonder dubbele metingen.
+    public static func mergePoints(
+        _ existing: [TrackPoint],
+        with incoming: [TrackPoint]
+    ) -> (points: [TrackPoint], addedCount: Int) {
+        if existing.isEmpty {
+            let sorted = deduplicatedSorted(incoming)
+            return (sorted, sorted.count)
+        }
+        let existingSorted = deduplicatedSorted(existing)
+        let incomingSorted = deduplicatedSorted(incoming)
+        guard !incomingSorted.isEmpty else {
+            return (existingSorted, 0)
+        }
+
+        // Voeg alleen punten toe die niet al binnen 250 ms in de bestaande opname zitten.
+        var merged = existingSorted
+        merged.reserveCapacity(existingSorted.count + incomingSorted.count)
+        var added = 0
+        var eIdx = 0
+
+        for pt in incomingSorted {
+            while eIdx < existingSorted.count && existingSorted[eIdx].t < pt.t - 250.0 {
+                eIdx += 1
+            }
+            let duplicate = (eIdx < existingSorted.count && abs(existingSorted[eIdx].t - pt.t) <= 250.0)
+                || (eIdx > 0 && abs(existingSorted[eIdx - 1].t - pt.t) <= 250.0)
+            if !duplicate {
+                merged.append(pt)
+                added += 1
+            }
+        }
+        if added == 0 {
+            return (existingSorted, 0)
+        }
+        merged.sort { $0.t < $1.t }
+        return (merged, added)
+    }
+
+    private static func deduplicatedSorted(_ raw: [TrackPoint]) -> [TrackPoint] {
+        guard raw.count > 1 else { return raw }
+        let sorted = raw.sorted { $0.t < $1.t }
+        var out: [TrackPoint] = []
+        out.reserveCapacity(sorted.count)
+        for pt in sorted {
+            if let last = out.last, abs(pt.t - last.t) < 1.0 {
+                continue
+            }
+            out.append(pt)
+        }
+        return out
+    }
+
+    /// Bepaalt het skiseizoen voor een datumstring `"YYYY-MM-DD"` (september t/m augustus, bijv. feb 2026 -> `"2025/2026"`).
+    public static func seasonKey(for date: String) -> (id: String, startYear: Int) {
+        let parts = date.split(separator: "-")
+        guard parts.count >= 2,
+              let year = Int(parts[0]),
+              let month = Int(parts[1]) else {
+            return ("Overig", 0)
+        }
+        let startYear = month >= 9 ? year : (year - 1)
+        return ("\(startYear)/\(startYear + 1)", startYear)
+    }
+
+    /// Groepeert opgenomen en geïmporteerde dagen per skiseizoen (nieuwste seizoen en nieuwste dag eerst).
+    public static func groupBySeason(
+        dates: [String],
+        summaries: [String: TrackDaySummary]
+    ) -> [SkiSeasonSummary] {
+        guard !dates.isEmpty else { return [] }
+        let sortedDates = Array(Set(dates)).sorted(by: >)
+        var buckets: [String: (startYear: Int, days: [String])] = [:]
+
+        for day in sortedDates {
+            let key = seasonKey(for: day)
+            if var entry = buckets[key.id] {
+                entry.days.append(day)
+                buckets[key.id] = entry
+            } else {
+                buckets[key.id] = (key.startYear, [day])
+            }
+        }
+
+        return buckets.map { id, entry in
+            var runs = 0
+            var lifts = 0
+            var meters = 0.0
+            var vertical = 0.0
+            var topSpeed = 0.0
+            var maxAlt: Double?
+
+            for day in entry.days {
+                guard let s = summaries[day] else { continue }
+                runs += s.runCount
+                lifts += s.liftCount
+                meters += s.displayMeters
+                vertical += s.vertical
+                topSpeed = max(topSpeed, s.topSpeed)
+                if let alt = s.maxAlt {
+                    maxAlt = maxAlt.map { max($0, alt) } ?? alt
+                }
+            }
+
+            return SkiSeasonSummary(
+                id: id,
+                startYear: entry.startYear,
+                days: entry.days,
+                dayCount: entry.days.count,
+                totalRuns: runs,
+                totalLifts: lifts,
+                totalMeters: meters,
+                totalVertical: vertical,
+                topSpeed: topSpeed,
+                maxAlt: maxAlt
+            )
+        }
+        .sorted { lhs, rhs in
+            if lhs.startYear != rhs.startYear {
+                return lhs.startYear > rhs.startYear
+            }
+            return lhs.id > rhs.id
+        }
+    }
 }
+

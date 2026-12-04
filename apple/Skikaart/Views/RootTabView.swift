@@ -4,9 +4,11 @@ import UIKit
 /// Hoofdschil van Skikaart op iOS 26: zwevende Liquid Glass-tabbalk, aparte Zoeken-tab en live opname-accessory.
 struct RootTabView: View {
     @State private var model = AppModel()
+    @State private var handledIncomingFileId: UUID?
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.scenePhase) private var scenePhase
     let launchTarget: String?
+    let incomingTrackFile: IncomingTrackFile?
 
     var body: some View {
         TabView(selection: $model.selectedTab) {
@@ -15,8 +17,11 @@ struct RootTabView: View {
             }
 
             Tab("Skidag", systemImage: "figure.skiing.downhill", value: AppTab.track) {
-                NavigationStack {
+                NavigationStack(path: $model.trackNavigationPath) {
                     TrackView(model: model)
+                        .navigationDestination(for: String.self) { date in
+                            SkiDayDetailView(model: model, date: date)
+                        }
                 }
             }
 
@@ -54,6 +59,10 @@ struct RootTabView: View {
         }
         .task {
             await model.bootstrap(initialTarget: launchTarget, isDark: systemColorScheme == .dark)
+            if let file = incomingTrackFile, handledIncomingFileId != file.id {
+                handledIncomingFileId = file.id
+                await model.importTrackFiles([file.url], openTrackTab: true)
+            }
         }
         .onChange(of: systemColorScheme) { _, newScheme in
             model.setSystemDarkMode(newScheme == .dark)
@@ -65,6 +74,13 @@ struct RootTabView: View {
             guard let newTarget, !newTarget.isEmpty else { return }
             Task {
                 await model.handleDeepLink(newTarget)
+            }
+        }
+        .onChange(of: incomingTrackFile) { _, newFile in
+            guard let newFile, handledIncomingFileId != newFile.id else { return }
+            handledIncomingFileId = newFile.id
+            Task {
+                await model.importTrackFiles([newFile.url], openTrackTab: true)
             }
         }
         .onChange(of: model.family.familyGeoJSON) { _, _ in
