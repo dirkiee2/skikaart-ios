@@ -18,10 +18,16 @@ public final class TrackRecorder: NSObject {
     public var selectedDate: String = TrackAnalyzer.todayDateString()
     public private(set) var selectedDayAreaId: String?
     public private(set) var days: [String] = []
+    public private(set) var daySummaries: [String: TrackDaySummary] = [:]
     public private(set) var points: [TrackPoint] = []
     public private(set) var stats: DayStats = TrackAnalyzer.analyzeDay([])
     public private(set) var trackGeoJSON: String = MapSourcesSnapshot.emptyGeoJSON
     public private(set) var startAlertMessage: String?
+
+    /// Live statistieken van vandaag (blijven actueel tijdens opnemen, ook als de gebruiker een eerdere dag bekijkt).
+    public private(set) var livePoints: [TrackPoint] = []
+    public private(set) var liveStats: DayStats = TrackAnalyzer.analyzeDay([])
+    public private(set) var liveAreaId: String?
 
     public var onRecordedPoint: ((TrackPoint) -> Void)?
     public var onStatsChanged: (() -> Void)?
@@ -43,8 +49,33 @@ public final class TrackRecorder: NSObject {
     }
 
     public func loadInitialState() async {
-        days = ((await files.readJSON("days-index.json", as: [String].self)) ?? []).sorted(by: >)
-        await loadDay(selectedDate)
+        let index = ((await files.readJSON("days-index.json", as: [String].self)) ?? []).sorted(by: >)
+        days = index
+
+        let today = TrackAnalyzer.todayDateString()
+        selectedDate = today
+        await loadDay(today)
+        livePoints = points
+        liveStats = stats
+        liveAreaId = selectedDayAreaId
+
+        // Laad samenvattingen voor alle opgenomen dagen zodat de daglijst direct afstand, afdalingen en snelheid toont.
+        await refreshDaySummaries(for: index)
+    }
+
+    public func refreshDaySummaries(for dates: [String]? = nil) async {
+        let targets = dates ?? days
+        for date in targets {
+            let today = TrackAnalyzer.todayDateString()
+            if date == today && (!livePoints.isEmpty || isRecording) {
+                daySummaries[date] = TrackDaySummary(date: date, areaId: liveAreaId ?? recordingAreaId, stats: liveStats)
+                continue
+            }
+            if let dayFile: DayFile = await files.readJSON("days/\(date).json", as: DayFile.self) {
+                let s = TrackAnalyzer.analyzeDay(dayFile.points)
+                daySummaries[date] = TrackDaySummary(date: date, areaId: dayFile.areaId, stats: s)
+            }
+        }
     }
 
     public func selectDay(_ date: String) {
@@ -53,12 +84,106 @@ public final class TrackRecorder: NSObject {
     }
 
     public func loadDay(_ date: String) async {
+        let today = TrackAnalyzer.todayDateString()
+        if date == today && isRecording && !livePoints.isEmpty {
+            if selectedDate == date {
+                selectedDayAreaId = liveAreaId ?? recordingAreaId
+                points = livePoints
+                recomputeStats()
+            }
+            return
+        }
         let dayFile: DayFile? = await files.readJSON("days/\(date).json", as: DayFile.self)
         let loaded = dayFile?.points ?? []
+        let analyzed = TrackAnalyzer.analyzeDay(loaded)
+        if !loaded.isEmpty {
+            daySummaries[date] = TrackDaySummary(date: date, areaId: dayFile?.areaId, stats: analyzed)
+        }
+        if date == today {
+            livePoints = loaded
+            liveStats = analyzed
+            liveAreaId = dayFile?.areaId
+        }
         if selectedDate == date {
             selectedDayAreaId = dayFile?.areaId
             points = loaded
-            recomputeStats()
+            stats = analyzed
+            trackGeoJSON = TrackAnalyzer.geoJSON(for: analyzed.points)
+            onStatsChanged?()
+        }
+    }
+
+    /// Laadt een volledige dag-snapshot voor het dagdetailscherm zonder een lopende opname van vandaag te verstoren.
+    public func loadDaySnapshot(_ date: String) async -> TrackDayData {
+        let today = TrackAnalyzer.todayDateString()
+        if date == today && (isRecording || !livePoints.isEmpty) {
+            let areaId = liveAreaId ?? recordingAreaId
+            let geo = TrackAnalyzer.geoJSON(for: liveStats.points)
+            return TrackDayData(date: date, areaId: areaId, points: livePoints, stats: liveStats, trackGeoJSON: geo)
+        }
+        let dayFile: DayFile? = await files.readJSON("days/\(date).json", as: DayFile.self)
+        let pts = dayFile?.points ?? []
+        let analyzed = TrackAnalyzer.analyzeDay(pts)
+        if !pts.isEmpty {
+            daySummaries[date] = TrackDaySummary(date: date, areaId: dayFile?.areaId, stats: analyzed)
+        }
+        let geo = TrackAnalyzer.geoJSON(for: analyzed.points)
+        return TrackDayData(date: date, areaId: dayFile?.areaId, points: pts, stats: analyzed, trackGeoJSON: geo)
+    }
+
+    /// Slaat een automatisch herkende `areaId` op bij een opgenomen dag (voor gebiedsnaam in de daglijst).
+    public func persistAreaId(_ areaId: String, for date: String) {
+        if date == TrackAnalyzer.todayDateString() {
+            if recordingAreaId == nil { recordingAreaId = areaId }
+            if liveAreaId == nil { liveAreaId = areaId }
+        }
+        if selectedDate == date && selectedDayAreaId == nil {
+            selectedDayAreaId = areaId
+        }
+        if let existing = daySummaries[date], existing.areaId == nil {
+            daySummaries[date] = TrackDaySummary(
+                date: date,
+                areaId: areaId,
+                stats: date == TrackAnalyzer.todayDateString() ? liveStats : stats
+            )
+        }
+        let prev = saveQueue
+        saveQueue = Task { [files = self.files] in
+            await prev?.value
+            let relPath = "days/\(date).json"
+            guard var day = await files.readJSON(relPath, as: DayFile.self), day.areaId == nil else { return }
+            day.areaId = areaId
+            try? await files.writeJSON(day, to: relPath)
+        }
+    }
+
+    /// Verwijdert een opgeslagen skidag (handig om bijv. een testrondje op te ruimen).
+    public func deleteDay(_ date: String) async {
+        let today = TrackAnalyzer.todayDateString()
+        guard !(isRecording && date == today) else { return }
+
+        await saveQueue?.value
+        await files.delete("days/\(date).json")
+        var index = (await files.readJSON("days-index.json", as: [String].self)) ?? []
+        index.removeAll { $0 == date }
+        try? await files.writeJSON(index, to: "days-index.json")
+
+        days = index.sorted(by: >)
+        daySummaries.removeValue(forKey: date)
+        if date == today {
+            livePoints = []
+            liveStats = TrackAnalyzer.analyzeDay([])
+            liveAreaId = nil
+        }
+        if selectedDate == date {
+            selectedDate = today
+            if date == today {
+                points = []
+                selectedDayAreaId = nil
+                recomputeStats()
+            } else {
+                await loadDay(today)
+            }
         }
     }
 
@@ -86,6 +211,9 @@ public final class TrackRecorder: NSObject {
         await loadDay(today)
         if selectedDayAreaId == nil {
             selectedDayAreaId = areaId
+        }
+        if liveAreaId == nil {
+            liveAreaId = areaId
         }
 
         manager.allowsBackgroundLocationUpdates = true
@@ -116,55 +244,54 @@ public final class TrackRecorder: NSObject {
         backgroundSession = nil
         isRecording = false
         startedAt = nil
+        Task { [files = self.files] in
+            await files.delete("tracking.json")
+        }
     }
 
     public func clearAlert() {
         startAlertMessage = nil
     }
 
+    /// Alle dagen met opgeslagen punten (nieuwste eerst), inclusief vandaag zodra er punten zijn.
+    public var recordedDays: [String] {
+        var set = Set(days)
+        let today = TrackAnalyzer.todayDateString()
+        if !livePoints.isEmpty {
+            set.insert(today)
+        }
+        return set.sorted(by: >)
+    }
+
     /// Chronologische lijst van alle afdalingen en liftritten van de geselecteerde dag.
     public var timelineSegments: [TrackSegment] {
-        (stats.runs + stats.lifts).sorted { $0.startT < $1.startT }
+        stats.timelineSegments
     }
 
     /// Gelijkmatig bemonsterde GPS-coördinaten (`[lon, lat]`) van één segment voor snelle piste-/liftherkenning.
     public func sampledCoords(for segment: TrackSegment, maxPoints: Int = 20) -> [[Double]] {
-        let pts = stats.points
-        guard segment.from >= 0, segment.to < pts.count, segment.from <= segment.to else { return [] }
-        let count = segment.to - segment.from + 1
-        if count <= maxPoints {
-            return (segment.from...segment.to).map { [pts[$0].lon, pts[$0].lat] }
-        }
-        let step = Double(count - 1) / Double(max(1, maxPoints - 1))
-        var out: [[Double]] = []
-        out.reserveCapacity(maxPoints)
-        for i in 0..<maxPoints {
-            let idx = min(segment.to, segment.from + Int((Double(i) * step).rounded()))
-            out.append([pts[idx].lon, pts[idx].lat])
-        }
-        return out
+        TrackAnalyzer.sampledCoords(for: segment, in: stats.points, maxPoints: maxPoints)
     }
 
     /// Kaartgrenzen (`[w, s, e, n]`) voor één opgenomen segment om erop in te zoomen.
     public func bounds(for segment: TrackSegment) -> [Double]? {
-        let pts = stats.points
-        guard segment.from >= 0, segment.to < pts.count, segment.from <= segment.to else { return nil }
-        var w = 180.0, s = 90.0, e = -180.0, n = -90.0
-        for i in segment.from...segment.to {
-            let p = pts[i]
-            w = min(w, p.lon); e = max(e, p.lon)
-            s = min(s, p.lat); n = max(n, p.lat)
-        }
-        return [w - 0.002, s - 0.0014, e + 0.002, n + 0.0014]
+        TrackAnalyzer.bounds(for: segment, in: stats.points)
     }
 
     private func recomputeStats() {
         stats = TrackAnalyzer.analyzeDay(points)
-        if stats.points.count >= 2 {
-            let coords = stats.points.map { "[\($0.lon),\($0.lat)]" }.joined(separator: ",")
-            trackGeoJSON = #"{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"LineString","coordinates":["# + coords + #"]},"properties":{}}]}"#
-        } else {
-            trackGeoJSON = MapSourcesSnapshot.emptyGeoJSON
+        trackGeoJSON = TrackAnalyzer.geoJSON(for: stats.points)
+        if selectedDate == TrackAnalyzer.todayDateString() {
+            livePoints = points
+            liveStats = stats
+            liveAreaId = selectedDayAreaId ?? recordingAreaId
+        }
+        if !points.isEmpty {
+            daySummaries[selectedDate] = TrackDaySummary(
+                date: selectedDate,
+                areaId: selectedDayAreaId ?? recordingAreaId,
+                stats: stats
+            )
         }
         onStatsChanged?()
     }
@@ -183,24 +310,39 @@ extension TrackRecorder: CLLocationManagerDelegate {
                 loc.horizontalAccuracy >= 0 ? loc.horizontalAccuracy : nil
             )
         }
-        let points = extracted.map { TrackPoint(t: $0.t, lon: $0.lon, lat: $0.lat, alt: $0.alt, speed: $0.spd, acc: $0.acc) }
+        let newPoints = extracted.map { TrackPoint(t: $0.t, lon: $0.lon, lat: $0.lat, alt: $0.alt, speed: $0.spd, acc: $0.acc) }
         Task { @MainActor [weak self] in
-            guard let self, self.isRecording, !points.isEmpty else { return }
+            guard let self, self.isRecording, !newPoints.isEmpty else { return }
             let today = TrackAnalyzer.todayDateString()
-            if self.selectedDate == today {
-                self.points.append(contentsOf: points)
-                self.recomputeStats()
+            self.livePoints.append(contentsOf: newPoints)
+            self.liveStats = TrackAnalyzer.analyzeDay(self.livePoints)
+            self.daySummaries[today] = TrackDaySummary(
+                date: today,
+                areaId: self.liveAreaId ?? self.recordingAreaId,
+                stats: self.liveStats
+            )
+            if !self.days.contains(today) {
+                self.days = (self.days + [today]).sorted(by: >)
             }
-            if let last = points.last {
+            if self.selectedDate == today {
+                self.points = self.livePoints
+                self.stats = self.liveStats
+                self.trackGeoJSON = TrackAnalyzer.geoJSON(for: self.stats.points)
+            }
+            self.onStatsChanged?()
+            if let last = newPoints.last {
                 self.onRecordedPoint?(last)
             }
-            let areaId = self.recordingAreaId
+            let areaId = self.recordingAreaId ?? self.liveAreaId
             let prev = self.saveQueue
             self.saveQueue = Task { [files = self.files] in
                 await prev?.value
                 let relPath = "days/\(today).json"
                 var day = (await files.readJSON(relPath, as: DayFile.self)) ?? DayFile(date: today, areaId: areaId, points: [])
-                day.points.append(contentsOf: points)
+                if day.areaId == nil, let areaId {
+                    day.areaId = areaId
+                }
+                day.points.append(contentsOf: newPoints)
                 try? await files.writeJSON(day, to: relPath)
                 var index = (await files.readJSON("days-index.json", as: [String].self)) ?? []
                 if !index.contains(today) {

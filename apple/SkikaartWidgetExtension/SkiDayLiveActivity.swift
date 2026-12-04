@@ -24,10 +24,16 @@ struct SkiDayLiveActivity: Widget {
                                 .font(.caption.weight(.semibold))
                                 .lineLimit(1)
                         }
-                        Text(context.state.startedAt, style: .timer)
-                            .font(.subheadline.weight(.bold))
-                            .monospacedDigit()
-                            .foregroundStyle(.white)
+                        if context.state.isRecording {
+                            Text(context.state.startedAt, style: .timer)
+                                .font(.subheadline.weight(.bold))
+                                .monospacedDigit()
+                                .foregroundStyle(.white)
+                        } else {
+                            Text("Gestopt")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
 
@@ -50,12 +56,22 @@ struct SkiDayLiveActivity: Widget {
 
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 6) {
-                        HStack {
-                            islandMetric(title: "Afdalingen", value: "\(context.state.runCount)")
-                            Spacer()
-                            islandMetric(title: "Skiën", value: formatDistance(context.state.skiMeters))
-                            Spacer()
-                            islandMetric(title: "Hoogte ↓", value: "\(context.state.verticalMeters) m")
+                        if context.state.runCount > 0 || context.state.verticalMeters > 0 {
+                            HStack {
+                                islandMetric(title: "Afdalingen", value: "\(context.state.runCount)")
+                                Spacer()
+                                islandMetric(title: "Skiën", value: formatDistance(context.state.displayMeters))
+                                Spacer()
+                                islandMetric(title: "Hoogte ↓", value: "\(context.state.verticalMeters) m")
+                            }
+                        } else {
+                            HStack {
+                                islandMetric(title: "Afstand", value: formatDistance(context.state.displayMeters))
+                                Spacer()
+                                islandMetric(title: "Nu", value: "\(context.state.currentSpeedKmh) km/u")
+                                Spacer()
+                                islandMetric(title: "Top", value: "\(context.state.topSpeedKmh) km/u")
+                            }
                         }
                         if let last = context.state.lastActivityLabel, !last.isEmpty {
                             HStack(spacing: 5) {
@@ -75,15 +91,25 @@ struct SkiDayLiveActivity: Widget {
                 HStack(spacing: 4) {
                     Image(systemName: "figure.skiing.downhill")
                         .foregroundStyle(.cyan)
-                    Text("\(context.state.runCount)")
-                        .font(.caption.weight(.bold))
-                        .monospacedDigit()
+                    if context.state.runCount > 0 {
+                        Text("\(context.state.runCount)")
+                            .font(.caption.weight(.bold))
+                            .monospacedDigit()
+                    } else if context.state.currentSpeedKmh > 0 {
+                        Text("\(context.state.currentSpeedKmh)")
+                            .font(.caption.weight(.bold))
+                            .monospacedDigit()
+                    }
                 }
             } compactTrailing: {
-                Text("\(context.state.verticalMeters) m ↓")
-                    .font(.caption2.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
+                Text(
+                    context.state.verticalMeters > 0
+                        ? "\(context.state.verticalMeters) m ↓"
+                        : formatDistance(context.state.displayMeters)
+                )
+                .font(.caption2.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.white)
             } minimal: {
                 Image(systemName: "figure.skiing.downhill")
                     .foregroundStyle(.cyan)
@@ -121,26 +147,46 @@ private struct LockScreenSkiDayView: View {
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 Spacer()
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(.red)
-                        .frame(width: 7, height: 7)
-                    Text(state.startedAt, style: .timer)
-                        .font(.subheadline.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
+                if state.isRecording {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(.red)
+                            .frame(width: 7, height: 7)
+                        Text(state.startedAt, style: .timer)
+                            .font(.subheadline.weight(.bold))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                    }
+                } else {
+                    Text("Gestopt")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.white.opacity(0.7))
                 }
             }
 
-            HStack(spacing: 12) {
-                lockMetric(label: "Afdalingen", value: "\(state.runCount)")
-                Divider().overlay(Color.white.opacity(0.2))
-                lockMetric(label: "Skiën", value: formatDistance(state.skiMeters))
-                Divider().overlay(Color.white.opacity(0.2))
-                lockMetric(label: "Hoogte ↓", value: "\(state.verticalMeters) m")
-                if let alt = state.currentAltitude {
+            if state.runCount > 0 || state.verticalMeters > 0 {
+                HStack(spacing: 12) {
+                    lockMetric(label: "Afdalingen", value: "\(state.runCount)")
                     Divider().overlay(Color.white.opacity(0.2))
-                    lockMetric(label: "Nu op", value: "\(alt) m")
+                    lockMetric(label: "Skiën", value: formatDistance(state.displayMeters))
+                    Divider().overlay(Color.white.opacity(0.2))
+                    lockMetric(label: "Hoogte ↓", value: "\(state.verticalMeters) m")
+                    if let alt = state.currentAltitude {
+                        Divider().overlay(Color.white.opacity(0.2))
+                        lockMetric(label: "Nu op", value: "\(alt) m")
+                    }
+                }
+            } else {
+                HStack(spacing: 12) {
+                    lockMetric(label: "Afstand", value: formatDistance(state.displayMeters))
+                    Divider().overlay(Color.white.opacity(0.2))
+                    lockMetric(label: "Snelheid", value: "\(state.currentSpeedKmh) km/u")
+                    Divider().overlay(Color.white.opacity(0.2))
+                    lockMetric(label: "Top", value: "\(state.topSpeedKmh) km/u")
+                    if let alt = state.currentAltitude {
+                        Divider().overlay(Color.white.opacity(0.2))
+                        lockMetric(label: "Hoogte", value: "\(alt) m")
+                    }
                 }
             }
 

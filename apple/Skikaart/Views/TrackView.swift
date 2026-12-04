@@ -1,195 +1,154 @@
 import SwiftUI
 import UIKit
 
-/// Tabblad "Mijn skidag": starten/stoppen (met Live Activity & Dynamic Island), dagstatistieken,
-/// automatische piste- & liftherkenning (#3) als chronologische dag-tijdlijn en eerdere dagen.
+/// Tabblad "Mijn skidag": live opname starten/stoppen, directe live cijfers (ook bij vlakke testritten)
+/// en een klikbare lijst van alle opgenomen dagen die openen in `SkiDayDetailView`.
 struct TrackView: View {
     @Bindable var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulseOpacity = 1.0
 
     private var recorder: TrackRecorder { model.track }
-    private var isToday: Bool { recorder.selectedDate == TrackAnalyzer.todayDateString() }
-    private var prevDays: [String] { recorder.days.filter { $0 != recorder.selectedDate } }
+    private var today: String { TrackAnalyzer.todayDateString() }
+    private var liveStats: DayStats { recorder.liveStats }
+    private var recordedDays: [String] { recorder.recordedDays }
 
     var body: some View {
         List {
+            // 1. Start / Stop opname
             Section {
-                if isToday {
-                    if recorder.isRecording {
-                        Button(role: .destructive) {
-                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                            model.stopSkiDay()
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "stop.circle.fill")
-                                Text("Stop met opnemen")
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.glass)
-                        .tint(SkikaartColor.danger)
-                        .controlSize(.large)
-                        .accessibilityIdentifier("track.stopButton")
-                    } else {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                            Task {
-                                _ = await model.startSkiDay(askNotifications: true)
-                            }
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "record.circle")
-                                Text("Start skidag")
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.glassProminent)
-                        .controlSize(.large)
-                        .accessibilityIdentifier("track.startButton")
-                        .alert(
-                            "Locatie voor Mijn skidag",
-                            isPresented: Binding(
-                                get: { recorder.startAlertMessage != nil },
-                                set: { if !$0 { recorder.clearAlert() } }
-                            )
-                        ) {
-                            Button("OK", role: .cancel) {}
-                        } message: {
-                            Text(recorder.startAlertMessage ?? "")
-                        }
-                    }
-
-                    if recorder.isRecording {
-                        HStack(spacing: 8) {
-                            Circle()
-                                .fill(SkikaartColor.danger)
-                                .frame(width: 9, height: 9)
-                                .opacity(reduceMotion ? 1.0 : pulseOpacity)
-                                .onAppear {
-                                    guard !reduceMotion else { return }
-                                    withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
-                                        pulseOpacity = 0.3
-                                    }
-                                }
-                            if let started = recorder.startedAt {
-                                Text("Bezig · ")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(SkikaartColor.danger)
-                                Text(started, style: .timer)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(SkikaartColor.danger)
-                                    .monospacedDigit()
-                            } else {
-                                Text(liveStatusText)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(SkikaartColor.danger)
-                                    .monospacedDigit()
-                            }
-                        }
-                    }
-                } else {
-                    Button {
-                        recorder.selectDay(TrackAnalyzer.todayDateString())
+                if recorder.isRecording {
+                    Button(role: .destructive) {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        model.stopSkiDay()
                     } label: {
-                        Label("Naar vandaag", systemImage: "calendar")
-                            .frame(maxWidth: .infinity)
+                        HStack(spacing: 6) {
+                            Image(systemName: "stop.circle.fill")
+                            Text("Stop met opnemen")
+                        }
+                        .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.glass)
-                    .tint(.primary)
+                    .tint(SkikaartColor.danger)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("track.stopButton")
+                } else {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        Task {
+                            _ = await model.startSkiDay(askNotifications: true)
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "record.circle")
+                            Text("Start skidag")
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("track.startButton")
+                    .alert(
+                        "Locatie voor Mijn skidag",
+                        isPresented: Binding(
+                            get: { recorder.startAlertMessage != nil },
+                            set: { if !$0 { recorder.clearAlert() } }
+                        )
+                    ) {
+                        Button("OK", role: .cancel) {}
+                    } message: {
+                        Text(recorder.startAlertMessage ?? "")
+                    }
+                }
+
+                if recorder.isRecording {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(SkikaartColor.danger)
+                            .frame(width: 9, height: 9)
+                            .opacity(reduceMotion ? 1.0 : pulseOpacity)
+                            .onAppear {
+                                guard !reduceMotion else { return }
+                                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                                    pulseOpacity = 0.3
+                                }
+                            }
+                        if let started = recorder.startedAt {
+                            HStack(spacing: 4) {
+                                Text("Bezig ·")
+                                    .foregroundStyle(SkikaartColor.danger)
+                                Text(started, style: .timer)
+                                    .foregroundStyle(SkikaartColor.danger)
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                        } else {
+                            Text("Bezig met opnemen…")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(SkikaartColor.danger)
+                        }
+                        Spacer(minLength: 4)
+                        if liveStats.currentSpeed >= 0.4 {
+                            Text(TrackAnalyzer.formatKmh(liveStats.currentSpeed))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                    }
                 }
             }
 
-            Section(isToday ? "Vandaag" : formatLongDate(recorder.selectedDate)) {
-                if recorder.points.count < 3 {
+            // 2. Vandaag — live cijfers + direct naar kaart of volledig dagoverzicht
+            Section {
+                if recorder.livePoints.count < 2 {
                     Text(
-                        isToday
-                            ? "Nog niets opgenomen. Tik op \"Start skidag\" als je de piste op gaat."
-                            : "Geen gegevens voor deze dag."
+                        recorder.isRecording
+                            ? "Wachten op GPS-beweging… Zodra je beweegt verschijnen hier afstand, snelheid en je spoor."
+                            : "Nog niets opgenomen vandaag. Tik op \"Start skidag\" als je de piste op gaat."
                     )
                     .foregroundStyle(.secondary)
                 } else {
-                    VStack(spacing: 12) {
-                        HStack {
-                            MetricColumn(label: "Afdalingen", value: "\(recorder.stats.runs.count)")
-                            Divider()
-                            MetricColumn(label: "Skiën", value: formatDist(recorder.stats.skiMeters))
-                            Divider()
-                            MetricColumn(label: "Hoogtemeters", value: "\(Int(recorder.stats.vertical.rounded())) m")
-                        }
-                        Divider()
-                        HStack {
-                            MetricColumn(label: "Topsnelheid", value: TrackAnalyzer.formatKmh(recorder.stats.topSpeed))
-                            Divider()
-                            MetricColumn(label: "Liften", value: "\(recorder.stats.lifts.count)")
-                            Divider()
-                            MetricColumn(label: "Op de latten", value: TrackAnalyzer.formatDuration(recorder.stats.skiSeconds))
-                        }
-                    }
-                    .padding(.vertical, 4)
+                    todayStatsGrid
 
-                    if recorder.points.count >= 2 {
-                        Toggle(
-                            "Toon GPS-spoor op de kaart",
-                            isOn: Binding(
-                                get: { model.showTrackOnMap },
-                                set: { model.setShowTrackOnMap($0) }
-                            )
-                        )
+                    NavigationLink {
+                        SkiDayDetailView(model: model, date: today)
+                    } label: {
+                        Label("Bekijk volledig dagoverzicht, pistes & liften", systemImage: "chart.bar.doc.horizontal")
+                            .font(.subheadline.weight(.medium))
                     }
+                    .accessibilityIdentifier("track.todayDetailLink")
+
+                    Toggle(
+                        "Toon GPS-spoor op de kaart",
+                        isOn: Binding(
+                            get: { model.showTrackOnMap },
+                            set: { model.setShowTrackOnMap($0) }
+                        )
+                    )
+                }
+            } header: {
+                Text("Vandaag")
+            } footer: {
+                if recorder.livePoints.count >= 2 && !liveStats.hasSkiActivity {
+                    Text("Je afstand, snelheid en spoor worden direct bijgehouden. Afdalingen en liften komen erbij zodra je minstens 30 m daalt of 40 m stijgt.")
                 }
             }
 
-            if !recorder.timelineSegments.isEmpty {
+            // 3. Opgenomen dagen (vandaag + eerdere dagen) — klikbaar naar SkiDayDetailView
+            if !recordedDays.isEmpty {
                 Section {
-                    let segments = recorder.timelineSegments
-                    let runIndexMap = Dictionary(
-                        uniqueKeysWithValues: recorder.stats.runs.enumerated().map { ($0.element.id, $0.offset + 1) }
-                    )
-                    ForEach(segments) { seg in
-                        let match = model.trackMatches[seg.id]
-                        Button {
-                            model.showTrackSegmentOnMap(seg, match: match)
+                    ForEach(recordedDays, id: \.self) { day in
+                        NavigationLink {
+                            SkiDayDetailView(model: model, date: day)
                         } label: {
-                            timelineRow(
-                                segment: seg,
-                                runNumber: runIndexMap[seg.id],
-                                match: match
-                            )
+                            recordedDayRow(day: day)
                         }
-                        .tint(.primary)
-                        .accessibilityIdentifier("track.timeline.\(seg.id)")
+                        .accessibilityIdentifier("track.dayRow.\(day)")
                     }
                 } header: {
-                    HStack {
-                        Text("Dag-tijdlijn")
-                        if model.isMatchingTrack {
-                            Spacer()
-                            ProgressView()
-                                .controlSize(.mini)
-                        }
-                    }
+                    Text("Opgenomen dagen")
                 } footer: {
-                    Text("Herkende pistes worden automatisch afgevinkt in je skigebied. Tik op een onderdeel om het op de kaart te bekijken.")
-                }
-            }
-
-            if !prevDays.isEmpty {
-                Section("Eerdere dagen") {
-                    ForEach(prevDays, id: \.self) { day in
-                        Button {
-                            recorder.selectDay(day)
-                        } label: {
-                            HStack {
-                                Text(formatLongDate(day))
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                    }
+                    Text("Tik op een dag voor alle statistieken, de genomen pistes en liften en om de route op de kaart te bekijken.")
                 }
             }
 
@@ -205,118 +164,110 @@ struct TrackView: View {
         .navigationBarTitleDisplayMode(.large)
         .onAppear {
             model.scheduleTrackMatching()
+            Task { await recorder.refreshDaySummaries() }
         }
     }
 
     @ViewBuilder
-    private func timelineRow(segment: TrackSegment, runNumber: Int?, match: TrackSegmentMatch?) -> some View {
-        HStack(spacing: 12) {
-            if segment.kind == .run {
-                if let match, let colorHex = match.colorHex, let shape = match.shape {
-                    PisteBadge(
-                        label: match.ref.isEmpty ? "P" : match.ref,
-                        colorHex: colorHex,
-                        shape: shape,
-                        accessibilityText: match.difficultyLabel ?? "Piste"
-                    )
-                } else {
-                    Text("\(runNumber ?? 1)")
-                        .font(.caption.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28)
-                        .background(.secondary.opacity(0.14), in: .circle)
+    private var todayStatsGrid: some View {
+        if liveStats.hasSkiActivity {
+            VStack(spacing: 12) {
+                HStack {
+                    MetricColumn(label: "Afdalingen", value: "\(liveStats.runs.count)")
+                    Divider()
+                    MetricColumn(label: "Skiën", value: TrackAnalyzer.formatDistance(liveStats.skiMeters))
+                    Divider()
+                    MetricColumn(label: "Hoogtemeters", value: "\(Int(liveStats.vertical.rounded())) m")
                 }
-            } else {
-                Image(systemName: LiftSymbol.systemName(for: match?.liftType ?? "chair_lift"))
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 28, height: 28)
-                    .background(Color.accentColor.opacity(0.12), in: .circle)
-                    .accessibilityHidden(true)
+                Divider()
+                HStack {
+                    MetricColumn(label: "Topsnelheid", value: TrackAnalyzer.formatKmh(liveStats.effectiveTopSpeed))
+                    Divider()
+                    MetricColumn(label: "Liften", value: "\(liveStats.lifts.count)")
+                    Divider()
+                    MetricColumn(label: "Op de latten", value: TrackAnalyzer.formatDuration(liveStats.skiSeconds))
+                }
             }
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(timelineTitle(segment: segment, runNumber: runNumber, match: match))
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    if segment.kind == .lift {
-                        Text("↑")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(Color.accentColor)
-                    }
+            .padding(.vertical, 4)
+        } else {
+            VStack(spacing: 12) {
+                HStack {
+                    MetricColumn(label: "Afstand", value: TrackAnalyzer.formatDistance(liveStats.totalMeters))
+                    Divider()
+                    MetricColumn(label: "Topsnelheid", value: TrackAnalyzer.formatKmh(liveStats.effectiveTopSpeed))
+                    Divider()
+                    MetricColumn(label: "Duur", value: TrackAnalyzer.formatDuration(liveStats.effectiveDurationSeconds))
                 }
-                Text(timelineSubtitle(segment: segment, match: match))
+                Divider()
+                HStack {
+                    MetricColumn(
+                        label: recorder.isRecording ? "Nu" : "Gemiddeld",
+                        value: TrackAnalyzer.formatKmh(recorder.isRecording ? liveStats.currentSpeed : liveStats.avgMovingSpeed)
+                    )
+                    Divider()
+                    MetricColumn(label: "Afdalingen", value: "\(liveStats.runs.count)")
+                    Divider()
+                    MetricColumn(
+                        label: "Hoogste punt",
+                        value: liveStats.maxAlt.map { "\(Int($0.rounded())) m" } ?? "–"
+                    )
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    private func recordedDayRow(day: String) -> some View {
+        let summary = recorder.daySummaries[day]
+        let areaName = summary?.areaId.flatMap { model.area(byId: $0)?.n }
+        let titleText = day == today
+            ? "Vandaag · \(SkiDayDateFormatter.longDate(day))"
+            : SkiDayDateFormatter.longDate(day)
+
+        return HStack(spacing: 12) {
+            Image(systemName: (summary?.runCount ?? 0) > 0 ? "figure.skiing.downhill" : "point.topleft.down.to.point.bottomright.curvepath")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 30, height: 30)
+                .background(Color.accentColor.opacity(0.12), in: .circle)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(titleText)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+
+                Text(dayRowSubtitle(summary: summary, areaName: areaName))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .lineLimit(1)
             }
-
             Spacer(minLength: 4)
-
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
         }
         .padding(.vertical, 2)
     }
 
-    private func timelineTitle(segment: TrackSegment, runNumber: Int?, match: TrackSegmentMatch?) -> String {
-        if let match {
-            return match.name
+    private func dayRowSubtitle(summary: TrackDaySummary?, areaName: String?) -> String {
+        guard let summary else { return "Tik voor statistieken en kaart" }
+        var parts: [String] = []
+        if let areaName {
+            parts.append(areaName)
         }
-        if segment.kind == .lift {
-            return "Liftrit"
-        }
-        return "Afdaling \(runNumber ?? 1)"
-    }
-
-    private func timelineSubtitle(segment: TrackSegment, match: TrackSegmentMatch?) -> String {
-        let time = formatTime(segment.startT)
-        if segment.kind == .lift {
-            let mins = max(1, Int(((segment.endT - segment.startT) / 60_000.0).rounded()))
-            let vert = Int(segment.vertical.rounded())
-            if let typeLabel = match?.typeLabel {
-                return "\(time) · \(typeLabel) · \(vert) m ↑ · \(mins) min"
+        if summary.runCount > 0 {
+            parts.append("\(summary.runCount) afd.")
+            parts.append(TrackAnalyzer.formatDistance(summary.displayMeters))
+            parts.append("\(Int(summary.vertical.rounded())) m ↓")
+        } else {
+            parts.append(TrackAnalyzer.formatDistance(summary.displayMeters))
+            if summary.topSpeed > 0 {
+                parts.append("max \(TrackAnalyzer.formatKmh(summary.topSpeed))")
             }
-            return "\(time) · \(vert) m ↑ · \(mins) min"
+            if summary.durationSeconds > 0 {
+                parts.append(TrackAnalyzer.formatDuration(summary.durationSeconds))
+            }
         }
-        let dist = formatDist(segment.meters)
-        let vert = Int(segment.vertical.rounded())
-        let speed = TrackAnalyzer.formatKmh(segment.topSpeed)
-        return "\(time) · \(dist) · \(vert) m ↓ · max \(speed)"
-    }
-
-    private var liveStatusText: String {
-        if let endT = recorder.stats.endT {
-            return "Bezig met opnemen · laatste punt \(formatTime(endT))"
-        }
-        return "Bezig met opnemen…"
-    }
-
-    private func formatDist(_ m: Double) -> String {
-        if m >= 1000 { return String(format: "%.1f km", m / 1000.0) }
-        return "\(Int(m.rounded())) m"
-    }
-
-    private func formatTime(_ ms: Double) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "nl_NL")
-        f.dateFormat = "HH:mm"
-        return f.string(from: Date(timeIntervalSince1970: ms / 1000.0))
-    }
-
-    private func formatLongDate(_ iso: String) -> String {
-        let inFmt = DateFormatter()
-        inFmt.dateFormat = "yyyy-MM-dd"
-        guard let date = inFmt.date(from: iso) else { return iso }
-        let outFmt = DateFormatter()
-        outFmt.locale = Locale(identifier: "nl_NL")
-        outFmt.dateFormat = "EEEE d MMMM"
-        return outFmt.string(from: date).capitalized
+        return parts.joined(separator: " · ")
     }
 }

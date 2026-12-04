@@ -87,14 +87,14 @@ struct MapLayersSheet: View {
                     }
                     .accessibilityIdentifier("layers.toggleSkiedRuns")
 
-                    if model.track.points.count >= 2 || model.track.isRecording {
+                    if model.track.points.count >= 2 || model.track.livePoints.count >= 2 || model.showTrackOnMap || model.track.isRecording {
                         Toggle(
                             isOn: Binding(
                                 get: { model.showTrackOnMap },
                                 set: { model.setShowTrackOnMap($0) }
                             )
                         ) {
-                            Label("GPS-spoor van vandaag tonen", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                            Label("GPS-spoor op kaart tonen", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
                         }
                         .accessibilityIdentifier("layers.toggleTrack")
                     }

@@ -74,7 +74,7 @@ private struct SkiDayWidgetEntryView: View {
 
     @ViewBuilder
     private var smallView: some View {
-        if let snap = entry.snapshot, (snap.runCount > 0 || snap.skiMeters > 0 || snap.isRecording) {
+        if let snap = entry.snapshot, (snap.runCount > 0 || snap.displayMeters > 0 || snap.isRecording) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 5) {
                     Image(systemName: "figure.skiing.downhill")
@@ -93,17 +93,21 @@ private struct SkiDayWidgetEntryView: View {
 
                 Spacer(minLength: 0)
 
-                Text("\(snap.verticalMeters) m ↓")
+                Text(snap.verticalMeters > 0 ? "\(snap.verticalMeters) m ↓" : snap.formattedDistance)
                     .font(.title2.weight(.bold))
                     .monospacedDigit()
                     .minimumScaleFactor(0.75)
                     .lineLimit(1)
 
-                Text("\(snap.runCount) afd. · \(snap.formattedDistance)")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .lineLimit(1)
+                Text(
+                    snap.runCount > 0
+                        ? "\(snap.runCount) afd. · \(snap.formattedDistance)"
+                        : "max \(snap.topSpeedKmh) km/u"
+                )
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .lineLimit(1)
 
                 Text(snap.areaName)
                     .font(.caption2)
@@ -128,7 +132,7 @@ private struct SkiDayWidgetEntryView: View {
 
     @ViewBuilder
     private var mediumView: some View {
-        if let snap = entry.snapshot, (snap.runCount > 0 || snap.skiMeters > 0 || snap.isRecording) {
+        if let snap = entry.snapshot, (snap.runCount > 0 || snap.displayMeters > 0 || snap.isRecording) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
                     Image(systemName: "figure.skiing.downhill")

@@ -74,7 +74,10 @@ struct RootTabView: View {
             let active = (phase == .active)
             model.family.setSceneActive(active)
             if active {
-                Task { await model.track.loadDay(model.track.selectedDate) }
+                if !model.track.isRecording {
+                    model.liveActivity.cleanupOrphanedActivitiesIfIdle()
+                    Task { await model.track.loadDay(model.track.selectedDate) }
+                }
             }
         }
     }
@@ -103,22 +106,35 @@ private struct LiveTrackAccessoryBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
 
+    private var stats: DayStats { model.track.liveStats }
+
     private var startDate: Date {
         model.track.startedAt
-            ?? model.track.stats.startT.map { Date(timeIntervalSince1970: $0 / 1000.0) }
+            ?? stats.startT.map { Date(timeIntervalSince1970: $0 / 1000.0) }
             ?? Date()
     }
 
     private var statsSummary: String {
-        let runs = model.track.stats.runs.count
-        let dist: String
-        if model.track.stats.skiMeters >= 1000 {
-            dist = String(format: "%.1f km", model.track.stats.skiMeters / 1000.0)
-        } else {
-            dist = "\(Int(model.track.stats.skiMeters.rounded())) m"
+        if stats.hasSkiActivity {
+            let runs = stats.runs.count
+            let dist = TrackAnalyzer.formatDistance(stats.effectiveMeters)
+            let vert = Int(stats.vertical.rounded())
+            return "\(runs) afd. · \(dist) · \(vert) m ↓"
         }
-        let vert = Int(model.track.stats.vertical.rounded())
-        return "\(runs) afd. · \(dist) · \(vert) m ↓"
+        let dist = TrackAnalyzer.formatDistance(stats.totalMeters)
+        let cur = TrackAnalyzer.formatKmh(stats.currentSpeed)
+        let top = TrackAnalyzer.formatKmh(stats.effectiveTopSpeed)
+        if stats.currentSpeed >= 0.4 {
+            return "\(dist) · \(cur) · max \(top)"
+        }
+        return "\(dist) · max \(top)"
+    }
+
+    private var inlineMetricText: String {
+        if stats.vertical > 0 {
+            return "· \(Int(stats.vertical.rounded())) m ↓"
+        }
+        return "· \(TrackAnalyzer.formatDistance(stats.totalMeters))"
     }
 
     var body: some View {
@@ -137,7 +153,7 @@ private struct LiveTrackAccessoryBar: View {
                             Text(startDate, style: .timer)
                                 .font(.subheadline.weight(.semibold))
                                 .monospacedDigit()
-                            Text("· \(Int(model.track.stats.vertical.rounded())) m ↓")
+                            Text(inlineMetricText)
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
