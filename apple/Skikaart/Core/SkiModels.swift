@@ -324,3 +324,31 @@ public struct OfflineRecord: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+public struct TrackSegmentInputPayload: Encodable, Sendable {
+    public let id: String
+    public let kind: String
+    public let coords: [[Double]]
+
+    public init(id: String, kind: String, coords: [[Double]]) {
+        self.id = id
+        self.kind = kind
+        self.coords = coords
+    }
+}
+
+public struct TrackSegmentMatch: Codable, Sendable, Equatable {
+    public let segmentId: String
+    public let kind: String
+    public let key: String
+    public let name: String
+    public let ref: String
+    public let colorHex: String?
+    public let shape: String?
+    public let difficultyLabel: String?
+    public let liftType: String?
+    public let typeLabel: String?
+    public let confidence: Double
+    public let midpoint: [Double]
+    public let bounds: [Double]?
+}
+

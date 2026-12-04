@@ -381,6 +381,7 @@ function fullNativeMapStyleJson(rc: RunConvention, dark = false): string {
   delete sources.contours;
   sources["world-areas"] = { type: "geojson", data: EMPTY_FC, cluster: true, clusterMaxZoom: 5, clusterRadius: 38 };
   sources["runs"] = { type: "geojson", data: EMPTY_FC };
+  sources["skied-runs"] = { type: "geojson", data: EMPTY_FC };
   sources["lifts"] = { type: "geojson", data: EMPTY_FC };
   sources["stations"] = { type: "geojson", data: EMPTY_FC };
   sources["places"] = { type: "geojson", data: EMPTY_FC };
@@ -409,6 +410,26 @@ function fullNativeMapStyleJson(rc: RunConvention, dark = false): string {
   combined.push(...(worldAreaLayers() as unknown as Record<string, unknown>[]));
 
   const mergedLayers: unknown[] = dark ? combined.map((l) => toDarkLayer(l, runColorExpr)) : combined;
+
+  // Subtiele groene gloed onder de pistes die de gebruiker al heeft geskied (#7, schakelbaar via Kaartlagen).
+  const skiedRunsGlowLayer = {
+    id: "skied-runs-glow",
+    type: "line",
+    source: "skied-runs",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-color": dark ? "#34d399" : "#16a34a",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 10, 7, 13, 11, 16, 15],
+      "line-opacity": dark ? 0.55 : 0.42,
+      "line-blur": 2.5,
+    },
+  };
+  const runCasingIdx = mergedLayers.findIndex((l) => (l as { id?: string }).id === "run-casing");
+  if (runCasingIdx >= 0) {
+    mergedLayers.splice(runCasingIdx, 0, skiedRunsGlowLayer);
+  } else {
+    mergedLayers.push(skiedRunsGlowLayer);
+  }
 
   const halo = dark ? "#090f17" : "#ffffff";
   const routeLineColor = dark
@@ -854,6 +875,216 @@ function searchNativePois(pois: NativePoi[], query: string, limit: number, from:
   return [...exactPlaces, ...baseHits, ...restExtras].slice(0, limit);
 }
 
+export interface TrackSegmentInput {
+  id: string;
+  kind: "run" | "lift";
+  coords: [number, number][];
+}
+
+export interface TrackSegmentMatch {
+  segmentId: string;
+  kind: "run" | "lift";
+  key: string;
+  name: string;
+  ref: string;
+  colorHex?: string;
+  shape?: MarkerShape;
+  difficultyLabel?: string;
+  liftType?: string;
+  typeLabel?: string;
+  confidence: number;
+  midpoint: [number, number];
+  bounds: [number, number, number, number] | null;
+}
+
+function rawBboxOf(lines: Position[][]): [number, number, number, number] | null {
+  let w = 180;
+  let s = 90;
+  let e = -180;
+  let n = -90;
+  let any = false;
+  for (const l of lines) {
+    for (const [x, y] of l) {
+      any = true;
+      if (x < w) w = x;
+      if (x > e) e = x;
+      if (y < s) s = y;
+      if (y > n) n = y;
+    }
+  }
+  return any ? [w, s, e, n] : null;
+}
+
+function bboxesOverlap(a: [number, number, number, number], b: [number, number, number, number], padLon: number, padLat: number): boolean {
+  return a[0] - padLon <= b[2] && a[2] + padLon >= b[0] && a[1] - padLat <= b[3] && a[3] + padLat >= b[1];
+}
+
+function pointToSegmentMeters(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  mLon: number,
+  mLat: number,
+): number {
+  const vx = (bx - ax) * mLon;
+  const vy = (by - ay) * mLat;
+  const wx = (px - ax) * mLon;
+  const wy = (py - ay) * mLat;
+  const lenSq = vx * vx + vy * vy;
+  if (lenSq <= 1e-6) return Math.hypot(wx, wy);
+  const t = Math.max(0, Math.min(1, (wx * vx + wy * vy) / lenSq));
+  return Math.hypot(wx - t * vx, wy - t * vy);
+}
+
+function minDistToLines(px: number, py: number, lines: Position[][], mLon: number, mLat: number): number {
+  let best = Infinity;
+  for (const line of lines) {
+    for (let i = 0; i < line.length - 1; i++) {
+      const a = line[i];
+      const b = line[i + 1];
+      const d = pointToSegmentMeters(px, py, a[0], a[1], b[0], b[1], mLon, mLat);
+      if (d < best) best = d;
+    }
+    if (line.length === 1) {
+      const d = Math.hypot((px - line[0][0]) * mLon, (py - line[0][1]) * mLat);
+      if (d < best) best = d;
+    }
+  }
+  return best;
+}
+
+/**
+ * Koppelt opgenomen GPS-segmenten (afdalingen en liftritten) aan de meest waarschijnlijke
+ * pistes en liften van een skigebied via punt-op-lijn-stemming binnen een lokale marge.
+ */
+function matchSegmentsAgainst(
+  groups: Map<string, RunGroup>,
+  lifts: LiftFeature[],
+  rc: RunConvention,
+  segments: TrackSegmentInput[],
+): TrackSegmentMatch[] {
+  if (segments.length === 0) return [];
+
+  const runCandidates: { g: RunGroup; lines: Position[][]; bbox: [number, number, number, number] }[] = [];
+  for (const g of groups.values()) {
+    const lines = g.features.map((f) => (f.geometry.type === "Polygon" ? f.geometry.coordinates[0] : f.geometry.coordinates));
+    const bbox = rawBboxOf(lines);
+    if (bbox) runCandidates.push({ g, lines, bbox });
+  }
+
+  const liftCandidates: { f: LiftFeature; lines: Position[][]; bbox: [number, number, number, number] }[] = [];
+  for (const f of lifts) {
+    const lines = [f.geometry.coordinates];
+    const bbox = rawBboxOf(lines);
+    if (bbox) liftCandidates.push({ f, lines, bbox });
+  }
+
+  const out: TrackSegmentMatch[] = [];
+  for (const seg of segments) {
+    if (!seg.coords || seg.coords.length === 0) continue;
+    const segBbox = rawBboxOf([seg.coords]);
+    if (!segBbox) continue;
+    const midLat = (segBbox[1] + segBbox[3]) / 2;
+    const cosLat = Math.max(0.1, Math.cos((midLat * Math.PI) / 180));
+    const mLat = 111_132.92;
+    const mLon = 111_319.49 * cosLat;
+    const padLat = 120 / mLat;
+    const padLon = 120 / mLon;
+    const minHits = seg.coords.length >= 3 ? 2 : 1;
+
+    if (seg.kind === "run") {
+      const maxMeters = 80;
+      let best: { g: RunGroup; lines: Position[][]; hitRatio: number; avgDist: number; namedBonus: number } | null = null;
+      for (const cand of runCandidates) {
+        if (!bboxesOverlap(segBbox, cand.bbox, padLon, padLat)) continue;
+        let hits = 0;
+        let distSum = 0;
+        for (const [lon, lat] of seg.coords) {
+          const d = minDistToLines(lon, lat, cand.lines, mLon, mLat);
+          if (d <= maxMeters) {
+            hits++;
+            distSum += d;
+          }
+        }
+        if (hits < minHits) continue;
+        const hitRatio = hits / seg.coords.length;
+        if (hitRatio < 0.35) continue;
+        const avgDist = distSum / hits;
+        const namedBonus = cand.g.props.ref || cand.g.props.name ? 1 : 0;
+        if (
+          !best ||
+          hitRatio > best.hitRatio + 0.08 ||
+          (Math.abs(hitRatio - best.hitRatio) <= 0.08 &&
+            (avgDist + (best.namedBonus - namedBonus) * 8 < best.avgDist))
+        ) {
+          best = { g: cand.g, lines: cand.lines, hitRatio, avgDist, namedBonus };
+        }
+      }
+      if (best) {
+        const summary = toRunSummary(best.g, rc);
+        const displayName = summary.props.name || (summary.props.ref ? `Piste ${summary.props.ref}` : summary.kindLabel);
+        const confidence = Math.max(0.35, Math.min(1, best.hitRatio * (1 - best.avgDist / (maxMeters * 2.5))));
+        out.push({
+          segmentId: seg.id,
+          kind: "run",
+          key: summary.key,
+          name: displayName,
+          ref: summary.props.ref || summary.props.label,
+          colorHex: summary.colorHex,
+          shape: summary.shape,
+          difficultyLabel: summary.difficultyLabel,
+          confidence: Math.round(confidence * 100) / 100,
+          midpoint: summary.midpoint,
+          bounds: boundsOf(best.lines),
+        });
+      }
+    } else {
+      const maxMeters = 70;
+      let best: { f: LiftFeature; lines: Position[][]; hitRatio: number; avgDist: number } | null = null;
+      for (const cand of liftCandidates) {
+        if (!bboxesOverlap(segBbox, cand.bbox, padLon, padLat)) continue;
+        let hits = 0;
+        let distSum = 0;
+        for (const [lon, lat] of seg.coords) {
+          const d = minDistToLines(lon, lat, cand.lines, mLon, mLat);
+          if (d <= maxMeters) {
+            hits++;
+            distSum += d;
+          }
+        }
+        if (hits < minHits) continue;
+        const hitRatio = hits / seg.coords.length;
+        if (hitRatio < 0.35) continue;
+        const avgDist = distSum / hits;
+        if (!best || hitRatio > best.hitRatio + 0.08 || (Math.abs(hitRatio - best.hitRatio) <= 0.08 && avgDist < best.avgDist)) {
+          best = { f: cand.f, lines: cand.lines, hitRatio, avgDist };
+        }
+      }
+      if (best) {
+        const summary = toLiftSummary(best.f);
+        const displayName = summary.props.name || summary.props.label || summary.typeLabel;
+        const confidence = Math.max(0.35, Math.min(1, best.hitRatio * (1 - best.avgDist / (maxMeters * 2.5))));
+        out.push({
+          segmentId: seg.id,
+          kind: "lift",
+          key: summary.id,
+          name: displayName,
+          ref: summary.props.ref,
+          liftType: summary.props.liftType,
+          typeLabel: summary.typeLabel,
+          confidence: Math.round(confidence * 100) / 100,
+          midpoint: summary.midpoint,
+          bounds: boundsOf(best.lines),
+        });
+      }
+    }
+  }
+  return out;
+}
+
 function skiLayersBySourceJson(rc: RunConvention): string {
   type WithSource = LayerSpecification & { source?: string };
   const out: Record<string, LayerSpecification[]> = {};
@@ -1119,6 +1350,41 @@ export const SkiCore = {
 
   runsGeoJSON(): string {
     return JSON.stringify(currentData?.runs ?? EMPTY_FC);
+  },
+
+  skiedRunsGeoJSON(keysJson: string): string {
+    const keys = JSON.parse(keysJson) as string[];
+    if (!keys.length || currentGroups.size === 0) return JSON.stringify(EMPTY_FC);
+    const features: unknown[] = [];
+    for (const k of keys) {
+      const g = currentGroups.get(k);
+      if (!g) continue;
+      for (const f of g.features) {
+        if (f.geometry.type === "LineString") {
+          features.push({ type: "Feature", geometry: f.geometry, properties: { key: k } });
+        } else if (f.geometry.type === "Polygon" && f.geometry.coordinates[0]?.length >= 2) {
+          features.push({
+            type: "Feature",
+            geometry: { type: "LineString", coordinates: f.geometry.coordinates[0] },
+            properties: { key: k },
+          });
+        }
+      }
+    }
+    return JSON.stringify({ type: "FeatureCollection", features });
+  },
+
+  matchTrackSegments(segmentsJson: string): string {
+    if (!currentData) return "[]";
+    const segments = JSON.parse(segmentsJson) as TrackSegmentInput[];
+    return JSON.stringify(matchSegmentsAgainst(currentGroups, currentData.lifts.features, currentRc, segments));
+  },
+
+  matchTrackSegmentsWithAreaData(areaDataJson: string, rc: RunConvention, segmentsJson: string): string {
+    const data = JSON.parse(areaDataJson) as AreaData;
+    const segments = JSON.parse(segmentsJson) as TrackSegmentInput[];
+    const groups = groupRuns(data);
+    return JSON.stringify(matchSegmentsAgainst(groups, data.lifts.features, rc, segments));
   },
 
   liftsGeoJSON(): string {

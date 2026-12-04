@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installeert de native SwiftUI-app in een iPhone-simulator en maakt licht- & donkermodus schermafdrukken
-# van alle kern-schermen (start, gebied, piste+Swift Charts, route, familie, skidag, 3D-vlucht, offline, zoeken).
+# van alle kern-schermen (start met tabbalk, gebied + weer, piste + profiel, route, familie, skidag, lagen, bewaard, zoeken, donker).
 # Gebruik: scripts/simulator-native-screens.sh <pad/naar/Skikaart.app> <uitvoermap>
 set -euo pipefail
 APP="$1"
@@ -48,8 +48,9 @@ shot() {
   echo "Schermafdruk: $name ($mode)"
 }
 
-shot 1-native-start light "" 15
+shot 1-native-start-tabs light "" 15
 shot 2-native-ischgl light "gebied/7c2f2690d339" 18
+shot 2b-native-weer light "gebied/7c2f2690d339/weer" 18
 shot 3-native-piste light "gebied/7c2f2690d339/piste/26" 22
 shot 4-native-route light "gebied/7c2f2690d339/route/26-14" 26
 shot 5-native-familie light "familie/ABC-123" 12
@@ -59,28 +60,12 @@ xcrun simctl location "$DEVICE" start --speed=8 --interval=2 46.9770,10.2930 46.
 shot 6-native-skidag light "skidag/start" 25
 xcrun simctl location "$DEVICE" clear || true
 
-shot 7-native-vlucht light "gebied/7c2f2690d339/vlucht/1" 40
-python3 - "$DEVICE" "$OUT/3d-log.txt" <<'PY' || true
-import subprocess, sys
-device, out = sys.argv[1], sys.argv[2]
-try:
-    r = subprocess.run(
-        ["xcrun", "simctl", "spawn", device, "log", "show", "--last", "2m",
-         "--predicate", 'subsystem == "nl.skikaart.app" AND category == "Run3D"', "--style", "compact"],
-        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=25,
-    )
-    lines = [ln for ln in r.stdout.splitlines() if "[3D]" in ln]
-    with open(out, "w") as f:
-        f.write("\n".join(lines[-40:]) + ("\n" if lines else ""))
-except Exception:
-    pass
-PY
-shot 8-native-bewaar light "gebied/5372192bd888/bewaar" 22
-# Pistes en plek-icoontjes zonder geopend gebied (Idalpe + Ischgl), en de 3D-kaart van hetzelfde kaartbeeld
+shot 7-native-lagen light "lagen" 12
+shot 8-native-bewaard light "bewaard" 12
 shot 9a-native-kaart light "kaart/46.981,10.305,13.5" 25
 shot 9b-native-3dkaart light "kaart/46.981,10.305,13.5/3d" 40
 
-# Donkere modus op alle kern-schermen + ingezoomde donkere kaart met berg-icoontjes
+# Donkere modus op kern-schermen + ingezoomde donkere kaart met tabbalk en berg-icoontjes
 shot 10-native-dark-ischgl dark "gebied/7c2f2690d339" 18
 shot 10b-native-dark-kaart dark "kaart/46.981,10.305,13.8" 22
 shot 11-native-dark-piste dark "gebied/7c2f2690d339/piste/26" 18

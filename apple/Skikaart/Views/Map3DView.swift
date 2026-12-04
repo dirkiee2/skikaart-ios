@@ -121,6 +121,7 @@ enum Map3DPage {
         let injections: [(String, String)] = [
             ("world-areas", sources.worldAreasJSON),
             ("runs", sources.runsJSON),
+            ("skied-runs", sources.skiedRunsJSON),
             ("lifts", sources.liftsJSON),
             ("stations", sources.stationsJSON),
             ("places", sources.placesJSON),

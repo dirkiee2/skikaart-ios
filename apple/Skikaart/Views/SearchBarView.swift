@@ -1,91 +1,22 @@
 import SwiftUI
 
-/// Zoekveld bovenin de sheet (inhoudslaag — geen glas op het veld zelf, want het staat al op de glazen sheet).
-struct SheetSearchHeader: View {
+/// Inhoud van het aparte iOS 26-zoektabblad (`Tab(role: .search)`): het systeem levert het glazen zoekveld onderaan.
+struct SearchTabView: View {
     @Bindable var model: AppModel
-    @FocusState private var isFocused: Bool
 
-    private var prompt: String {
-        if model.activeArea != nil {
-            return "Zoek piste, lift, hut of plek"
-        }
-        return model.hasBrowsePois ? "Zoek skigebied, dorp of hut" : "Zoek skigebied of dorp"
+    private var trimmedQuery: String {
+        model.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
     }
-
-    var body: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                TextField(prompt, text: Binding(
-                    get: { model.searchQuery },
-                    set: { model.updateSearch(query: $0) }
-                ))
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .focused($isFocused)
-                .accessibilityIdentifier("search.field")
-                .onChange(of: isFocused) { _, focused in
-                    if focused {
-                        model.openSearch()
-                    }
-                }
-                .onChange(of: model.isSearchActive) { _, active in
-                    if !active && isFocused {
-                        isFocused = false
-                    }
-                }
-
-                if !model.searchQuery.isEmpty {
-                    Button {
-                        model.updateSearch(query: "")
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Wis zoektekst")
-                    .accessibilityIdentifier("search.clear")
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(.secondary.opacity(0.14), in: .capsule)
-
-            if model.isSearchActive {
-                Button {
-                    isFocused = false
-                    model.closeSearch()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 22, height: 22)
-                }
-                .buttonStyle(.glass)
-                .tint(.primary)
-                .buttonBorderShape(.circle)
-                .accessibilityLabel("Stop met zoeken")
-                .accessibilityIdentifier("search.cancel")
-                .transition(.scale.combined(with: .opacity))
-            }
-        }
-        .animation(.snappy, value: model.isSearchActive)
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 4)
-    }
-}
-
-/// Zoekresultaten in de sheet: pistes, liften, plekken en skigebieden.
-struct SearchResultsList: View {
-    @Bindable var model: AppModel
 
     var body: some View {
         List {
-            if model.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if trimmedQuery.isEmpty {
+                if let active = model.activeArea {
+                    Section("Geopend skigebied") {
+                        AreaRowButton(model: model, area: active)
+                    }
+                }
+
                 let mine = model.myAreas.filter { $0.id != model.activeArea?.id }
                 if !mine.isEmpty {
                     Section("Mijn skigebieden") {
@@ -94,6 +25,7 @@ struct SearchResultsList: View {
                         }
                     }
                 }
+
                 let recent = model.recentAreas.filter { $0.id != model.activeArea?.id }
                 if !recent.isEmpty {
                     Section("Recent bekeken") {
@@ -102,10 +34,27 @@ struct SearchResultsList: View {
                         }
                     }
                 }
-                Section(model.activeArea != nil ? "Skigebieden in de buurt" : "Populaire skigebieden") {
-                    let suggestions = model.activeArea != nil ? model.nearbyAreas : Array(model.biggestAreas.prefix(8))
-                    ForEach(suggestions) { area in
-                        AreaRowButton(model: model, area: area)
+
+                if !model.nearbyToUserAreas.isEmpty {
+                    Section("In de buurt") {
+                        ForEach(model.nearbyToUserAreas) { entry in
+                            AreaRowButton(model: model, area: entry.area, distanceKm: entry.km)
+                        }
+                    }
+                }
+
+                Section(model.activeArea != nil ? "Skigebieden in de buurt" : "Grootste skigebieden") {
+                    if model.isBootstrapping {
+                        HStack(spacing: 12) {
+                            ProgressView()
+                            Text("Skigebieden laden…")
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        let suggestions = model.activeArea != nil ? model.nearbyAreas : Array(model.biggestAreas.prefix(12))
+                        ForEach(suggestions) { area in
+                            AreaRowButton(model: model, area: area)
+                        }
                     }
                 }
             } else if model.searchResults.isEmpty {
@@ -118,7 +67,7 @@ struct SearchResultsList: View {
                             Button {
                                 model.selectRun(run)
                             } label: {
-                                RunListRow(run: run)
+                                RunListRow(run: run, skiedRecord: model.skiedRunRecord(run.key))
                             }
                             .tint(.primary)
                             .accessibilityIdentifier("search.run.\(run.props.ref.isEmpty ? run.key : run.props.ref)")
@@ -164,9 +113,8 @@ struct SearchResultsList: View {
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
-        .contentMargins(.top, 4, for: .scrollContent)
-        .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaPadding(.bottom, 24)
+        .navigationTitle("Zoeken")
+        .navigationBarTitleDisplayMode(.large)
     }
 }

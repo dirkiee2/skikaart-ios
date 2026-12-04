@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Piste-detailscherm: bordje, hoogteprofiel (Swift Charts), statistieken, routeactie en native ShareLink.
 struct RunDetailView: View {
@@ -77,6 +78,8 @@ struct RunDetailView: View {
                     }
                 }
                 .padding(.vertical, 4)
+
+                skiedRunToggleRow
 
                 HStack {
                     MetricColumn(label: "Lengte", value: lengthText)
@@ -259,6 +262,45 @@ struct RunDetailView: View {
                 shareText = "\(titleText) (\(areaName)): \(url)"
             }
         }
+    }
+
+    @ViewBuilder
+    private var skiedRunToggleRow: some View {
+        let rec = model.skiedRunRecord(run.key)
+        let isSkied = rec != nil
+        Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            withAnimation(.snappy) {
+                model.toggleRunSkied(run.key)
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: isSkied ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(isSkied ? SkikaartColor.ok : .secondary)
+                    .contentTransition(.symbolEffect(.replace))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(isSkied ? "Geskied" : "Markeer als geskied")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    if let rec {
+                        let countNote = rec.count > 1 ? "\(rec.count) keer · " : ""
+                        let srcNote = rec.autoDetected ? "herkend in Mijn skidag" : "handmatig afgevinkt"
+                        Text("\(countNote)\(srcNote)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Text(isSkied ? "Wis" : "Afvinken")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(isSkied ? Color.secondary : SkikaartColor.ok)
+            }
+            .padding(.vertical, 2)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isSkied ? "Geskied, tik om vinkje te wissen" : "Markeer deze piste als geskied")
+        .accessibilityIdentifier("run.skiedToggleButton")
     }
 }
 

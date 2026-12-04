@@ -223,5 +223,55 @@ describe("SkiCore (kale JavaScriptCore-sandbox & gouden uitkomsten)", () => {
     const idalpeHits = JSON.parse(core.searchPois(JSON.stringify(extraPois), "idalpe", 10, null, null));
     expect(idalpeHits[0]?.id).toBe("pl1");
     expect(core.poiKindLabel("place")).toBe("Buurtschap of gebiedsdeel");
+
+    // Geskiede pistes (#7) + kaartlaag
+    const skiedLayer = style.layers.find((l: { id: string }) => l.id === "skied-runs-glow");
+    expect(skiedLayer?.source).toBe("skied-runs");
+    const skiedGeo = JSON.parse(core.skiedRunsGeoJSON(JSON.stringify(["14", "1"])));
+    expect(skiedGeo.features.length).toBe(2);
+
+    // Automatische piste- & liftherkenning (#3)
+    const segInputs = [
+      {
+        id: "lift-1",
+        kind: "lift",
+        coords: [
+          [10.2901, 47.0002],
+          [10.2925, 47.0061],
+          [10.2949, 47.0119],
+        ],
+      },
+      {
+        id: "run-1",
+        kind: "run",
+        coords: [
+          [10.3019, 47.0198],
+          [10.2991, 47.0161],
+          [10.2952, 47.0122],
+        ],
+      },
+      {
+        id: "run-offpiste",
+        kind: "run",
+        coords: [
+          [10.35, 47.05],
+          [10.36, 47.06],
+          [10.37, 47.07],
+        ],
+      },
+    ];
+    const matched = JSON.parse(core.matchTrackSegments(JSON.stringify(segInputs)));
+    expect(matched.length).toBe(2);
+    expect(matched.find((m: { segmentId: string }) => m.segmentId === "lift-1")?.name).toBe("Silvrettabahn");
+    expect(matched.find((m: { segmentId: string }) => m.segmentId === "run-1")?.key).toBe("14");
+    expect(matched.find((m: { segmentId: string }) => m.segmentId === "run-1")?.ref).toBe("14");
+
+    // Ook zonder geladen gebied via matchTrackSegmentsWithAreaData
+    core.clearLoadedArea();
+    const matchedOffline = JSON.parse(
+      core.matchTrackSegmentsWithAreaData(JSON.stringify(fixture.areaData), "e", JSON.stringify(segInputs)),
+    );
+    expect(matchedOffline.length).toBe(2);
+    expect(matchedOffline.find((m: { segmentId: string }) => m.segmentId === "run-1")?.key).toBe("14");
   });
 });

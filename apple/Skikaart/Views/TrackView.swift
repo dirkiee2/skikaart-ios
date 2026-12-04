@@ -1,7 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Scherm "Mijn skidag": starten/stoppen op de achtergrond, dagstatistieken, afdalingen en eerdere dagen.
+/// Tabblad "Mijn skidag": starten/stoppen (met Live Activity & Dynamic Island), dagstatistieken,
+/// automatische piste- & liftherkenning (#3) als chronologische dag-tijdlijn en eerdere dagen.
 struct TrackView: View {
     @Bindable var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -18,7 +19,7 @@ struct TrackView: View {
                     if recorder.isRecording {
                         Button(role: .destructive) {
                             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                            recorder.stop()
+                            model.stopSkiDay()
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "stop.circle.fill")
@@ -34,7 +35,7 @@ struct TrackView: View {
                         Button {
                             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                             Task {
-                                _ = await recorder.start(areaId: model.activeArea?.id)
+                                _ = await model.startSkiDay(askNotifications: true)
                             }
                         } label: {
                             HStack(spacing: 6) {
@@ -71,10 +72,20 @@ struct TrackView: View {
                                         pulseOpacity = 0.3
                                     }
                                 }
-                            Text(liveStatusText)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(SkikaartColor.danger)
-                                .monospacedDigit()
+                            if let started = recorder.startedAt {
+                                Text("Bezig · ")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(SkikaartColor.danger)
+                                Text(started, style: .timer)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(SkikaartColor.danger)
+                                    .monospacedDigit()
+                            } else {
+                                Text(liveStatusText)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(SkikaartColor.danger)
+                                    .monospacedDigit()
+                            }
                         }
                     }
                 } else {
@@ -116,31 +127,50 @@ struct TrackView: View {
                         }
                     }
                     .padding(.vertical, 4)
+
+                    if recorder.points.count >= 2 {
+                        Toggle(
+                            "Toon GPS-spoor op de kaart",
+                            isOn: Binding(
+                                get: { model.showTrackOnMap },
+                                set: { model.setShowTrackOnMap($0) }
+                            )
+                        )
+                    }
                 }
             }
 
-            if !recorder.stats.runs.isEmpty {
-                Section("Afdalingen") {
-                    ForEach(Array(recorder.stats.runs.enumerated()), id: \.element.id) { idx, seg in
-                        HStack(spacing: 12) {
-                            Text("\(idx + 1)")
-                                .font(.caption.weight(.bold))
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                                .frame(width: 26, height: 26)
-                                .background(.secondary.opacity(0.14), in: .circle)
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Afdaling \(idx + 1)")
-                                    .font(.body.weight(.medium))
-                                Text("\(formatTime(seg.startT)) · \(formatDist(seg.meters)) · \(Int(seg.vertical.rounded())) m ↓ · max \(TrackAnalyzer.formatKmh(seg.topSpeed))")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .monospacedDigit()
-                            }
+            if !recorder.timelineSegments.isEmpty {
+                Section {
+                    let segments = recorder.timelineSegments
+                    let runIndexMap = Dictionary(
+                        uniqueKeysWithValues: recorder.stats.runs.enumerated().map { ($0.element.id, $0.offset + 1) }
+                    )
+                    ForEach(segments) { seg in
+                        let match = model.trackMatches[seg.id]
+                        Button {
+                            model.showTrackSegmentOnMap(seg, match: match)
+                        } label: {
+                            timelineRow(
+                                segment: seg,
+                                runNumber: runIndexMap[seg.id],
+                                match: match
+                            )
                         }
-                        .padding(.vertical, 2)
+                        .tint(.primary)
+                        .accessibilityIdentifier("track.timeline.\(seg.id)")
                     }
+                } header: {
+                    HStack {
+                        Text("Dag-tijdlijn")
+                        if model.isMatchingTrack {
+                            Spacer()
+                            ProgressView()
+                                .controlSize(.mini)
+                        }
+                    }
+                } footer: {
+                    Text("Herkende pistes worden automatisch afgevinkt in je skigebied. Tik op een onderdeel om het op de kaart te bekijken.")
                 }
             }
 
@@ -164,26 +194,101 @@ struct TrackView: View {
             }
 
             Section {
-                Text("De app gebruikt GPS zolang je opneemt; dat kost batterij. Met \"Altijd\" als locatietoestemming gaat het door met je telefoon in je zak, en krijg je dan ook meldingen van de familie.")
+                Text("De app gebruikt GPS zolang je opneemt; dat kost batterij. Met \"Altijd\" als locatietoestemming gaat het door met je telefoon in je zak, zie je live je voortgang op het toegangsscherm en krijg je meldingen van de familie.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
-        .scrollContentBackground(.hidden)
-        .safeAreaPadding(.bottom, 28)
         .navigationTitle("Mijn skidag")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .onAppear {
-            model.syncTrackOverlay()
+            model.scheduleTrackMatching()
         }
-        .onChange(of: recorder.trackGeoJSON) { _, _ in
-            model.syncTrackOverlay()
+    }
+
+    @ViewBuilder
+    private func timelineRow(segment: TrackSegment, runNumber: Int?, match: TrackSegmentMatch?) -> some View {
+        HStack(spacing: 12) {
+            if segment.kind == .run {
+                if let match, let colorHex = match.colorHex, let shape = match.shape {
+                    PisteBadge(
+                        label: match.ref.isEmpty ? "P" : match.ref,
+                        colorHex: colorHex,
+                        shape: shape,
+                        accessibilityText: match.difficultyLabel ?? "Piste"
+                    )
+                } else {
+                    Text("\(runNumber ?? 1)")
+                        .font(.caption.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(.secondary.opacity(0.14), in: .circle)
+                }
+            } else {
+                Image(systemName: LiftSymbol.systemName(for: match?.liftType ?? "chair_lift"))
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 28, height: 28)
+                    .background(Color.accentColor.opacity(0.12), in: .circle)
+                    .accessibilityHidden(true)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text(timelineTitle(segment: segment, runNumber: runNumber, match: match))
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    if segment.kind == .lift {
+                        Text("↑")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
+                Text(timelineSubtitle(segment: segment, match: match))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 4)
+
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
         }
-        .onDisappear {
-            model.clearTrackOverlay()
+        .padding(.vertical, 2)
+    }
+
+    private func timelineTitle(segment: TrackSegment, runNumber: Int?, match: TrackSegmentMatch?) -> String {
+        if let match {
+            return match.name
         }
+        if segment.kind == .lift {
+            return "Liftrit"
+        }
+        return "Afdaling \(runNumber ?? 1)"
+    }
+
+    private func timelineSubtitle(segment: TrackSegment, match: TrackSegmentMatch?) -> String {
+        let time = formatTime(segment.startT)
+        if segment.kind == .lift {
+            let mins = max(1, Int(((segment.endT - segment.startT) / 60_000.0).rounded()))
+            let vert = Int(segment.vertical.rounded())
+            if let typeLabel = match?.typeLabel {
+                return "\(time) · \(typeLabel) · \(vert) m ↑ · \(mins) min"
+            }
+            return "\(time) · \(vert) m ↑ · \(mins) min"
+        }
+        let dist = formatDist(segment.meters)
+        let vert = Int(segment.vertical.rounded())
+        let speed = TrackAnalyzer.formatKmh(segment.topSpeed)
+        return "\(time) · \(dist) · \(vert) m ↓ · max \(speed)"
     }
 
     private var liveStatusText: String {
