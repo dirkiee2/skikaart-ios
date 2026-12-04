@@ -89,15 +89,15 @@ struct MapScreen: View {
                            model.showTrackOnMap,
                            !model.track.isRecording,
                            !model.isMapSheetPresented {
-                            HStack(spacing: 6) {
+                            HStack(spacing: 8) {
                                 Button {
                                     model.openTrack()
                                 } label: {
-                                    HStack(spacing: 6) {
+                                    HStack(spacing: 5) {
                                         Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
                                             .font(.caption.weight(.semibold))
                                             .foregroundStyle(Color.accentColor)
-                                        Text("Skidag · \(SkiDayDateFormatter.shortDate(viewingDate))")
+                                        Text(SkiDayDateFormatter.shortDate(viewingDate))
                                             .font(.caption.weight(.semibold))
                                             .lineLimit(1)
                                     }
@@ -105,6 +105,26 @@ struct MapScreen: View {
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Terug naar skidag \(SkiDayDateFormatter.shortDate(viewingDate))")
+
+                                Divider()
+                                    .frame(height: 14)
+
+                                Button {
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    model.toggleMapTrackColorMode()
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: model.mapTrackColorMode.systemImage)
+                                            .font(.caption2.weight(.semibold))
+                                        Text(model.mapTrackColorMode.shortLabel)
+                                            .font(.caption.weight(.semibold))
+                                    }
+                                    .foregroundStyle(model.mapTrackColorMode == .speed ? Color.orange : Color.accentColor)
+                                    .contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Wissel spoorweergave: nu \(model.mapTrackColorMode.label)")
+                                .accessibilityIdentifier("map.dayTrackModeButton")
 
                                 Button {
                                     model.closeRecordedDayOnMap()
