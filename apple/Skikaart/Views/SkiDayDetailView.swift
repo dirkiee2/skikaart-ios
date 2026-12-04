@@ -1,3 +1,4 @@
+import MapKit
 import SwiftUI
 import UIKit
 
@@ -126,8 +127,11 @@ struct SkiDayDetailView: View {
     private func routePreviewSection(data: TrackDayData) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline) {
-                    Label(resolvedAreaName ?? "GPS-opname", systemImage: resolvedAreaName != nil ? "mountain.2.fill" : "location.fill")
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: resolvedAreaName != nil ? "mountain.2.fill" : "location.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                    Text(resolvedAreaName ?? "GPS-opname")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
@@ -140,21 +144,30 @@ struct SkiDayDetailView: View {
                     }
                 }
 
-                SkiDayRouteCanvas(
+                SkiDayRouteMapPreview(
                     points: data.stats.points,
                     segments: data.stats.timelineSegments,
                     matches: effectiveMatches
                 )
-                .frame(height: 150)
-                .clipShape(.rect(cornerRadius: 12))
-                .accessibilityHidden(true)
+                .frame(height: 210)
+                .clipShape(.rect(cornerRadius: 14))
+                .contentShape(.rect(cornerRadius: 14))
+                .onTapGesture {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    model.showRecordedDayOnMap(dayData: data, resolvedAreaId: resolvedAreaId)
+                }
+                .accessibilityLabel("Kaartvoorbeeld van de opgenomen route")
+                .accessibilityAddTraits(.isButton)
 
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     model.showRecordedDayOnMap(dayData: data, resolvedAreaId: resolvedAreaId)
                 } label: {
-                    Label("Bekijk hele dag op de kaart", systemImage: "map.fill")
-                        .frame(maxWidth: .infinity)
+                    HStack(spacing: 6) {
+                        Image(systemName: "map.fill")
+                        Text("Bekijk hele dag op de kaart")
+                    }
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
                 .controlSize(.large)
@@ -447,116 +460,150 @@ struct SkiDayDetailView: View {
     }
 }
 
-/// Compacte schematische routepreview van het dagspoor met kleurcodering voor herkende pistes en gestippelde liften.
-private struct SkiDayRouteCanvas: View {
+/// Echte interactievrije Apple MapKit-kaartpreview van de opgenomen route (wegen/bergen, gekleurde afdalingen, liften en start/eindpunt).
+private struct SkiDayRouteMapPreview: View {
     let points: [TrackPoint]
     let segments: [TrackSegment]
     let matches: [String: TrackSegmentMatch]
 
     @Environment(\.colorScheme) private var colorScheme
 
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(colorScheme == .dark ? Color.white.opacity(0.06) : Color.secondary.opacity(0.08))
+    private var mapIdentity: String {
+        "\(points.count)-\(Int(points.first?.t ?? 0))-\(Int(points.last?.t ?? 0))-\(segments.count)"
+    }
 
-            Canvas { context, size in
-                guard points.count >= 2 else { return }
+    private var region: MKCoordinateRegion {
+        guard !points.isEmpty else {
+            return MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: 47.0, longitude: 10.3),
+                span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
+            )
+        }
+        var minLon = points[0].lon
+        var maxLon = points[0].lon
+        var minLat = points[0].lat
+        var maxLat = points[0].lat
+        for p in points {
+            minLon = min(minLon, p.lon)
+            maxLon = max(maxLon, p.lon)
+            minLat = min(minLat, p.lat)
+            maxLat = max(maxLat, p.lat)
+        }
+        let center = CLLocationCoordinate2D(
+            latitude: (minLat + maxLat) / 2.0,
+            longitude: (minLon + maxLon) / 2.0
+        )
+        let latDelta = max(0.004, (maxLat - minLat) * 1.45)
+        let lonDelta = max(0.005, (maxLon - minLon) * 1.45)
+        return MKCoordinateRegion(
+            center: center,
+            span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
+        )
+    }
 
-                var minLon = points[0].lon
-                var maxLon = points[0].lon
-                var minLat = points[0].lat
-                var maxLat = points[0].lat
-                for p in points {
-                    minLon = min(minLon, p.lon)
-                    maxLon = max(maxLon, p.lon)
-                    minLat = min(minLat, p.lat)
-                    maxLat = max(maxLat, p.lat)
-                }
-
-                let midLatRad = ((minLat + maxLat) / 2.0) * Double.pi / 180.0
-                let cosLat = max(0.2, cos(midLatRad))
-                let spanX = max(0.0005, (maxLon - minLon) * cosLat)
-                let spanY = max(0.0005, maxLat - minLat)
-
-                let pad: CGFloat = 18
-                let usableW = max(1, size.width - pad * 2)
-                let usableH = max(1, size.height - pad * 2)
-                let scale = min(usableW / CGFloat(spanX), usableH / CGFloat(spanY))
-                let drawnW = CGFloat(spanX) * scale
-                let drawnH = CGFloat(spanY) * scale
-                let offsetX = (size.width - drawnW) / 2.0
-                let offsetY = (size.height - drawnH) / 2.0
-
-                func project(_ p: TrackPoint) -> CGPoint {
-                    let x = CGFloat((p.lon - minLon) * cosLat) * scale + offsetX
-                    let y = CGFloat(maxLat - p.lat) * scale + offsetY
-                    return CGPoint(x: x, y: y)
-                }
-
-                // 1. Basisspoor (splitst bij pauzes > 5 min)
-                var basePath = Path()
-                var started = false
-                for idx in 0..<points.count {
-                    let pt = project(points[idx])
-                    if idx > 0 && (points[idx].t - points[idx - 1].t) > 300_000 {
-                        started = false
-                    }
-                    if !started {
-                        basePath.move(to: pt)
-                        started = true
-                    } else {
-                        basePath.addLine(to: pt)
-                    }
-                }
-                context.stroke(
-                    basePath,
-                    with: .color(segments.isEmpty ? Color.accentColor : Color.secondary.opacity(0.35)),
-                    style: StrokeStyle(lineWidth: segments.isEmpty ? 3.0 : 2.0, lineCap: .round, lineJoin: .round)
-                )
-
-                // 2. Afdalingen en liften eroverheen in kleur
-                for seg in segments {
-                    guard seg.from >= 0, seg.to < points.count, seg.from < seg.to else { continue }
-                    var segPath = Path()
-                    segPath.move(to: project(points[seg.from]))
-                    for idx in (seg.from + 1)...seg.to {
-                        segPath.addLine(to: project(points[idx]))
-                    }
-                    if seg.kind == .lift {
-                        context.stroke(
-                            segPath,
-                            with: .color(.secondary.opacity(0.75)),
-                            style: StrokeStyle(lineWidth: 2.0, lineCap: .round, dash: [4, 4])
-                        )
-                    } else {
-                        let color: Color = {
-                            if let hex = matches[seg.id]?.colorHex {
-                                return Color(hex: hex)
-                            }
-                            return Color.accentColor
-                        }()
-                        context.stroke(
-                            segPath,
-                            with: .color(color),
-                            style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round)
-                        )
-                    }
-                }
-
-                // 3. Start- en eindpunt
-                if let first = points.first {
-                    let p = project(first)
-                    context.fill(Path(ellipseIn: CGRect(x: p.x - 4.5, y: p.y - 4.5, width: 9, height: 9)), with: .color(.green))
-                    context.stroke(Path(ellipseIn: CGRect(x: p.x - 4.5, y: p.y - 4.5, width: 9, height: 9)), with: .color(.white), lineWidth: 1.5)
-                }
-                if let last = points.last {
-                    let p = project(last)
-                    context.fill(Path(ellipseIn: CGRect(x: p.x - 4.5, y: p.y - 4.5, width: 9, height: 9)), with: .color(.red))
-                    context.stroke(Path(ellipseIn: CGRect(x: p.x - 4.5, y: p.y - 4.5, width: 9, height: 9)), with: .color(.white), lineWidth: 1.5)
-                }
+    /// Splitst het GPS-spoor op lange pauzes (> 5 min) in losse polylines.
+    private var sessionPolylines: [[CLLocationCoordinate2D]] {
+        guard points.count >= 2 else { return [] }
+        var lines: [[CLLocationCoordinate2D]] = []
+        var current: [CLLocationCoordinate2D] = [CLLocationCoordinate2D(latitude: points[0].lat, longitude: points[0].lon)]
+        for idx in 1..<points.count {
+            let gap = points[idx].t - points[idx - 1].t
+            let coord = CLLocationCoordinate2D(latitude: points[idx].lat, longitude: points[idx].lon)
+            if gap > 300_000 {
+                if current.count >= 2 { lines.append(current) }
+                current = [coord]
+            } else {
+                current.append(coord)
             }
         }
+        if current.count >= 2 {
+            lines.append(current)
+        }
+        return lines
+    }
+
+    private func coordinates(for segment: TrackSegment) -> [CLLocationCoordinate2D] {
+        guard segment.from >= 0, segment.to < points.count, segment.from < segment.to else { return [] }
+        return (segment.from...segment.to).map {
+            CLLocationCoordinate2D(latitude: points[$0].lat, longitude: points[$0].lon)
+        }
+    }
+
+    private func runColor(for segment: TrackSegment) -> Color {
+        if let hex = matches[segment.id]?.colorHex {
+            return Color(hex: hex)
+        }
+        return Color.accentColor
+    }
+
+    var body: some View {
+        let casingColor: Color = colorScheme == .dark ? Color.black.opacity(0.65) : Color.white.opacity(0.9)
+
+        Map(initialPosition: .region(region), interactionModes: []) {
+            ForEach(Array(sessionPolylines.enumerated()), id: \.offset) { _, coords in
+                MapPolyline(coordinates: coords)
+                    .stroke(
+                        casingColor,
+                        style: StrokeStyle(lineWidth: segments.isEmpty ? 7.0 : 4.5, lineCap: .round, lineJoin: .round)
+                    )
+                MapPolyline(coordinates: coords)
+                    .stroke(
+                        segments.isEmpty ? Color.accentColor : Color.secondary.opacity(0.55),
+                        style: StrokeStyle(lineWidth: segments.isEmpty ? 4.0 : 2.5, lineCap: .round, lineJoin: .round)
+                    )
+            }
+
+            ForEach(segments) { seg in
+                let coords = coordinates(for: seg)
+                if coords.count >= 2 {
+                    if seg.kind == .lift {
+                        MapPolyline(coordinates: coords)
+                            .stroke(
+                                Color.secondary.opacity(0.85),
+                                style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [5, 5])
+                            )
+                    } else {
+                        MapPolyline(coordinates: coords)
+                            .stroke(
+                                casingColor,
+                                style: StrokeStyle(lineWidth: 7.0, lineCap: .round, lineJoin: .round)
+                            )
+                        MapPolyline(coordinates: coords)
+                            .stroke(
+                                runColor(for: seg),
+                                style: StrokeStyle(lineWidth: 4.2, lineCap: .round, lineJoin: .round)
+                            )
+                    }
+                }
+            }
+
+            if let first = points.first {
+                Annotation("Start", coordinate: CLLocationCoordinate2D(latitude: first.lat, longitude: first.lon)) {
+                    Circle()
+                        .fill(Color.green)
+                        .frame(width: 11, height: 11)
+                        .overlay {
+                            Circle().stroke(.white, lineWidth: 2)
+                        }
+                }
+                .annotationTitles(.hidden)
+            }
+
+            if let last = points.last, points.count >= 2 {
+                Annotation("Einde", coordinate: CLLocationCoordinate2D(latitude: last.lat, longitude: last.lon)) {
+                    Circle()
+                        .fill(Color.red)
+                        .frame(width: 11, height: 11)
+                        .overlay {
+                            Circle().stroke(.white, lineWidth: 2)
+                        }
+                }
+                .annotationTitles(.hidden)
+            }
+        }
+        .mapStyle(.standard(elevation: .realistic, pointsOfInterest: .excludingAll))
+        .mapControlVisibility(.hidden)
+        .id(mapIdentity)
     }
 }
 
