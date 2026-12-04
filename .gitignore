@@ -1,54 +1,29 @@
-# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
-
-# dependencies
+# Dependencies
 node_modules/
 
-# Expo
-.expo/
-dist/
-web-build/
-expo-env.d.ts
+# Logs & OS
+npm-debug.*
+.DS_Store
 
-# Native
-.kotlin/
-*.orig.*
-*.jks
+# Signing & geheimen
 *.p8
 *.p12
 *.key
-*.mobileprovision
-
-# Metro
-.metro-health-check*
-
-# debug
-npm-debug.*
-yarn-debug.*
-yarn-error.*
-
-# macOS
-.DS_Store
 *.pem
-
-# local env files
+*.mobileprovision
 .env*.local
 
-# typescript
+# TypeScript
 *.tsbuildinfo
 
-# generated native folders
-/ios
-/android
-
-# Native mappen maakt de build zelf aan (expo prebuild)
-ios/
-android/
-
-# Lokale build-uitvoer en schermafdrukken
+# Lokale build-uitvoer, tests en schermafdrukken
 build/
+build-native/
+build-native-ui/
+build-tf/
 shots/
-Payload/
-*.ipa
+shots-native/
+ui-test-results/
 
 # Gegenereerde bestanden voor de SwiftUI-app (apple/)
 apple/*.xcodeproj/

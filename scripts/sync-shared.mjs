@@ -22,8 +22,10 @@ const FILES = [
   "ui/profileShape.ts",
   "ui/labels.ts",
 ];
-/** Waar de web-app (en haar data) online staat: één plek, in src/theme.ts. */
-const WEB_BASE = /WEB_BASE = "([^"]+)"/.exec(readFileSync("src/theme.ts", "utf8"))[1];
+/** Waar de web-app (en haar data) online staat: één plek, in apple/Skikaart/Theme/AppTheme.swift. */
+const WEB_BASE = /webBase = URL\(string: "([^"]+)"\)/.exec(
+  readFileSync("apple/Skikaart/Theme/AppTheme.swift", "utf8"),
+)[1];
 const src = join(process.argv[2] ?? "../Ski-app", "src");
 for (const f of FILES) {
   const to = join("shared", f);
