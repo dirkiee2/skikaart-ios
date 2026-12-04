@@ -7,6 +7,7 @@ final class AuditRemainingControls: XCTestCase {
     private func start(_ route: String) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchEnvironment["SKIKAART_AUDIT_LOCAL_FAMILY"] = "1"
         app.launchArguments = ["-skikaartStart", route]
         app.launch()
         return app

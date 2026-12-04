@@ -5,9 +5,11 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 CODE = "QA1-234"
 state = {}
+shares = []
 
 
 def seed(name):
+    shares.clear()
     ts = int(time.time() * 1000)
     spot = dict(lat=47.013, lon=10.291)
     user = dict(id="self", name=name, color="#4477AA")
@@ -32,6 +34,8 @@ class Mock(BaseHTTPRequestHandler):
         method = self.command
         length = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(length)) if length else {}
+        if method == "GET" and path == "/audit/share-count":
+            return self.respond({"count": len(shares)})
         if method == "POST" and path in ("/api/groups", f"/api/groups/{CODE}/members"):
             return self.respond(seed(body["memberName"]))
         prefix = f"/api/groups/{CODE}/"
@@ -50,7 +54,9 @@ class Mock(BaseHTTPRequestHandler):
             state["plan"] = []
         elif method == "GET" and op == "notifications":
             return self.respond({"events": []})
-        elif method == "POST" and op in ("position", "share"):
+        elif method == "POST" and op == "share":
+            shares.append(True)
+        elif method == "POST" and op == "position":
             pass
         else:
             return self.respond({"error": "Onbekende fixtureactie"}, 404)

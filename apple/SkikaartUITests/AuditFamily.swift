@@ -76,4 +76,25 @@ final class AuditFamily: XCTestCase {
         XCTAssertNotEqual(state, share.value as? String)
         leave(app)
     }
+
+    func testPrivateLookupWithFamilySharingTurnedOff() async throws {
+        let app = openGroup(join: true)
+        let toggle = app.switches["Deel mijn locatie met de familie"].firstMatch
+        for _ in 0..<6 where !toggle.isHittable { app.swipeUp() }
+        XCTAssertTrue(toggle.isHittable)
+        if toggle.value as? String == "1" {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        }
+        XCTAssertEqual(toggle.value as? String, "0")
+        app.terminate()
+        let area = start("gebied/7c2f2690d339")
+        let whereAmI = area.buttons["area.whereAmIButton"]
+        XCTAssertTrue(whereAmI.waitForExistence(timeout: 35))
+        tap(whereAmI, area)
+        XCTAssertTrue(area.buttons["Deel"].waitForExistence(timeout: 30))
+        try await Task.sleep(for: .seconds(2))
+        let (data, _) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:8765/audit/share-count")!)
+        let result = try JSONDecoder().decode([String:Int].self, from: data)
+        XCTAssertEqual(result["count"], 0, "De lokale familiedienst ontving een deelbericht voordat op Deel is getikt")
+    }
 }

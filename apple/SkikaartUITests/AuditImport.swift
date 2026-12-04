@@ -39,6 +39,7 @@ final class AuditImport: XCTestCase {
     func testImportGPXReplayPersistAndRemove() {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchEnvironment["SKIKAART_AUDIT_LOCAL_FAMILY"] = "1"
         app.launchArguments = ["-skikaartStart", "skidag"]
         app.launch()
         press(app.buttons["track.importButton"], in: app)
