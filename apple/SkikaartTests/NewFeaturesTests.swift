@@ -183,4 +183,33 @@ struct NewFeaturesTests {
         #expect(decodedState.isRecording == false)
         #expect(decodedState.displayMeters == 4_820)
     }
+
+    @Test("LiftProps.duration is in minuten en rondt af met minimaal 1 min")
+    func liftDurationIsInMinutes() {
+        func makeLift(duration: Double?) -> LiftProps {
+            LiftProps(
+                kind: "lift",
+                id: "l-1",
+                liftType: "gondola",
+                name: "Isskogelbahn",
+                ref: "",
+                label: "Isskogelbahn",
+                occupancy: 8,
+                capacity: 2400,
+                duration: duration,
+                heating: false,
+                bubble: false,
+                detachable: true,
+                outside: nil,
+                area: nil,
+                selKey: nil
+            )
+        }
+
+        #expect(makeLift(duration: 8.0).durationMinutes == 8)
+        #expect(makeLift(duration: 7.6).durationMinutes == 8)
+        #expect(makeLift(duration: 0.4).durationMinutes == 1)
+        #expect(makeLift(duration: 0.0).durationMinutes == nil)
+        #expect(makeLift(duration: nil).durationMinutes == nil)
+    }
 }

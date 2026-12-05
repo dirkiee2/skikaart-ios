@@ -82,8 +82,8 @@ struct LiftDetailView: View {
 
             Section {
                 HStack {
-                    if let dur = lift.props.duration, dur > 0 {
-                        MetricColumn(label: "Ritduur", value: "\(max(1, Int((dur / 60.0).rounded()))) min")
+                    if let mins = lift.props.durationMinutes {
+                        MetricColumn(label: "Ritduur", value: "\(mins) min")
                     } else {
                         MetricColumn(label: "Lengte", value: stats.map { formatDist($0.length) } ?? (isLoadingStats ? "…" : "–"))
                     }

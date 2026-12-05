@@ -543,9 +543,8 @@ struct LiftListRow: View {
         if let occ = lift.props.occupancy, occ > 0 {
             parts.append("\(occ)-persoons")
         }
-        if let dur = lift.props.duration, dur > 0 {
-            let mins = Int((dur / 60.0).rounded())
-            if mins > 0 { parts.append("\(mins) min") }
+        if let mins = lift.props.durationMinutes {
+            parts.append("\(mins) min")
         }
         return parts.joined(separator: " · ")
     }
