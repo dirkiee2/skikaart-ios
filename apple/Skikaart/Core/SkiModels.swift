@@ -84,6 +84,7 @@ public struct LiftProps: Codable, Sendable, Equatable {
     public let label: String
     public let occupancy: Int?
     public let capacity: Int?
+    /// Ritduur in minuten (conform `shared/types.ts`).
     public let duration: Double?
     public let heating: Bool
     public let bubble: Bool
@@ -91,6 +92,12 @@ public struct LiftProps: Codable, Sendable, Equatable {
     public let outside: Bool?
     public let area: String?
     public let selKey: String?
+
+    /// Afgeronde ritduur in minuten (minimaal 1 min wanneer ingesteld en > 0).
+    public var durationMinutes: Int? {
+        guard let duration, duration.isFinite, duration > 0 else { return nil }
+        return max(1, Int(duration.rounded()))
+    }
 }
 
 public struct RunSummary: Codable, Sendable, Equatable, Identifiable {
