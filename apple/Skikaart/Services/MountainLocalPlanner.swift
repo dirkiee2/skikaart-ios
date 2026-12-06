@@ -641,7 +641,7 @@ public enum MountainLocalPlanner {
             shortestFirst: shortestFirst
         )
 
-        let topRuns = Array(matched.prefix(6))
+        let topRuns = Array(matched.prefix(5))
         let diffLabel = difficulty.dutchPluralLabel(convention: area.rc)
 
         let headline: String
@@ -740,7 +740,7 @@ public enum MountainLocalPlanner {
             heatedOrBubbleOnly: comfort,
             gondolaOnly: gondola
         )
-        let topLifts = Array(matched.prefix(6))
+        let topLifts = Array(matched.prefix(5))
 
         let headline: String
         if comfort {

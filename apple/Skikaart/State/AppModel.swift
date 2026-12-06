@@ -380,10 +380,7 @@ public final class AppModel {
     }
 
     public var searchPrompt: String {
-        if activeArea != nil {
-            return "Zoek piste, hut of stel een vraag"
-        }
-        return hasBrowsePois ? "Zoek skigebied, hut of stel een vraag" : "Zoek skigebied of stel een vraag"
+        "Zoek of stel een vraag"
     }
 
     public func area(byId id: String) -> SkiArea? {

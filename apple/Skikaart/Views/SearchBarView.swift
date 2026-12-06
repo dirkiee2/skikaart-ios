@@ -107,6 +107,7 @@ struct SearchTabView: View {
                     Section {
                         Button {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                             withAnimation(.snappy) {
                                 model.askMountain(trimmedQuery)
                             }
