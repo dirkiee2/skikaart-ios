@@ -435,6 +435,23 @@ struct MountainGenUITests {
         }.first
         #expect(areaIds == ["gerlos"])
     }
+
+    @Test("Woordgrens-matching voorkomt verkeerde hits op deelwoorden zoals 'zonder' ('zon') en 'beschikbaar' ('bar')")
+    func wordBoundaryMatchingPreventsFalsePositives() async {
+        #expect(MountainLocalPlanner.detectPlaceCategory(from: MountainLocalPlanner.normalize("welke pistes zijn beschikbaar")) == nil)
+        #expect(MountainLocalPlanner.detectPlaceCategory(from: MountainLocalPlanner.normalize("lunchhut dichtbij")) == .food)
+
+        let ctx = makeContext(withArea: true)
+        let canvas = await MountainLocalPlanner.answer(
+            query: "Welke pistes zijn beschikbaar zonder zwart?",
+            context: ctx
+        )
+        let hasRunList = canvas.blocks.contains { block in
+            if case .runList = block { return true }
+            return false
+        }
+        #expect(hasRunList)
+    }
 }
 
 /// Eenvoudige thread-veilige doos voor async test-assertions onder Swift 6 strict concurrency.

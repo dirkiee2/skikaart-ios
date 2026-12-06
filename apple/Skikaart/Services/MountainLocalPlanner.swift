@@ -625,10 +625,13 @@ public enum MountainLocalPlanner {
         context: MountainQuestionContext
     ) -> SkiGenUICanvas {
         let area = context.activeArea!
+        let wordList = words(in: normalized)
         let difficulty = parseDifficultyFilter(from: normalized)
-        let onlyUnskied = normalized.contains("nog niet") || normalized.contains("te doen") || normalized.contains("over") || normalized.contains("ontbreek")
-        let onlySkied = !onlyUnskied && (normalized.contains("al geskied") || normalized.contains("gedaan") || normalized.contains("afgevinkt"))
-        let shortestFirst = normalized.contains("kortste") || normalized.contains("opwarm")
+        let onlyUnskied = normalized.contains("nog niet")
+            || normalized.contains("te doen")
+            || containsAnyWord(["ongeskied", "ontbreken", "ontbrekende", "resterende"], in: wordList)
+        let onlySkied = !onlyUnskied && (normalized.contains("al geskied") || containsAnyWord(["gedaan", "afgevinkt"], in: wordList))
+        let shortestFirst = containsAnyWord(["kortste", "opwarm", "opwarmpiste", "opwarmpistes"], in: wordList)
 
         let matched = filterRuns(
             in: context,
@@ -1497,51 +1500,86 @@ public enum MountainLocalPlanner {
 
     // MARK: - Intentie-herkenning & teksthulpfuncties
 
+    private static func words(in normalized: String) -> [String] {
+        normalized
+            .split { !($0.isLetter || $0.isNumber || $0 == "/" || $0 == "-") }
+            .map(String.init)
+    }
+
+    private static func containsAnyWord(_ candidates: [String], in wordList: [String]) -> Bool {
+        let set = Set(wordList)
+        return candidates.contains { set.contains($0) }
+    }
+
     private static func isHistoryQuery(_ s: String) -> Bool {
-        let tokens = [
-            "skidag", "skidagen", "seizoen", "seizoenen", "snelste afdaling", "topsnelheid",
-            "vergelijk", "gemiddeld", "gemiddelde", "slopes", "mijn record", "records",
-            "beste dag", "langste dag", "hoogtemeters", "vorige keer", "februari", "januari",
-            "maart", "december", "november", "april",
+        let w = words(in: s)
+        let wholeWords = [
+            "skidag", "skidagen", "seizoen", "seizoenen", "topsnelheid", "vergelijk",
+            "vergelijken", "gemiddeld", "gemiddelde", "slopes", "record", "records",
+            "hoogtemeters", "februari", "januari", "maart", "december", "november", "april",
         ]
-        return tokens.contains { s.contains($0) }
+        let phrases = ["snelste afdaling", "mijn record", "beste dag", "langste dag", "vorige keer"]
+        return containsAnyWord(wholeWords, in: w) || phrases.contains { s.contains($0) }
     }
 
     private static func isWeatherQuery(_ s: String) -> Bool {
-        let tokens = ["weer", "sneeuw", "wind", "temperatuur", "graden", "koud", "zon", "mist", "vorst", "voorspelling"]
-        return tokens.contains { s.contains($0) }
+        let w = words(in: s)
+        let wholeWords = [
+            "weer", "bergweer", "weerbericht", "sneeuw", "sneeuwt", "sneeuwval",
+            "sneeuwhoogte", "wind", "winderig", "temperatuur", "graden", "koud",
+            "zon", "zonnig", "zonneschijn", "mist", "mistig", "vorst", "voorspelling", "bewolkt",
+        ]
+        return containsAnyWord(wholeWords, in: w)
     }
 
     private static func isValleyRouteQuery(_ s: String) -> Bool {
-        let hasValley = s.contains("dal") || s.contains("beneden") || s.contains("parkeerplaats") || s.contains("dorp")
-        let hasReturn = s.contains("terug") || s.contains("route") || s.contains("hoe kom") || s.contains("naar") || s.contains("laatste lift")
+        let w = words(in: s)
+        let hasValley = containsAnyWord(
+            ["dal", "dalstation", "dalafdaling", "dalroute", "beneden", "parkeerplaats", "dorp"],
+            in: w
+        )
+        let hasReturn = containsAnyWord(["terug", "route", "naar", "beneden", "dalroute", "dalafdaling"], in: w)
+            || s.contains("hoe kom")
+            || s.contains("laatste lift")
         return hasValley && hasReturn
     }
 
     private static func isLiftQuery(_ s: String) -> Bool {
-        let tokens = ["lift", "liften", "gondel", "stoeltjeslift", "sleeplift", "verwarmde", "verwarmd", "kap"]
-        return tokens.contains { s.contains($0) }
+        let w = words(in: s)
+        let wholeWords = [
+            "lift", "liften", "gondel", "gondels", "stoeltjeslift", "stoeltjesliften",
+            "sleeplift", "sleepliften", "verwarmde", "verwarmd", "kap", "beschut", "beschutte",
+        ]
+        return containsAnyWord(wholeWords, in: w)
     }
 
     private static func isRunQuery(_ s: String) -> Bool {
-        let tokens = [
-            "piste", "pistes", "afdaling", "afdalingen", "nog niet", "geskied", "te doen",
-            "blauw", "rood", "zwart", "groen", "beginner", "opwarm", "makkelijk", "moeilijk", "langste", "kortste",
+        let w = words(in: s)
+        let wholeWords = [
+            "piste", "pistes", "afdaling", "afdalingen", "geskied", "ongeskied",
+            "blauw", "blauwe", "rood", "rode", "zwart", "zwarte", "groen", "groene",
+            "beginner", "beginners", "opwarm", "opwarmpiste", "opwarmpistes",
+            "makkelijk", "makkelijke", "moeilijk", "moeilijke", "langste", "kortste",
         ]
-        return tokens.contains { s.contains($0) }
+        return containsAnyWord(wholeWords, in: w) || s.contains("nog niet") || s.contains("te doen")
     }
 
     public static func detectPlaceCategory(from normalized: String) -> MountainPlaceCategory? {
-        if ["lunch", "eten", "drinken", "hut", "hutten", "restaurant", "cafe", "bar", "koffie", "apres", "apresski"].contains(where: { normalized.contains($0) }) {
+        let w = words(in: normalized)
+        if containsAnyWord(
+            ["lunch", "lunchen", "lunchhut", "eten", "drinken", "hut", "hutten", "berghut", "berghutten", "restaurant", "restaurants", "cafe", "bar", "koffie", "apres", "apresski"],
+            in: w
+        ) {
             return .food
         }
-        if ["uitzicht", "panorama", "toppen", "fotopunt", "viewpoint"].contains(where: { normalized.contains($0) }) {
+        if containsAnyWord(["uitzicht", "uitzichtpunt", "uitzichtpunten", "panorama", "toppen", "fotopunt", "viewpoint"], in: w) {
             return .views
         }
-        if ["wc", "toilet", "ehbo", "arts", "dokter", "schuilhut", "eerste hulp"].contains(where: { normalized.contains($0) }) {
+        if containsAnyWord(["wc", "toilet", "toiletten", "ehbo", "arts", "dokter", "schuilhut"], in: w)
+            || normalized.contains("eerste hulp") {
             return .practical
         }
-        if ["parkeren", "parking", "skibus", "bus", "verhuur", "winkel", "geldautomaat", "pinautomaat"].contains(where: { normalized.contains($0) }) {
+        if containsAnyWord(["parkeren", "parking", "parkeerplaats", "skibus", "bus", "verhuur", "skiverhuur", "winkel", "geldautomaat", "pinautomaat"], in: w) {
             return .services
         }
         return nil
