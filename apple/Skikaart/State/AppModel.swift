@@ -354,10 +354,12 @@ public final class AppModel {
     public var isLocatingWhereAmI = false
     public var whereAmIError: String?
 
-    // Zoeken
+    // Zoeken & "Vraag de berg"
     public var isSearchActive = false
     public var searchQuery = ""
     public var searchResults = SearchResults()
+    public private(set) var genUICanvas: SkiGenUICanvas?
+    public private(set) var isAnsweringMountainQuestion = false
     private var preSearchDetent: PresentationDetent = .medium
 
     // Statusmeldingen
@@ -370,6 +372,7 @@ public final class AppModel {
     private var activeLoadTask: Task<Void, Never>?
     private var placesTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
+    private var genUITask: Task<Void, Never>?
     private var routeTask: Task<Void, Never>?
 
     public var hasBrowsePois: Bool {
@@ -377,10 +380,7 @@ public final class AppModel {
     }
 
     public var searchPrompt: String {
-        if activeArea != nil {
-            return "Zoek piste, lift, hut of skigebied"
-        }
-        return hasBrowsePois ? "Zoek skigebied, dorp of hut" : "Zoek skigebied of dorp"
+        "Zoek of stel een vraag"
     }
 
     public func area(byId id: String) -> SkiArea? {
@@ -620,6 +620,7 @@ public final class AppModel {
         areaTab = .runs
         isSearchActive = false
         searchQuery = ""
+        clearMountainGenUI()
         isLoadingArea = true
         isLoadingPlaces = true
         selectedTab = .map
@@ -750,6 +751,7 @@ public final class AppModel {
         statusBanner = nil
         isLoadingArea = false
         isLoadingPlaces = false
+        clearMountainGenUI()
         navPath = []
         isMapSheetPresented = false
         sheetDetent = .medium
@@ -1115,15 +1117,20 @@ public final class AppModel {
         isSearchActive = false
         searchQuery = ""
         searchResults = SearchResults()
+        clearMountainGenUI()
         if selectedTab == .search {
             selectedTab = .map
         }
     }
 
     public func updateSearch(query: String) {
+        let previous = searchQuery
         searchQuery = query
         searchTask?.cancel()
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if query != previous, let current = genUICanvas, current.query != trimmed {
+            clearMountainGenUI()
+        }
         guard !trimmed.isEmpty else {
             searchResults = SearchResults()
             return
@@ -1155,6 +1162,157 @@ public final class AppModel {
                 places: matchingPlaces,
                 areas: matchingAreas
             )
+        }
+    }
+
+    // MARK: - Vraag de berg (declaratieve Generative UI)
+
+    /// Contextuele snelle chips bovenaan het Zoeken-tabblad wanneer het zoekveld leeg is.
+    public var quickMountainChips: [MountainQuickChip] {
+        MountainLocalPlanner.quickChips(for: makeMountainQuestionContext())
+    }
+
+    /// Geeft aan of de getypte zoekterm geschikt is om direct als vraag aan "Vraag de berg" te stellen.
+    public var canAskCurrentSearchQuery: Bool {
+        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        return MountainLocalPlanner.looksLikeNaturalQuestion(trimmed) || searchResults.isEmpty
+    }
+
+    public func resolvedMountainOrigin() -> MountainOriginResolution? {
+        MountainLocalPlanner.resolveOrigin(in: makeMountainQuestionContext())
+    }
+
+    public func makeMountainQuestionContext() -> MountainQuestionContext {
+        let skiedKeys: Set<String> = {
+            guard let areaId = activeArea?.id else { return [] }
+            return Set(skiedRuns.skiedKeys(in: areaId))
+        }()
+        let userCoord = location.lastCoordinate.map { GeoCoordinate(lon: $0.longitude, lat: $0.latitude) }
+        let centerCoord = viewport.map { GeoCoordinate(lon: $0.lon, lat: $0.lat) }
+        let areaNames = areasById.mapValues(\.n)
+
+        var suggested: [SkiArea] = []
+        var seen: Set<String> = []
+        let candidates = myAreas + recentAreas + nearbyToUserAreas.map(\.area) + Array(biggestAreas.prefix(8))
+        for area in candidates where !seen.contains(area.id) {
+            seen.insert(area.id)
+            suggested.append(area)
+            if suggested.count >= 6 { break }
+        }
+
+        return MountainQuestionContext(
+            activeArea: activeArea,
+            runs: runs,
+            lifts: lifts,
+            pois: activeArea != nil ? pois : browsePois,
+            skiedRunKeys: skiedKeys,
+            activeWeather: activeWeather,
+            userCoordinate: userCoord,
+            mapCenter: centerCoord,
+            daySummaries: Array(track.daySummaries.values),
+            areaNamesById: areaNames,
+            suggestedAreas: suggested
+        )
+    }
+
+    public func submitSearchOrQuestion() {
+        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if MountainLocalPlanner.looksLikeNaturalQuestion(trimmed) || searchResults.isEmpty {
+            askMountain(trimmed)
+        }
+    }
+
+    public func runQuickMountainChip(_ chip: MountainQuickChip) {
+        askMountain(chip.query, directIntent: chip.intent)
+    }
+
+    public func askMountain(_ rawQuery: String, directIntent: MountainDirectIntent? = nil) {
+        let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        genUITask?.cancel()
+        isAnsweringMountainQuestion = true
+
+        let context = makeMountainQuestionContext()
+        let activeCore = core
+        let activeDem = dem
+        let activePaddedBounds = activeArea.map { OfflineStore.paddedBounds(for: $0) }
+
+        let routePlanner: MountainRoutePlanner = { from, to, maxDiff in
+            guard let activeCore, let padded = activePaddedBounds else { return nil }
+            _ = await activeDem.preloadTiles(for: padded, maxConcurrent: 4)
+            let elev = activeDem.syncElevationProvider()
+            return try? await activeCore.planRoute(from: from, to: to, max: maxDiff, elevation: elev)
+        }
+
+        genUITask = Task { [weak self] in
+            let canvas = await MountainAssistantService.answer(
+                query: trimmed,
+                directIntent: directIntent,
+                context: context,
+                routePlanner: routePlanner,
+                onPartial: { [weak self] partialCanvas in
+                    await MainActor.run {
+                        guard let self, !Task.isCancelled else { return }
+                        self.genUICanvas = partialCanvas
+                    }
+                }
+            )
+            guard let self, !Task.isCancelled else { return }
+            self.genUICanvas = canvas
+            self.isAnsweringMountainQuestion = false
+        }
+    }
+
+    public func clearMountainGenUI() {
+        genUITask?.cancel()
+        genUITask = nil
+        genUICanvas = nil
+        isAnsweringMountainQuestion = false
+    }
+
+    public func executeGenUIAction(_ action: SkiGenUIAction) {
+        switch action {
+        case .openRun(let run):
+            selectRun(run)
+        case .openLift(let lift):
+            selectLift(lift)
+        case .openPoi(let poi):
+            selectPoi(poi)
+        case let .startRoute(from, to, max):
+            routeDraft.max = max
+            openRoute(to: to, from: from)
+        case let .adjustRouteStart(to, max):
+            routeDraft.max = max
+            routeDraft.from = nil
+            routeDraft.to = to
+            isSearchActive = false
+            selectedKey = nil
+            clearProfileCursor()
+            routeDraft.picking = .from
+            routeDraft.mapPickActive = false
+            routeDraft.activeLegIndex = nil
+            routeDraft.errorMessage = nil
+            selectedTab = .map
+            sheetDetent = .medium
+            navPath = [.route]
+            isMapSheetPresented = true
+        case .openWeather:
+            openWeather()
+        case .openSkiDay(let date):
+            isSearchActive = false
+            isMapSheetPresented = false
+            track.selectDay(date)
+            selectedTab = .track
+            trackNavigationPath = [date]
+        case .openTrackTab:
+            openTrack()
+        case .openArea(let area):
+            openArea(area)
+        case let .askFollowUp(query, directIntent):
+            askMountain(query, directIntent: directIntent)
         }
     }
 

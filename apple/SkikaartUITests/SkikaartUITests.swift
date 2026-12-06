@@ -374,4 +374,41 @@ final class SkikaartUITests: XCTestCase {
         tapWhenReady(app.buttons["poi.favoriteButton"], in: app, timeout: 8)
         capture("12-paznauner-thaya-favoriet", app: app)
     }
+
+    // MARK: - 7. Vraag de berg (Generative UI-chips, natuurlijke vraag & directe kaartactie)
+
+    @MainActor
+    func test07_vraagDeBergChipsAndNaturalQuestion() {
+        let app = launchApp(start: "gebied/7c2f2690d339")
+        XCTAssertTrue(app.buttons["area.routeButton"].waitForExistence(timeout: 25), "Ischgl laadde niet")
+
+        // Open Zoeken en tik op de eerste snelle piste-chip (Nog niet geskied of Blauwe pistes).
+        tapWhenReady(app.buttons["area.searchButton"], in: app, timeout: 10)
+        let unskiedChip = app.buttons["genui.chip.unskied"]
+        let blueChip = app.buttons["genui.chip.blue"]
+        let firstPisteChip = unskiedChip.waitForExistence(timeout: 8) ? unskiedChip : blueChip
+        tapWhenReady(firstPisteChip, in: app, timeout: 10)
+
+        // Controleer de gegenereerde samenvatting, pistelijst en vervolg-chips.
+        let summaryCard = app.otherElements["genui.summaryCard"].exists
+            ? app.otherElements["genui.summaryCard"]
+            : app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "pistes")).firstMatch
+        XCTAssertTrue(summaryCard.waitForExistence(timeout: 10), "Gegenereerde samenvatting verscheen niet")
+        let firstGeneratedRun = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "genui.run.")).firstMatch
+        XCTAssertTrue(firstGeneratedRun.waitForExistence(timeout: 10), "Gegenereerde pistelijst ontbreekt")
+        capture("13-vraag-de-berg-chip", app: app)
+
+        // Wis het resultaat en stel een vrije Nederlandse vraag.
+        tapWhenReady(app.buttons["genui.clearButton"], in: app, timeout: 10)
+        typeInSystemSearch("Welke rode pistes zijn er?", in: app)
+        tapWhenReady(app.buttons["genui.askQueryButton"], in: app, timeout: 10)
+
+        let generatedRedRun = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "genui.run.")).firstMatch
+        XCTAssertTrue(generatedRedRun.waitForExistence(timeout: 12), "Vraag-de-berg toonde geen rode pistes")
+        capture("14-vraag-de-berg-vraag", app: app)
+
+        // Tik op een gegenereerde piste en controleer dat het piste-detailscherm direct opent.
+        tapWhenReady(generatedRedRun, in: app, timeout: 10)
+        XCTAssertTrue(app.buttons["run.routeButton"].waitForExistence(timeout: 15), "Tik op gegenereerde piste opende geen detailweergave")
+    }
 }
