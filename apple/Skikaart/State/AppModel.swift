@@ -1241,11 +1241,10 @@ public final class AppModel {
         let context = makeMountainQuestionContext()
         let activeCore = core
         let activeDem = dem
-        let activeAreaSnapshot = activeArea
+        let activePaddedBounds = activeArea.map { OfflineStore.paddedBounds(for: $0) }
 
         let routePlanner: MountainRoutePlanner = { from, to, maxDiff in
-            guard let activeCore, let area = activeAreaSnapshot else { return nil }
-            let padded = OfflineStore.paddedBounds(for: area)
+            guard let activeCore, let padded = activePaddedBounds else { return nil }
             _ = await activeDem.preloadTiles(for: padded, maxConcurrent: 4)
             let elev = activeDem.syncElevationProvider()
             return try? await activeCore.planRoute(from: from, to: to, max: maxDiff, elevation: elev)
