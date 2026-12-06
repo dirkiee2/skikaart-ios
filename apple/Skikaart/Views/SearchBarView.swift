@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Inhoud van het aparte iOS 26-zoektabblad (`Tab(role: .search)`): het systeem levert het glazen zoekveld onderaan.
 struct SearchTabView: View {
@@ -10,102 +11,187 @@ struct SearchTabView: View {
 
     var body: some View {
         List {
+            if let canvas = model.genUICanvas {
+                MountainGenUICanvasView(
+                    model: model,
+                    canvas: canvas,
+                    onClear: {
+                        withAnimation(.snappy) {
+                            model.clearMountainGenUI()
+                        }
+                    },
+                    onAction: { action in
+                        model.executeGenUIAction(action)
+                    }
+                )
+            } else if model.isAnsweringMountainQuestion {
+                Section {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Bezig met samenstellen…")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        Button("Wis") {
+                            model.clearMountainGenUI()
+                        }
+                        .font(.caption.weight(.semibold))
+                        .accessibilityIdentifier("genui.clearButton")
+                    }
+                }
+            }
+
             if trimmedQuery.isEmpty {
-                if let active = model.activeArea {
-                    Section("Geopend skigebied") {
-                        AreaRowButton(model: model, area: active)
+                if model.genUICanvas == nil && !model.isAnsweringMountainQuestion {
+                    let chips = model.quickMountainChips
+                    if !chips.isEmpty {
+                        Section {
+                            MountainQuickChipsRow(chips: chips) { chip in
+                                withAnimation(.snappy) {
+                                    model.runQuickMountainChip(chip)
+                                }
+                            }
+                        }
                     }
-                }
 
-                let mine = model.myAreas.filter { $0.id != model.activeArea?.id }
-                if !mine.isEmpty {
-                    Section("Mijn skigebieden") {
-                        ForEach(mine) { area in
-                            AreaRowButton(model: model, area: area)
+                    if let active = model.activeArea {
+                        Section("Geopend skigebied") {
+                            AreaRowButton(model: model, area: active)
                         }
                     }
-                }
 
-                let recent = model.recentAreas.filter { $0.id != model.activeArea?.id }
-                if !recent.isEmpty {
-                    Section("Recent bekeken") {
-                        ForEach(recent) { area in
-                            AreaRowButton(model: model, area: area)
+                    let mine = model.myAreas.filter { $0.id != model.activeArea?.id }
+                    if !mine.isEmpty {
+                        Section("Mijn skigebieden") {
+                            ForEach(mine) { area in
+                                AreaRowButton(model: model, area: area)
+                            }
                         }
                     }
-                }
 
-                if !model.nearbyToUserAreas.isEmpty {
-                    Section("In de buurt") {
-                        ForEach(model.nearbyToUserAreas) { entry in
-                            AreaRowButton(model: model, area: entry.area, distanceKm: entry.km)
+                    let recent = model.recentAreas.filter { $0.id != model.activeArea?.id }
+                    if !recent.isEmpty {
+                        Section("Recent bekeken") {
+                            ForEach(recent) { area in
+                                AreaRowButton(model: model, area: area)
+                            }
                         }
                     }
-                }
 
-                Section(model.activeArea != nil ? "Skigebieden in de buurt" : "Grootste skigebieden") {
-                    if model.isBootstrapping {
-                        HStack(spacing: 12) {
-                            ProgressView()
-                            Text("Skigebieden laden…")
-                                .foregroundStyle(.secondary)
+                    if !model.nearbyToUserAreas.isEmpty {
+                        Section("In de buurt") {
+                            ForEach(model.nearbyToUserAreas) { entry in
+                                AreaRowButton(model: model, area: entry.area, distanceKm: entry.km)
+                            }
                         }
-                    } else {
-                        let suggestions = model.activeArea != nil ? model.nearbyAreas : Array(model.biggestAreas.prefix(12))
-                        ForEach(suggestions) { area in
-                            AreaRowButton(model: model, area: area)
+                    }
+
+                    Section(model.activeArea != nil ? "Skigebieden in de buurt" : "Grootste skigebieden") {
+                        if model.isBootstrapping {
+                            HStack(spacing: 12) {
+                                ProgressView()
+                                Text("Skigebieden laden…")
+                                    .foregroundStyle(.secondary)
+                            }
+                        } else {
+                            let suggestions = model.activeArea != nil ? model.nearbyAreas : Array(model.biggestAreas.prefix(12))
+                            ForEach(suggestions) { area in
+                                AreaRowButton(model: model, area: area)
+                            }
                         }
                     }
                 }
-            } else if model.searchResults.isEmpty {
-                ContentUnavailableView.search(text: model.searchQuery)
-                    .listRowBackground(Color.clear)
             } else {
-                if !model.searchResults.runs.isEmpty {
-                    Section("Pistes") {
-                        ForEach(model.searchResults.runs) { run in
-                            Button {
-                                model.selectRun(run)
-                            } label: {
-                                RunListRow(run: run, skiedRecord: model.skiedRunRecord(run.key))
+                if model.genUICanvas == nil && !model.isAnsweringMountainQuestion && model.canAskCurrentSearchQuery {
+                    Section {
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            withAnimation(.snappy) {
+                                model.askMountain(trimmedQuery)
                             }
-                            .tint(.primary)
-                            .accessibilityIdentifier("search.run.\(run.props.ref.isEmpty ? run.key : run.props.ref)")
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "mountain.2.fill")
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(Color.accentColor)
+                                    .frame(width: 28, height: 28)
+                                    .accessibilityHidden(true)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Vraag de berg")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                    Text("“\(trimmedQuery)”")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                }
+
+                                Spacer(minLength: 8)
+
+                                Image(systemName: "arrow.right.circle.fill")
+                                    .font(.system(size: 18))
+                                    .foregroundStyle(Color.accentColor)
+                                    .accessibilityHidden(true)
+                            }
+                            .padding(.vertical, 2)
                         }
+                        .tint(.primary)
+                        .accessibilityIdentifier("genui.askQueryButton")
                     }
                 }
 
-                if !model.searchResults.lifts.isEmpty {
-                    Section("Liften") {
-                        ForEach(model.searchResults.lifts) { lift in
-                            Button {
-                                model.selectLift(lift)
-                            } label: {
-                                LiftListRow(lift: lift)
+                if model.searchResults.isEmpty && model.genUICanvas == nil && !model.isAnsweringMountainQuestion {
+                    ContentUnavailableView.search(text: model.searchQuery)
+                        .listRowBackground(Color.clear)
+                } else {
+                    if !model.searchResults.runs.isEmpty {
+                        Section("Pistes") {
+                            ForEach(model.searchResults.runs) { run in
+                                Button {
+                                    model.selectRun(run)
+                                } label: {
+                                    RunListRow(run: run, skiedRecord: model.skiedRunRecord(run.key))
+                                }
+                                .tint(.primary)
+                                .accessibilityIdentifier("search.run.\(run.props.ref.isEmpty ? run.key : run.props.ref)")
                             }
-                            .tint(.primary)
                         }
                     }
-                }
 
-                if !model.searchResults.places.isEmpty {
-                    Section("Plekken") {
-                        ForEach(model.searchResults.places) { poi in
-                            Button {
-                                model.selectPoi(poi)
-                            } label: {
-                                PoiListRow(poi: poi)
+                    if !model.searchResults.lifts.isEmpty {
+                        Section("Liften") {
+                            ForEach(model.searchResults.lifts) { lift in
+                                Button {
+                                    model.selectLift(lift)
+                                } label: {
+                                    LiftListRow(lift: lift)
+                                }
+                                .tint(.primary)
                             }
-                            .tint(.primary)
-                            .accessibilityIdentifier("search.poi.\(poi.name)")
                         }
                     }
-                }
 
-                if !model.searchResults.areas.isEmpty {
-                    Section("Skigebieden") {
-                        ForEach(model.searchResults.areas) { area in
-                            AreaRowButton(model: model, area: area)
+                    if !model.searchResults.places.isEmpty {
+                        Section("Plekken") {
+                            ForEach(model.searchResults.places) { poi in
+                                Button {
+                                    model.selectPoi(poi)
+                                } label: {
+                                    PoiListRow(poi: poi)
+                                }
+                                .tint(.primary)
+                                .accessibilityIdentifier("search.poi.\(poi.name)")
+                            }
+                        }
+                    }
+
+                    if !model.searchResults.areas.isEmpty {
+                        Section("Skigebieden") {
+                            ForEach(model.searchResults.areas) { area in
+                                AreaRowButton(model: model, area: area)
+                            }
                         }
                     }
                 }

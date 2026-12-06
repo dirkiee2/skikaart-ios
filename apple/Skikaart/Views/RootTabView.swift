@@ -49,6 +49,9 @@ struct RootTabView: View {
                     ),
                     prompt: model.searchPrompt
                 )
+                .onSubmit(of: .search) {
+                    model.submitSearchOrQuestion()
+                }
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
