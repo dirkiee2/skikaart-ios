@@ -1,0 +1,61 @@
+name: App Store-schermafbeeldingen
+
+# Maakt schermafbeeldingen op een iPhone van 6,9 inch (1320 × 2868, PNG zonder alfakanaal) voor App Store Connect.
+# Handmatig starten (na merge naar main), of automatisch op een releasebranch als deze workflow of het script verandert.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**", "release/**"]
+    paths:
+      - .github/workflows/app-store-screenshots.yml
+      - scripts/simulator-native-screens.sh
+      - scripts/png-store-ready.py
+
+concurrency:
+  group: app-store-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      SIM_DEVICE_NAME: iPhone 17 Pro Max
+      EXPECT_SIZE: 1320x2868
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:core
+      - name: Xcode-versie & XcodeGen
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          cd apple && xcodegen generate
+      - name: Simulator aanwezig
+        run: |
+          xcrun simctl list devices available | grep -F "$SIM_DEVICE_NAME" || {
+            echo "::error::Simulator '$SIM_DEVICE_NAME' ontbreekt op deze runner"; exit 1; }
+      - name: Swift-pakketten ophalen (met herhaling bij netwerkfouten)
+        run: |
+          for i in 1 2 3 4; do
+            xcodebuild -resolvePackageDependencies -project apple/Skikaart.xcodeproj -scheme Skikaart -derivedDataPath build-native && exit 0
+            echo "Poging $i mislukt, opnieuw over 20 s"; sleep 20
+          done
+          exit 1
+      - name: SwiftUI-app bouwen voor simulator
+        run: |
+          set -o pipefail
+          xcodebuild build -project apple/Skikaart.xcodeproj -scheme Skikaart \
+            -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-native ARCHS=arm64 ONLY_ACTIVE_ARCH=YES | tail -n 80
+      - name: Schermafbeeldingen maken en controleren
+        run: bash scripts/simulator-native-screens.sh build-native/Build/Products/Release-iphonesimulator/Skikaart.app store-shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: App-Store-schermafbeeldingen
+          path: store-shots
