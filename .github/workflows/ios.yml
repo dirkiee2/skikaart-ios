@@ -75,6 +75,11 @@ jobs:
           xcodebuild build -project apple/Skikaart.xcodeproj -scheme Skikaart \
             -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build-native ARCHS=arm64 ONLY_ACTIVE_ARCH=YES | tail -n 80
+      - name: Privacymanifesten aanwezig
+        run: |
+          APP=build-native/Build/Products/Release-iphonesimulator/Skikaart.app
+          test -f "$APP/PrivacyInfo.xcprivacy" && test -f "$APP/PlugIns/SkikaartWidgetExtension.appex/PrivacyInfo.xcprivacy"
+          plutil -lint "$APP/PrivacyInfo.xcprivacy" "$APP/PlugIns/SkikaartWidgetExtension.appex/PrivacyInfo.xcprivacy"
       - name: Simulator-schermafdrukken (licht & donker)
         run: bash scripts/simulator-native-screens.sh build-native/Build/Products/Release-iphonesimulator/Skikaart.app shots-native
       - name: Interactieve XCUITests op simulator
