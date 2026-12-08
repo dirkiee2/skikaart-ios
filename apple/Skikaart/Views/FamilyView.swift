@@ -27,7 +27,14 @@ struct FamilyView: View {
                         Text("Familiegroep laden…")
                             .foregroundStyle(.secondary)
                     }
+                    if let err = fam.errorMessage {
+                        Label(err, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(SkikaartColor.warn)
+                    }
                 }
+                // Verlaten blijft bereikbaar, ook als de groepsgegevens niet laden.
+                leaveSection
             }
         }
         .listStyle(.insetGrouped)
@@ -124,7 +131,7 @@ struct FamilyView: View {
         }
 
         Section {
-            Text("De groep bewaart alleen je naam, je laatste positie (hooguit 12 uur) en wat jullie delen. Na 30 dagen zonder gebruik wordt alles gewist.")
+            Text("De groep bewaart je naam en wat je deelt: ontmoetingspunten, planning en berichten. Je positie alleen als je Locatie delen aanzet; die zien de anderen hooguit 12 uur. Groep verlaten wist jouw gegevens. Na 30 dagen zonder gebruik wordt de hele groep gewist.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -278,7 +285,7 @@ struct FamilyView: View {
             }
         }
 
-        Section("Instellingen") {
+        Section {
             Toggle(
                 "Deel mijn locatie met de familie",
                 isOn: Binding(
@@ -286,23 +293,52 @@ struct FamilyView: View {
                     set: { fam.setShareLocation($0) }
                 )
             )
+            .accessibilityIdentifier("family.shareLocationToggle")
+        } header: {
+            Text("Instellingen")
+        } footer: {
+            Text("Staat uit tot je het zelf aanzet. Aan: tijdens een skidag zien de anderen waar je bent.")
+        }
+
+        leaveSection
+    }
+
+    /// *Groep verlaten* met bevestiging, foutmelding en opnieuw proberen.
+    @ViewBuilder
+    private var leaveSection: some View {
+        Section {
+            if let leaveErr = fam.leaveErrorMessage {
+                Label(leaveErr, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(SkikaartColor.warn)
+                    .accessibilityIdentifier("family.leaveError")
+                Button("Melding sluiten") {
+                    fam.dismissLeaveError()
+                }
+            }
 
             // Bevestigingsdialoog hangt aan de knop zelf (§5.4) en is nooit prominent.
             Button(role: .destructive) {
                 confirmLeave = true
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "rectangle.portrait.and.arrow.right")
-                    Text("Groep verlaten")
+                    if fam.isLeaving {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "rectangle.portrait.and.arrow.right")
+                    }
+                    Text(fam.leaveErrorMessage == nil ? "Groep verlaten" : "Opnieuw proberen te verlaten")
                 }
             }
+            .disabled(fam.isLeaving)
+            .accessibilityIdentifier("family.leaveButton")
             .confirmationDialog("Groep verlaten?", isPresented: $confirmLeave, titleVisibility: .visible) {
                 Button("Verlaten", role: .destructive) {
                     Task { await fam.leaveGroup() }
                 }
                 Button("Annuleer", role: .cancel) {}
             } message: {
-                Text("Je kunt later opnieuw meedoen met de groepscode.")
+                Text("Je naam, positie, ontmoetingspunten, planning en berichten worden van de server gewist. Je kunt later opnieuw meedoen met de groepscode.")
             }
         }
     }

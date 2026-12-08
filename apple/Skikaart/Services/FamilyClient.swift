@@ -59,6 +59,13 @@ public struct FamilyState: Codable, Sendable, Equatable {
 
 public struct FamilyPrefs: Codable, Sendable, Equatable {
     public let share: Bool
+    /// Het lidmaatschap waarvoor deze keuze geldt. Ontbreekt bij voorkeuren van vóór versie 2.6.0.
+    public let memberId: String?
+
+    public init(share: Bool, memberId: String?) {
+        self.share = share
+        self.memberId = memberId
+    }
 }
 
 public struct FamilyNotificationEvent: Codable, Sendable, Equatable {
