@@ -98,7 +98,7 @@ Ja, de app toont inhoud van derden. De rechten en vereiste bronvermeldingen:
 | OpenStreetMap (pistes, liften, plekken) | ODbL 1.0 | "Kaartgegevens © OpenStreetMap-bijdragers" (welkomstscherm, Bewaard › Over de Skikaart) |
 | OpenSkiMap (verwerking van OSM-skidata) | ODbL (afgeleid van OSM) | "pistes en liften via OpenSkiMap" |
 | OpenFreeMap (vectortegels) | OSM-data (ODbL), gratis te gebruiken met bronvermelding | "ondergrond via OpenFreeMap" |
-| Terrarium-hoogtetegels (AWS Open Data) | open data, bronvermelding gevraagd | **ontbreekt nog in de app**: voeg "hoogtes: Terrarium-hoogtetegels (AWS Open Data)" toe aan de bronvermelding |
+| Terrarium-hoogtetegels (AWS Open Data) | open data, bronvermelding gevraagd | "hoogtes uit de Terrarium-hoogtetegels (AWS Open Data)" in Bewaard › Over de Skikaart |
 | Open-Meteo (weer) | CC BY 4.0 | "Weer- en sneeuwgegevens via Open-Meteo" onder de weerkaart (`WeatherCardView`) |
 
 Dit is ook van toepassing op de schermafbeeldingen, omdat daar kaartinhoud op staat.

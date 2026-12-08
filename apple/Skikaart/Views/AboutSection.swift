@@ -22,7 +22,7 @@ struct AboutSection: View {
             Text("Over de Skikaart")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Kaartgegevens © OpenStreetMap-bijdragers, pistes en liften via OpenSkiMap, ondergrond via OpenFreeMap.")
+                Text("Kaartgegevens © OpenStreetMap-bijdragers, pistes en liften via OpenSkiMap, ondergrond via OpenFreeMap, hoogtes uit de Terrarium-hoogtetegels (AWS Open Data), weer via Open-Meteo.")
                 Text(versionText)
             }
             .font(.footnote)
