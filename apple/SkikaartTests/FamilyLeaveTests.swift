@@ -84,7 +84,7 @@ struct FamilyLeaveTests {
      "members":[{"id":"m1","name":"Anna","color":"#e4572e","hasPush":false}],
      "meet":null,"plan":[]}
     """#
-    static let joinJSON = #"{"code":"ABC-DEF","member":{"id":"m2","name":"Bram","color":"#7b2cbf"},"token":"tok2"}"#
+    static let joinJSON = ##"{"code":"ABC-DEF","member":{"id":"m2","name":"Bram","color":"#7b2cbf"},"token":"tok2"}"##
 
     let root: URL
     let files: FileStore
