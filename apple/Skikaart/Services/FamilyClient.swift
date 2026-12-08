@@ -161,6 +161,11 @@ public actor FamilyClient {
         try await requestVoid(path: "/\(creds.code)/plan/\(encoded)", method: "DELETE", auth: creds)
     }
 
+    public func removeMember(creds: FamilyCredentials, id: String) async throws {
+        let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        try await requestVoid(path: "/\(creds.code)/members/\(encoded)", method: "DELETE", auth: creds)
+    }
+
     public func leaveGroup(creds: FamilyCredentials) async throws {
         try await requestVoid(path: "/\(creds.code)/leave", method: "POST", auth: creds)
     }

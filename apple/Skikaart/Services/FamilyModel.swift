@@ -136,6 +136,41 @@ public final class FamilyModel {
 
     public static let leaveFailedMessage = "Verlaten lukte niet. Je naam en wat je deelde staan nog in de groep. Probeer het opnieuw als je bereik hebt."
 
+    public static let removeFailedMessage = "Verwijderen lukte niet. Probeer het opnieuw als je bereik hebt."
+
+    /// Haalt een ander lid (met al zijn bijdragen) uit de groep. Geeft `true` als het lid weg is.
+    @discardableResult
+    public func removeMember(id: String) async -> Bool {
+        guard let creds, id != creds.memberId, !isLeaving else { return false }
+        do {
+            try await client.removeMember(creds: creds, id: id)
+        } catch let err as FamilyError where err.status == 404 {
+            // Al weg: gewoon verversen.
+        } catch let err as FamilyError where err.status == 401 {
+            handleError(err)
+            return false
+        } catch {
+            errorMessage = Self.removeFailedMessage
+            return false
+        }
+        errorMessage = nil
+        await refresh()
+        return true
+    }
+
+    /// E-mail aan support om ongewenst gedrag of ongewenste inhoud van een lid te melden.
+    public func reportURL(for member: FamilyMember) -> URL? {
+        var comps = URLComponents()
+        comps.scheme = "mailto"
+        comps.path = AppConstants.supportEmail
+        let code = creds?.code ?? state?.group.code ?? "onbekend"
+        comps.queryItems = [
+            URLQueryItem(name: "subject", value: "Melding familiegroep Skikaart"),
+            URLQueryItem(name: "body", value: "Groepscode: \(code)\nLid: \(member.name) (\(member.id))\n\nWat is er gebeurd?\n"),
+        ]
+        return comps.url
+    }
+
     public func dismissLeaveError() {
         leaveErrorMessage = nil
     }

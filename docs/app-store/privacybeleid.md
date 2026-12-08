@@ -1,18 +1,18 @@
 <!--
 Concept voor https://ski-app.skikaart.workers.dev/privacy (Task 2).
 Publiceer pas als:
-  1. de velden [IN TE VULLEN] zijn ingevuld;
+  1. de ingangsdatum klopt met de dag van publicatie;
   2. de backendfix uit Task 3 live staat. Dat is de fix waardoor *Groep verlaten* ook je ontmoetingspunten, planningsitems en meldingen wist.
 Bron voor alle beweringen: docs/app-store/gegevensinventaris.md.
 -->
 
 # Privacybeleid Skikaart
 
-Ingangsdatum: [IN TE VULLEN, bijv. de dag van publicatie]
+Ingangsdatum: 8 december 2026
 
 ## Wie zijn wij
 
-De Skikaart is een app van [IN TE VULLEN: naam]. Vragen over privacy stuur je naar [IN TE VULLEN: e-mailadres].
+De Skikaart is een app van Dirk van Duijvenbode. Vragen over privacy stuur je naar dirkvanduijvenbode48@gmail.com.
 Wij zijn verantwoordelijk voor de gegevens die de app naar onze eigen server stuurt (zie *Familiegroep*).
 
 ## Wat blijft op je iPhone
@@ -40,8 +40,12 @@ Alleen leden van jouw groep zien deze gegevens. Om lid te worden heb je de groep
 We gebruiken de gegevens alleen om de familiefunctie te laten werken. We verkopen ze niet en delen ze niet met anderen.
 
 **Wissen.** Met *Familie › Groep verlaten* wis je je naam, positie, ontmoetingspunten, planningsitems en meldingen van de server.
+Haalt een ander lid je uit de groep, dan worden je gegevens op dezelfde manier gewist.
 Vertrekt het laatste lid, dan wordt de hele groep gewist. Een groep die 30 dagen niet wordt gebruikt, wordt ook helemaal gewist.
 *Locatie delen* kun je altijd uitzetten in het scherm *Familie*.
+
+**Melden.** Gedraagt iemand in je groep zich ongewenst, veeg het lid dan in *Familie* naar links en kies *Meld* of *Verwijder*.
+Een melding gaat per e-mail naar ons, met de groepscode en het lid. We bekijken hem binnen 24 uur en kunnen het lid of zijn inhoud verwijderen.
 
 ## Diensten van derden
 
@@ -62,7 +66,7 @@ De Skikaart bevat geen advertenties, geen analysesoftware en geen tracking. Je h
 ## Je rechten
 
 Je hebt recht op inzage, correctie en verwijdering van je gegevens, en op bezwaar tegen het gebruik ervan. De snelste manier om je
-familiegegevens te wissen is *Groep verlaten*. Lukt dat niet, mail dan [IN TE VULLEN: e-mailadres] met je groepscode. We reageren binnen
+familiegegevens te wissen is *Groep verlaten*. Lukt dat niet, mail dan dirkvanduijvenbode48@gmail.com met je groepscode. We reageren binnen
 30 dagen. Ben je het niet met ons eens, dan kun je een klacht indienen bij de Autoriteit Persoonsgegevens.
 
 ## Wijzigingen

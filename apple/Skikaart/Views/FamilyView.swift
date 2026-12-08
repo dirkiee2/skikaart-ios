@@ -11,6 +11,8 @@ struct FamilyView: View {
     @State private var joinCode = ""
     @State private var missingNameAlert = false
     @State private var confirmLeave = false
+    @State private var memberToRemove: FamilyMember?
+    @Environment(\.openURL) private var openURL
 
     private var fam: FamilyModel { model.family }
 
@@ -201,7 +203,7 @@ struct FamilyView: View {
             }
         }
 
-        Section("Wie is waar") {
+        Section {
             ForEach(st.members) { m in
                 let isYou = (m.id == st.you)
                 Button {
@@ -231,8 +233,57 @@ struct FamilyView: View {
                         }
                     }
                 }
-                .disabled(m.pos == nil)
+                .accessibilityIdentifier("family.member.\(m.id)")
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    if !isYou {
+                        Button(role: .destructive) {
+                            memberToRemove = m
+                        } label: {
+                            Label("Verwijder", systemImage: "person.fill.xmark")
+                        }
+                        .accessibilityIdentifier("family.member.remove")
+                        Button {
+                            report(m)
+                        } label: {
+                            Label("Meld", systemImage: "exclamationmark.bubble")
+                        }
+                        .accessibilityIdentifier("family.member.report")
+                    }
+                }
+                .contextMenu {
+                    if !isYou {
+                        Button {
+                            report(m)
+                        } label: {
+                            Label("Meld ongewenst gedrag", systemImage: "exclamationmark.bubble")
+                        }
+                        Button(role: .destructive) {
+                            memberToRemove = m
+                        } label: {
+                            Label("Verwijder uit groep", systemImage: "person.fill.xmark")
+                        }
+                    }
+                }
+                .confirmationDialog(
+                    "\(m.name) uit de groep verwijderen?",
+                    isPresented: Binding(
+                        get: { memberToRemove?.id == m.id },
+                        set: { if !$0 { memberToRemove = nil } }
+                    ),
+                    titleVisibility: .visible
+                ) {
+                    Button("Verwijder", role: .destructive) {
+                        Task { await fam.removeMember(id: m.id) }
+                    }
+                    Button("Annuleer", role: .cancel) {}
+                } message: {
+                    Text("Naam, positie, ontmoetingspunten, planning en berichten van \(m.name) worden van de server gewist.")
+                }
             }
+        } header: {
+            Text("Wie is waar")
+        } footer: {
+            Text("Veeg een lid naar links om ongewenst gedrag te melden of iemand uit de groep te verwijderen.")
         }
 
         Section("Dagplanning") {
@@ -340,6 +391,12 @@ struct FamilyView: View {
             } message: {
                 Text("Je naam, positie, ontmoetingspunten, planning en berichten worden van de server gewist. Je kunt later opnieuw meedoen met de groepscode.")
             }
+        }
+    }
+
+    private func report(_ member: FamilyMember) {
+        if let url = fam.reportURL(for: member) {
+            openURL(url)
         }
     }
 

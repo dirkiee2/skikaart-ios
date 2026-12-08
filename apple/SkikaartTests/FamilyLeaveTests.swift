@@ -246,4 +246,50 @@ struct FamilyLeaveTests {
         #expect(model.creds?.memberId == "m2")
         #expect(model.shareLocation == false)
     }
+
+    // MARK: - Melden en lid verwijderen (richtlijn 1.2)
+
+    @Test("Lid verwijderen stuurt één verzoek en ververst de groep")
+    func removeMemberCallsServer() async throws {
+        let model = try await memberModel(["DELETE members/m9": .json(200, #"{"ok":true}"#)])
+        #expect(await model.removeMember(id: "m9") == true)
+        #expect(FamilyStubRegistry.shared.count("DELETE members/m9") == 1)
+        #expect(model.creds?.memberId == "m1")
+    }
+
+    @Test("Een lid dat al weg is (404) geldt als verwijderd")
+    func removeMemberAlreadyGone() async throws {
+        let model = try await memberModel(["DELETE members/m9": .json(404, #"{"error":"Lid niet gevonden"}"#)])
+        #expect(await model.removeMember(id: "m9") == true)
+        #expect(model.errorMessage == nil)
+    }
+
+    @Test("Jezelf verwijderen kan niet via deze weg")
+    func removeSelfIsRefused() async throws {
+        let model = try await memberModel([:])
+        #expect(await model.removeMember(id: "m1") == false)
+        #expect(FamilyStubRegistry.shared.count("DELETE members/m1") == 0)
+    }
+
+    @Test("Zonder bereik blijft het lid staan en volgt een melding")
+    func removeMemberFailsOffline() async throws {
+        let model = try await memberModel(["DELETE members/m9": .failure(.notConnectedToInternet)])
+        #expect(await model.removeMember(id: "m9") == false)
+        #expect(model.errorMessage == FamilyModel.removeFailedMessage)
+        #expect(model.creds?.memberId == "m1")
+    }
+
+    @Test("Melden opent een e-mail aan support met groepscode en lid")
+    func reportURLContainsContext() async throws {
+        let model = try await memberModel([:])
+        let member = FamilyMember(id: "m9", name: "Kees", color: "#000000", pos: nil, hasPush: nil)
+        let url = try #require(model.reportURL(for: member))
+        let comps = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        #expect(comps.scheme == "mailto")
+        #expect(comps.path == AppConstants.supportEmail)
+        let body = comps.queryItems?.first { $0.name == "body" }?.value ?? ""
+        #expect(body.contains("ABC-DEF"))
+        #expect(body.contains("Kees"))
+        #expect(body.contains("m9"))
+    }
 }

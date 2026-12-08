@@ -13,7 +13,7 @@ Vóór gebruik controleren: alle velden met **[IN TE VULLEN]** of **Te beslissen
 | Secundaire categorie | Sport |
 | Privacybeleid-URL | https://ski-app.skikaart.workers.dev/privacy |
 | Support-URL | https://ski-app.skikaart.workers.dev/support |
-| Copyright | 2026 [IN TE VULLEN: naam] |
+| Copyright | 2026 Dirk van Duijvenbode |
 | Prijs | Gratis |
 
 ### Promotietekst
@@ -84,10 +84,9 @@ De derden (OpenFreeMap, AWS-hoogtetegels, Open-Meteo, unpkg/jsDelivr) krijgen ge
 - Onbeperkte webtoegang: **Nee**. De app opent alleen eigen links en het privacybeleid in Safari.
 - Door gebruikers gemaakte inhoud en berichten: **Ja, beperkt.** De familiegroep is besloten en alleen te openen met een code. Leden zien
   elkaars naam, ontmoetingspunt, planningsitems en korte berichten bij een gedeelde plek (maximaal 160 tekens). Er is geen openbare inhoud.
-- **Te beslissen (richtlijn 1.2):** Apple verwacht bij gebruikersinhoud een manier om ongewenste inhoud te melden en gebruikers te blokkeren.
-  Nu kun je alleen een groep verlaten. Er is geen melding en geen blokkade. Kies vóór indienen:
-  (a) in de reviewnotities uitleggen dat het om besloten familiegroepen met uitnodigingscode gaat (risico: afwijzing op 1.2), of
-  (b) een melding toevoegen via *Hulp & contact* en de mogelijkheid om een lid uit de groep te verwijderen.
+- **Richtlijn 1.2 (besloten):** elk lid kan een ander lid melden (e-mail aan support met groepscode en lid) en uit de groep verwijderen.
+  Verwijderen wist ook alle bijdragen van dat lid. Een lid veeg je in *Familie › Wie is waar* naar links, of je houdt het lang ingedrukt.
+  Support reageert binnen 24 uur. Vermeld dit in de reviewnotities.
 
 ## Content Rights
 
@@ -118,6 +117,7 @@ HOW TO TEST
 4. Family group: tab "Familie" > enter the code [IN TE VULLEN: code van de testgroep "App Review"] and any name > join.
    - Location sharing is OFF by default: "Deel mijn locatie met de familie" (Share my location) in the same screen.
    - "Groep verlaten" (Leave group) deletes the member's name, position, meeting points, plan items and messages from the server.
+   - Swipe left on another member (or long-press) to "Meld" (report by e-mail to support, answered within 24 hours) or "Verwijder" (remove the member and all their content from the group).
    The test group only contains fictional test data.
 5. "Vraag de berg" (Ask the mountain) in "Zoeken" runs on-device with Apple Foundation Models on Apple Intelligence devices, and falls back to on-device keyword search on other devices.
 
