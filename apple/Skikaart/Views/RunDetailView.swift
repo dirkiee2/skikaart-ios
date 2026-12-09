@@ -23,20 +23,23 @@ struct RunDetailView: View {
         return [run.kindLabel, model.activeArea?.n].compactMap { $0 }.joined(separator: " · ")
     }
 
-    private var metricTiles: some View {
-        let tileLayout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
-        return tileLayout {
-            RunMetricTile(value: PisteFormat.length(run.length), label: "lengte")
-            RunMetricTile(
-                value: stats.map { "\(PisteFormat.altitude($0.vertical)) ↓" } ?? (loadFailed ? "–" : "…"),
-                label: "hoogteverschil"
-            )
-            RunMetricTile(
-                value: stats.map { "\(Int($0.maxGradient.rounded()))%" } ?? (loadFailed ? "–" : "…"),
-                label: "steilste stuk"
-            )
+    @ViewBuilder private var metricTileViews: some View {
+        RunMetricTile(value: PisteFormat.length(run.length), label: "lengte")
+        RunMetricTile(
+            value: stats.map { "\(PisteFormat.altitude($0.vertical)) ↓" } ?? (loadFailed ? "–" : "…"),
+            label: "hoogteverschil"
+        )
+        RunMetricTile(
+            value: stats.map { "\(Int($0.maxGradient.rounded()))%" } ?? (loadFailed ? "–" : "…"),
+            label: "steilste stuk"
+        )
+    }
+
+    @ViewBuilder private var metricTiles: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) { metricTileViews }
+        } else {
+            HStack(alignment: .top, spacing: 8) { metricTileViews }
         }
     }
 
