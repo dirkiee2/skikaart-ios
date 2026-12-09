@@ -38,7 +38,6 @@ struct RunDetailView: View {
                 label: "steilste stuk"
             )
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     var body: some View {
@@ -356,7 +355,7 @@ private struct RunMetricTile: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .background(.fill.tertiary, in: .rect(cornerRadius: 16))

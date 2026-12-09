@@ -103,7 +103,6 @@ extension AppModel {
     /// Alleen door de detent-binding aangeroepen bij een gebruikersveeg.
     public func userChangedSheetDetent(_ detent: PresentationDetent) {
         if detent == .height(152), activeMapSheet == .area, let run = runInNavPathTop() {
-            sheetDetent = detent
             openRunPicker(run, replayFill: false)
         } else {
             sheetDetent = detent
