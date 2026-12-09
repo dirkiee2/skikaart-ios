@@ -300,9 +300,9 @@ struct SkiMapView: UIViewRepresentable {
         private var anchorCoordinate: [Double]?
 
         func setAnchor(_ anchor: RunPickerAnchor, coordinate: [Double]?, mapView: MLNMapView) {
+            guard self.anchor !== anchor || anchorCoordinate != coordinate else { return }
             self.anchor = anchor
             self.anchorCoordinate = coordinate
-            self.runFillMapView = mapView
             // Niet binnen de lopende SwiftUI-update schrijven (deze functie komt uit `updateUIView`).
             Task { @MainActor [weak self, weak mapView] in
                 guard let mapView else { return }
