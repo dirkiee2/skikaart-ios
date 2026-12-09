@@ -20,6 +20,8 @@ struct MapScreen: View {
                     selectedKey: model.selectedKey,
                     runEmphasis: RunEmphasis(colorHex: model.colorFilterHex, focusSelKey: model.runFillFocusSelKey),
                     runFill: model.runFill,
+                    anchor: model.runPickerAnchor,
+                    anchorCoordinate: model.runFillStart,
                     showUserLocation: model.location.showsUserLocation || model.track.isRecording,
                     isPickingRoutePoint: model.routeDraft.mapPickActive,
                     sheetBottomInset: bottomInset,

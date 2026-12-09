@@ -217,6 +217,7 @@ public final class AppModel {
     public let runProfiles = RunProfileCache()
     public private(set) var runFillFocusSelKey: String?
     public private(set) var runFillStart: [Double]?
+    public let runPickerAnchor = RunPickerAnchor()
     private var runFillRequestKey: String?
 
     // Pistekiezer (stand B); functies in AppModel+RunPicker.swift

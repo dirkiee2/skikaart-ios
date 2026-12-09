@@ -93,6 +93,8 @@ struct SkiMapView: UIViewRepresentable {
     let selectedKey: String?
     let runEmphasis: RunEmphasis
     let runFill: RunFillController
+    let anchor: RunPickerAnchor
+    let anchorCoordinate: [Double]?
     let showUserLocation: Bool
     let isPickingRoutePoint: Bool
     let sheetBottomInset: CGFloat
@@ -201,6 +203,7 @@ struct SkiMapView: UIViewRepresentable {
         c.isPickingRoutePoint = isPickingRoutePoint
         c.isDarkMode = isDarkMode
         c.sheetBottomInset = sheetBottomInset
+        c.setAnchor(anchor, coordinate: anchorCoordinate, mapView: mapView)
 
         if mapView.showsUserLocation != showUserLocation {
             mapView.showsUserLocation = showUserLocation
@@ -293,6 +296,37 @@ struct SkiMapView: UIViewRepresentable {
         private var lastRunFillJSON = RunFillGeometry.emptyGeoJSON
         weak var runFillMapView: MLNMapView?
 
+        private var anchor: RunPickerAnchor?
+        private var anchorCoordinate: [Double]?
+
+        func setAnchor(_ anchor: RunPickerAnchor, coordinate: [Double]?, mapView: MLNMapView) {
+            self.anchor = anchor
+            self.anchorCoordinate = coordinate
+            self.runFillMapView = mapView
+            // Niet binnen de lopende SwiftUI-update schrijven (deze functie komt uit `updateUIView`).
+            Task { @MainActor [weak self, weak mapView] in
+                guard let mapView else { return }
+                self?.projectAnchor(mapView)
+            }
+        }
+
+        /// Projecteert de startcoördinaat naar een schermpunt; schrijft alleen bij een echte wijziging.
+        func projectAnchor(_ mapView: MLNMapView) {
+            guard let anchor else { return }
+            var point: CGPoint?
+            if let c = anchorCoordinate, c.count >= 2 {
+                point = mapView.convert(CLLocationCoordinate2D(latitude: c[1], longitude: c[0]), toPointTo: mapView)
+            }
+            if anchor.startPoint != point { anchor.startPoint = point }
+        }
+
+        @objc(mapViewRegionIsChanging:)
+        nonisolated func mapViewRegionIsChanging(_ mapView: MLNMapView) {
+            MainActor.assumeIsolated {
+                self.projectAnchor(mapView)
+            }
+        }
+
         func showRunFill(geoJSON: String) {
             lastRunFillJSON = geoJSON
             guard styleReady, let style = runFillMapView?.style else { return }
@@ -313,6 +347,7 @@ struct SkiMapView: UIViewRepresentable {
         nonisolated func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
             MainActor.assumeIsolated {
                 self.reportViewport(mapView)
+                self.projectAnchor(mapView)
             }
         }
 
