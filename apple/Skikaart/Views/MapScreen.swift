@@ -68,7 +68,7 @@ struct MapScreen: View {
                 GlassEffectContainer(spacing: 8) {
                     VStack(alignment: .leading, spacing: 8) {
                         // Gebieds- en weerpil: naast elkaar, anders onder elkaar.
-                        if !model.isMapSheetPresented {
+                        if !model.isMapSheetPresented, model.activeArea != nil || model.activeWeather != nil {
                             ViewThatFits(in: .horizontal) {
                                 HStack(alignment: .top, spacing: 8) {
                                     areaPill
@@ -229,7 +229,7 @@ struct MapScreen: View {
                             .lineLimit(1)
                         Text(subtitle)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.primary)
                             .lineLimit(1)
                     }
                     Image(systemName: "chevron.up")
@@ -250,7 +250,7 @@ struct MapScreen: View {
         }
     }
 
-    /// Weer op de top: symbool, temperatuur en topdoogte. Een tik opent het weer in de sheet.
+    /// Weer op de top: symbool, temperatuur en tophoogte. Een tik opent het weer in de sheet.
     @ViewBuilder
     private var weatherPill: some View {
         if let weather = model.activeWeather {
@@ -270,7 +270,7 @@ struct MapScreen: View {
                         if let subtitle {
                             Text(subtitle)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.primary)
                                 .lineLimit(1)
                         }
                     }

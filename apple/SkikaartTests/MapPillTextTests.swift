@@ -17,7 +17,7 @@ struct MapPillTextTests {
         #expect(MapPillText.temperature(2.5) == "3°")
     }
 
-    @Test("Weerpil: tweede regel met topdoogte")
+    @Test("Weerpil: tweede regel met tophoogte")
     func weatherSubtitle() {
         #expect(MapPillText.weatherSubtitle(summitElevation: 2750) == "top 2.750 m")
         #expect(MapPillText.weatherSubtitle(summitElevation: nil) == nil)
