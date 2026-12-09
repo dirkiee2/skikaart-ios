@@ -12,7 +12,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "2.5.0"
+    MARKETING_VERSION: "2.6.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     IPHONEOS_DEPLOYMENT_TARGET: "26.0"
@@ -28,8 +28,11 @@ targets:
           - Info.plist
           - Skikaart.entitlements
           - Resources/SkiCore.js
+          - PrivacyInfo.xcprivacy
       - path: Shared
       - path: Skikaart/Resources/SkiCore.js
+        buildPhase: resources
+      - path: Skikaart/PrivacyInfo.xcprivacy
         buildPhase: resources
     dependencies:
       - package: MapLibre
@@ -60,7 +63,10 @@ targets:
         excludes:
           - Info.plist
           - SkikaartWidgetExtension.entitlements
+          - PrivacyInfo.xcprivacy
       - path: Shared
+      - path: SkikaartWidgetExtension/PrivacyInfo.xcprivacy
+        buildPhase: resources
     entitlements:
       path: SkikaartWidgetExtension/SkikaartWidgetExtension.entitlements
       properties:

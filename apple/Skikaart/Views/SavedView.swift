@@ -92,6 +92,8 @@ struct SavedView: View {
                     }
                 }
             }
+
+            AboutSection()
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)

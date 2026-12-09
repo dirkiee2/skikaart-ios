@@ -59,6 +59,13 @@ public struct FamilyState: Codable, Sendable, Equatable {
 
 public struct FamilyPrefs: Codable, Sendable, Equatable {
     public let share: Bool
+    /// Het lidmaatschap waarvoor deze keuze geldt. Ontbreekt bij voorkeuren van vóór versie 2.6.0.
+    public let memberId: String?
+
+    public init(share: Bool, memberId: String?) {
+        self.share = share
+        self.memberId = memberId
+    }
 }
 
 public struct FamilyNotificationEvent: Codable, Sendable, Equatable {
@@ -152,6 +159,11 @@ public actor FamilyClient {
     public func removePlan(creds: FamilyCredentials, id: String) async throws {
         let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
         try await requestVoid(path: "/\(creds.code)/plan/\(encoded)", method: "DELETE", auth: creds)
+    }
+
+    public func removeMember(creds: FamilyCredentials, id: String) async throws {
+        let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        try await requestVoid(path: "/\(creds.code)/members/\(encoded)", method: "DELETE", auth: creds)
     }
 
     public func leaveGroup(creds: FamilyCredentials) async throws {

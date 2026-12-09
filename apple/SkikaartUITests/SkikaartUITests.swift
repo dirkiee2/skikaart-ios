@@ -411,4 +411,17 @@ final class SkikaartUITests: XCTestCase {
         tapWhenReady(generatedRedRun, in: app, timeout: 10)
         XCTAssertTrue(app.buttons["run.routeButton"].waitForExistence(timeout: 15), "Tik op gegenereerde piste opende geen detailweergave")
     }
+
+    // MARK: - 8. Bewaard › Over de Skikaart: privacybeleid en hulp bereikbaar
+
+    @MainActor
+    func test08_savedTabShowsPrivacyAndSupportLinks() {
+        let app = launchApp()
+        tapTab(["Bewaard"], in: app)
+        let privacy = app.descendants(matching: .any).matching(identifier: "about.privacy").firstMatch
+        let support = app.descendants(matching: .any).matching(identifier: "about.support").firstMatch
+        XCTAssertTrue(scrollUntilHittable(privacy, in: app, timeout: 10, maxSwipes: 8), "Link naar het privacybeleid is niet bereikbaar")
+        XCTAssertTrue(scrollUntilHittable(support, in: app, timeout: 5, maxSwipes: 8), "Link naar hulp & contact is niet bereikbaar")
+        capture("15-bewaard-over-de-skikaart", app: app)
+    }
 }

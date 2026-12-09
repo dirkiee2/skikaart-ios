@@ -11,21 +11,27 @@ public final class FamilyModel {
     public private(set) var state: FamilyState?
     public private(set) var isLoading = false
     public var errorMessage: String?
-    public var shareLocation = true
+    /// Melding als *Groep verlaten* niet door de server is bevestigd; blijft staan tot een nieuwe poging of sluiten.
+    public var leaveErrorMessage: String?
+    public private(set) var isLeaving = false
+    /// Locatie delen is opt-in per lidmaatschap.
+    public private(set) var shareLocation = false
     public var pendingInviteCode: String?
 
     public private(set) var familyGeoJSON: String = MapSourcesSnapshot.emptyGeoJSON
     public private(set) var activeMapMemberCount = 0
 
-    private let client = FamilyClient()
+    private let client: FamilyClient
     private let files: FileStore
+    private var isSceneActive = true
     private var pollTask: Task<Void, Never>?
     private var lastSentPos: (ts: Double, lon: Double, lat: Double)?
     private var lastNotificationPoll: Double = 0
     private var lastNotifiedEventId: Int = 0
 
-    public init(files: FileStore = .shared) {
+    public init(files: FileStore = .shared, client: FamilyClient = FamilyClient()) {
         self.files = files
+        self.client = client
     }
 
     public var inviteShareText: String? {
@@ -34,12 +40,13 @@ public final class FamilyModel {
     }
 
     public func loadInitialState() async {
-        if let prefs: FamilyPrefs = await files.readJSON("family-prefs.json", as: FamilyPrefs.self) {
-            shareLocation = prefs.share
-        }
+        let prefs: FamilyPrefs? = await files.readJSON("family-prefs.json", as: FamilyPrefs.self)
         guard let savedCreds: FamilyCredentials = await files.readJSON("family.json", as: FamilyCredentials.self) else {
+            shareLocation = false
             return
         }
+        // Alleen een keuze die aantoonbaar bij dit lidmaatschap hoort, blijft gelden.
+        shareLocation = prefs?.memberId == savedCreds.memberId ? (prefs?.share ?? false) : false
         creds = savedCreds
         if let cached: FamilyState = await files.readJSON("family-state.json", as: FamilyState.self),
            cached.group.code == savedCreds.code {
@@ -50,6 +57,7 @@ public final class FamilyModel {
     }
 
     public func setSceneActive(_ active: Bool) {
+        isSceneActive = active
         if active {
             if creds != nil { startPolling() }
         } else {
@@ -59,15 +67,18 @@ public final class FamilyModel {
     }
 
     public func refresh() async {
-        guard let creds else { return }
+        guard let creds, !isLeaving else { return }
         do {
             let fresh = try await client.getState(creds: creds)
+            // Een laat antwoord voor een inmiddels vertrokken lid mag de cache niet herstellen.
+            guard self.creds == creds, !isLeaving else { return }
             state = fresh
             errorMessage = nil
             isLoading = false
             rebuildMapOverlay()
             try? await files.writeJSON(fresh, to: "family-state.json")
         } catch {
+            guard self.creds == creds, !isLeaving else { return }
             handleError(error)
         }
     }
@@ -101,24 +112,74 @@ public final class FamilyModel {
         }
     }
 
-    public func leaveGroup() async {
+    /// Verlaat de groep. Geeft `true` als de server het wissen bevestigde (2xx) en het lidmaatschap lokaal is opgeruimd.
+    /// Zonder bevestiging blijven de gegevens op de iPhone staan, zodat de gebruiker het opnieuw kan proberen.
+    @discardableResult
+    public func leaveGroup() async -> Bool {
+        guard let leaving = creds, !isLeaving else { return false }
+        isLeaving = true
+        leaveErrorMessage = nil
         pollTask?.cancel()
         pollTask = nil
-        if let creds {
-            try? await client.leaveGroup(creds: creds)
+        do {
+            try await client.leaveGroup(creds: leaving)
+        } catch {
+            isLeaving = false
+            leaveErrorMessage = Self.leaveFailedMessage
+            if creds == leaving, isSceneActive { startPolling() }
+            return false
         }
-        await files.delete("family.json")
-        await files.delete("family-state.json")
-        creds = nil
-        state = nil
+        await clearLocalMembership()
+        isLeaving = false
+        return true
+    }
+
+    public static let leaveFailedMessage = "Verlaten lukte niet. Je naam en wat je deelde staan nog in de groep. Probeer het opnieuw als je bereik hebt."
+
+    public static let removeFailedMessage = "Verwijderen lukte niet. Probeer het opnieuw als je bereik hebt."
+
+    /// Haalt een ander lid (met al zijn bijdragen) uit de groep. Geeft `true` als het lid weg is.
+    @discardableResult
+    public func removeMember(id: String) async -> Bool {
+        guard let creds, id != creds.memberId, !isLeaving else { return false }
+        do {
+            try await client.removeMember(creds: creds, id: id)
+        } catch let err as FamilyError where err.status == 404 {
+            // Al weg: gewoon verversen.
+        } catch let err as FamilyError where err.status == 401 {
+            handleError(err)
+            return false
+        } catch {
+            errorMessage = Self.removeFailedMessage
+            return false
+        }
         errorMessage = nil
-        rebuildMapOverlay()
+        await refresh()
+        return true
+    }
+
+    /// E-mail aan support om ongewenst gedrag of ongewenste inhoud van een lid te melden.
+    public func reportURL(for member: FamilyMember) -> URL? {
+        var comps = URLComponents()
+        comps.scheme = "mailto"
+        comps.path = AppConstants.supportEmail
+        let code = creds?.code ?? state?.group.code ?? "onbekend"
+        comps.queryItems = [
+            URLQueryItem(name: "subject", value: "Melding familiegroep Skikaart"),
+            URLQueryItem(name: "body", value: "Groepscode: \(code)\nLid: \(member.name) (\(member.id))\n\nWat is er gebeurd?\n"),
+        ]
+        return comps.url
+    }
+
+    public func dismissLeaveError() {
+        leaveErrorMessage = nil
     }
 
     public func setShareLocation(_ enabled: Bool) {
         shareLocation = enabled
+        let memberId = creds?.memberId
         Task { [files] in
-            try? await files.writeJSON(FamilyPrefs(share: enabled), to: "family-prefs.json")
+            try? await files.writeJSON(FamilyPrefs(share: enabled, memberId: memberId), to: "family-prefs.json")
         }
     }
 
@@ -188,7 +249,7 @@ public final class FamilyModel {
 
     /// Wordt aangeroepen tijdens skidag-opname (ook op de achtergrond) om positie te delen en groepsmeldingen op te halen.
     public func handleTrackedPoint(_ point: TrackPoint) {
-        guard let creds else { return }
+        guard let creds, !isLeaving else { return }
         let now = Date().timeIntervalSince1970 * 1000.0
         if shareLocation {
             let moved: Double
@@ -224,7 +285,11 @@ public final class FamilyModel {
     private func activate(creds: FamilyCredentials) async {
         self.creds = creds
         self.pendingInviteCode = nil
+        // Nieuw lidmaatschap: locatie delen staat uit tot de gebruiker het zelf aanzet.
+        shareLocation = false
+        lastSentPos = nil
         try? await files.writeJSON(creds, to: "family.json")
+        try? await files.writeJSON(FamilyPrefs(share: false, memberId: creds.memberId), to: "family-prefs.json")
         await refresh()
         startPolling()
     }
@@ -254,13 +319,31 @@ public final class FamilyModel {
 
     private func handleError(_ error: Error) {
         if let famErr = error as? FamilyError {
-            if famErr.status == 401 || famErr.status == 404 {
-                Task { await leaveGroup() }
+            if creds != nil, famErr.status == 401 || famErr.status == 404 {
+                // De groep is met deze code niet meer bereikbaar: alleen lokaal opruimen, geen wisverzoek en geen wisbevestiging.
+                Task { await clearLocalMembership() }
+                errorMessage = "Je bent niet (meer) lid van deze groep, of de groep bestaat niet meer."
+                return
             }
             errorMessage = famErr.message
         } else {
             errorMessage = "Er ging iets mis met de familiegroep."
         }
+    }
+
+    /// Ruimt het lidmaatschap op deze iPhone op (bestanden, status, kaart). Verstuurt niets.
+    private func clearLocalMembership() async {
+        pollTask?.cancel()
+        pollTask = nil
+        creds = nil
+        state = nil
+        shareLocation = false
+        lastSentPos = nil
+        leaveErrorMessage = nil
+        rebuildMapOverlay()
+        await files.delete("family.json")
+        await files.delete("family-state.json")
+        await files.delete("family-prefs.json")
     }
 
     private func rebuildMapOverlay() {
