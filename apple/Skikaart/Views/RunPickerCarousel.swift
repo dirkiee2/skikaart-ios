@@ -93,6 +93,9 @@ struct RunPickerCarousel: View {
         }
         .contentMargins(.horizontal, margin, for: .scrollContent)
         .scrollIndicators(.hidden)
+        // Alleen zo hoog als de kaartjes: een horizontale ScrollView is anders verticaal gretig en vult de hele overlay.
+        .fixedSize(horizontal: false, vertical: true)
+        .scrollClipDisabled()
         .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
         .scrollPosition(id: $scrolledKey, anchor: .center)
         .onAppear {
