@@ -1,11 +1,13 @@
 import Foundation
+import Observation
 
 /// Profielstatistieken per piste voor het actieve gebied; gelijktijdige aanvragen delen één load.
 @MainActor
+@Observable
 public final class RunProfileCache {
     public private(set) var areaId: String?
     private var results: [String: ProfileStats] = [:]
-    private var inFlight: [String: Task<ProfileStats?, Never>] = [:]
+    @ObservationIgnored private var inFlight: [String: Task<ProfileStats?, Never>] = [:]
 
     public init() {}
 

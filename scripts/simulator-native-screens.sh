@@ -63,6 +63,7 @@ shot 1-native-start-tabs light "" 15
 shot 2-native-ischgl light "gebied/7c2f2690d339" 18
 shot 2b-native-weer light "gebied/7c2f2690d339/weer" 18
 shot 3-native-piste light "gebied/7c2f2690d339/piste/26" 22
+shot 3b-native-pistekiezer light "gebied/7c2f2690d339/pistekiezer/26" 22
 shot 4-native-route light "gebied/7c2f2690d339/route/26-14" 26
 shot 5-native-familie light "familie/ABC-123" 12
 
@@ -80,6 +81,7 @@ shot 9b-native-3dkaart light "kaart/46.981,10.305,13.5/3d" 40
 shot 10-native-dark-ischgl dark "gebied/7c2f2690d339" 18
 shot 10b-native-dark-kaart dark "kaart/46.981,10.305,13.8" 22
 shot 11-native-dark-piste dark "gebied/7c2f2690d339/piste/26" 18
+shot 11b-native-dark-pistekiezer dark "gebied/7c2f2690d339/pistekiezer/26" 18
 shot 12-native-dark-route dark "gebied/7c2f2690d339/route/26-14" 22
 shot 13-native-dark-familie dark "familie/ABC-123" 12
 xcrun simctl ui "$DEVICE" appearance light || true

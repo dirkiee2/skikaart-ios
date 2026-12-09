@@ -98,6 +98,7 @@ struct SkiMapView: UIViewRepresentable {
     let showUserLocation: Bool
     let isPickingRoutePoint: Bool
     let sheetBottomInset: CGFloat
+    let cameraTopInset: CGFloat
     let cameraCommand: CameraCommand?
     let onPick: (MapPick) -> Void
     let onEmptyTap: (Double, Double) -> Void
@@ -167,6 +168,7 @@ struct SkiMapView: UIViewRepresentable {
         coordinator.pendingRunEmphasis = runEmphasis
         coordinator.pendingCameraCommand = cameraCommand
         coordinator.sheetBottomInset = sheetBottomInset
+        coordinator.cameraTopInset = cameraTopInset
 
         mapView.onLayoutReady = { [weak mapView, weak coordinator] in
             guard let mapView, let coordinator, coordinator.hasRealStyle else { return }
@@ -203,6 +205,7 @@ struct SkiMapView: UIViewRepresentable {
         c.isPickingRoutePoint = isPickingRoutePoint
         c.isDarkMode = isDarkMode
         c.sheetBottomInset = sheetBottomInset
+        c.cameraTopInset = cameraTopInset
         c.setAnchor(anchor, coordinate: anchorCoordinate, mapView: mapView)
 
         if mapView.showsUserLocation != showUserLocation {
@@ -272,6 +275,7 @@ struct SkiMapView: UIViewRepresentable {
         var loadedStyleRevision = -1
         var styleReady = false
         var sheetBottomInset: CGFloat = 170
+        var cameraTopInset: CGFloat = 68
 
         var pendingSources = MapSourcesSnapshot()
         var appliedWorldRev = -1
@@ -499,7 +503,7 @@ struct SkiMapView: UIViewRepresentable {
             guard mapView.bounds.width > 50, mapView.bounds.height > 50 else { return }
 
             appliedCameraCommandId = cmd.id
-            let topPad: CGFloat = 68
+            let topPad = cameraTopInset
             let maxBottomPad = max(40, mapView.bounds.height - topPad - 120)
             let bottomPad = min(max(sheetBottomInset + 16, 40), maxBottomPad)
             let padding = UIEdgeInsets(top: topPad, left: 28, bottom: bottomPad, right: 28)

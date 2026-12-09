@@ -4,12 +4,17 @@ import SwiftUI
 struct MapScreen: View {
     @Bindable var model: AppModel
     @Namespace private var mapBannerNamespace
+    /// Hoogte van de carrousel-overlay (kaartjes + ✕); 172 tot de eerste meting.
+    @State private var pickerOverlayHeight: CGFloat = 172
+    /// Frame van de kaartknoppen in schermcoördinaten, zodat het label bij de start ze ontwijkt.
+    @State private var controlsFrame: CGRect = .zero
 
     var body: some View {
         GeometryReader { proxy in
+            let baseInset: CGFloat = model.track.isRecording ? 148 : 96
             let bottomInset: CGFloat = model.isMapSheetPresented
                 ? model.detentKind.estimatedBottomInset(screenHeight: proxy.size.height)
-                : (model.track.isRecording ? 148 : 96)
+                : (model.isRunPickerVisible ? baseInset + pickerOverlayHeight : baseInset)
 
             ZStack {
                 SkiMapView(
@@ -25,12 +30,17 @@ struct MapScreen: View {
                     showUserLocation: model.location.showsUserLocation || model.track.isRecording,
                     isPickingRoutePoint: model.routeDraft.mapPickActive,
                     sheetBottomInset: bottomInset,
+                    cameraTopInset: model.isRunPickerVisible ? 200 : 68,
                     cameraCommand: model.cameraCommand,
                     onPick: { pick in
                         model.handleMapPick(pick)
                     },
                     onEmptyTap: { lon, lat in
-                        model.handleMapTap(lon: lon, lat: lat)
+                        if model.isRunPickerVisible, !model.routeDraft.mapPickActive {
+                            model.closeRunPicker()
+                        } else {
+                            model.handleMapTap(lon: lon, lat: lat)
+                        }
                     },
                     onViewportChange: { viewport in
                         model.handleViewportChange(viewport)
@@ -173,14 +183,38 @@ struct MapScreen: View {
                 )
                 .padding(.top, 8)
                 .padding(.trailing, 12)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { controlsFrame = $0 }
             }
-            .sheet(item: $model.activeMapSheet) { sheet in
+            .overlay {
+                if model.isRunPickerVisible,
+                   let picker = model.runPicker,
+                   model.runFill.currentKey == picker.selectedKey,
+                   let run = model.runs.first(where: { $0.key == picker.selectedKey }) {
+                    RunPickerCallout(
+                        run: run,
+                        startAltitude: model.runProfiles.cached(run.key)?.series.heights.first,
+                        anchor: model.runPickerAnchor,
+                        avoid: controlsFrame
+                    )
+                }
+            }
+            .overlay(alignment: .bottom) {
+                RunPickerCarousel(model: model)
+                    .padding(.bottom, 8)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        if height > 0 { pickerOverlayHeight = height }
+                    }
+            }
+            .sheet(item: sheetBinding) { sheet in
                 switch sheet {
                 case .area:
                     SheetRootView(model: model)
                         .presentationDetents(
                             [.height(152), .medium, .large],
-                            selection: $model.sheetDetent
+                            selection: Binding(
+                                get: { model.sheetDetent },
+                                set: { model.userChangedSheetDetent($0) }
+                            )
                         )
                         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                         .presentationDragIndicator(.visible)
@@ -191,6 +225,21 @@ struct MapScreen: View {
                 }
             }
         }
+    }
+
+    /// Wegvegen van de gebiedssheet moet `mapSheetSwipedAway()` bereiken zolang `activeMapSheet` nog `.area` is;
+    /// nooit eerst nil zetten, anders gaat de overgang van pistedetails naar de pistekiezer stuk.
+    private var sheetBinding: Binding<AppModel.MapSheetKind?> {
+        Binding(
+            get: { model.activeMapSheet },
+            set: { new in
+                if new == nil, model.activeMapSheet == .area {
+                    model.mapSheetSwipedAway()
+                } else {
+                    model.activeMapSheet = new
+                }
+            }
+        )
     }
 
     private var hasCustomLayerSettings: Bool {

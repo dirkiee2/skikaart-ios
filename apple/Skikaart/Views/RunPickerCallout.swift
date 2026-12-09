@@ -41,6 +41,10 @@ struct RunPickerCallout: View {
     let avoid: CGRect
 
     @State private var labelSize = CGSize(width: 190, height: 46)
+    /// Het glas komt pas in beeld nadat `placedOrigin` stilletjes op de juiste plek staat; anders schuift het
+    /// label bij het verschijnen vanaf de schermhoek (de offset was eerst .zero) en werkt .materialize niet.
+    @State private var isShown = false
+    @State private var placedOrigin = CGPoint.zero
 
     var body: some View {
         GeometryReader { proxy in
@@ -51,12 +55,13 @@ struct RunPickerCallout: View {
                     CGRect(origin: .zero, size: screen).contains($0) ? $0 : nil
                 }
                 let topLimit = proxy.safeAreaInsets.top + RunCalloutPlacement.edge
-                let origin = visibleStart.map {
+                let visibleOrigin = visibleStart.map {
                     RunCalloutPlacement.origin(
                         start: $0, size: labelSize, screen: screen, avoid: avoid, topLimit: topLimit
                     )
-                } ?? .zero
-                if let start = visibleStart {
+                }
+                let origin = (isShown ? visibleOrigin : nil) ?? placedOrigin
+                if isShown, let start = visibleStart {
                     let top = RunCalloutPlacement.leaderTop(start: start, origin: origin, size: labelSize)
                     Path { path in
                         path.move(to: top)
@@ -69,19 +74,35 @@ struct RunPickerCallout: View {
                 // Een vaste breedte geeft de inhoud een echte limiet: het label krimpt om de inhoud
                 // heen en de titel kapt af op die breedte.
                 GlassEffectContainer {
-                    if visibleStart != nil {
+                    if isShown, visibleStart != nil {
                         label
                             .onGeometryChange(for: CGSize.self) { $0.size } action: { labelSize = $0 }
                     }
                 }
                 .frame(width: RunCalloutPlacement.maxWidth(screen: screen, avoid: avoid), alignment: .leading)
                 .offset(x: origin.x, y: origin.y)
+                .onChange(of: visibleOrigin, initial: true) { _, new in
+                    place(new)
+                }
             }
             .frame(width: screen.width, height: screen.height, alignment: .topLeading)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// Zet het glas pas aan als de plek klopt; verdwijnt de start, dan gaat het glas weer weg.
+    private func place(_ new: CGPoint?) {
+        guard let new else {
+            withAnimation { isShown = false }
+            return
+        }
+        guard !isShown else { return }
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { placedOrigin = new }
+        withAnimation { isShown = true }
     }
 
     private var label: some View {

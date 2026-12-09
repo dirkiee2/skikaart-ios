@@ -424,4 +424,36 @@ final class SkikaartUITests: XCTestCase {
         XCTAssertTrue(scrollUntilHittable(support, in: app, timeout: 5, maxSwipes: 8), "Link naar hulp & contact is niet bereikbaar")
         capture("15-bewaard-over-de-skikaart", app: app)
     }
+
+    // MARK: - 13. Pistekiezer: vegen, details en terug
+
+    @MainActor
+    func test13_pistekiezerVegenDetailsEnTerug() {
+        let app = launchApp(start: "gebied/7c2f2690d339/pistekiezer/26")
+        let carousel = app.descendants(matching: .any).matching(identifier: "picker.carousel").firstMatch
+        XCTAssertTrue(carousel.waitForExistence(timeout: 25), "Pistekiezer verscheen niet")
+        capture("13-pistekiezer", app: app)
+
+        // Veeg naar de volgende piste: de waarde (naam van de gekozen piste) verandert.
+        let before = carousel.value as? String ?? ""
+        carousel.swipeLeft()
+        let changed = NSPredicate { _, _ in (carousel.value as? String ?? "") != before }
+        let expectation = XCTNSPredicateExpectation(predicate: changed, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation], timeout: 10), .completed, "Veeg wisselde de gekozen piste niet")
+
+        // Tik op het middelste kaartje: pistedetails.
+        carousel.tap()
+        XCTAssertTrue(app.buttons["run.routeButton"].waitForExistence(timeout: 15), "Tik op de carrousel opende geen pistedetails")
+
+        // Veeg de sheet omlaag via zijn navigatiebalk (de titel zit daarin); de lijst eronder zou meescrollen.
+        let sheetBar = app.navigationBars.firstMatch
+        XCTAssertTrue(sheetBar.waitForExistence(timeout: 5), "Navigatiebalk van de details ontbreekt")
+        sheetBar.swipeDown()
+        XCTAssertTrue(carousel.waitForExistence(timeout: 10), "Carrousel kwam niet terug na het wegvegen van de details")
+
+        app.buttons["picker.closeButton"].tap()
+        let gone = NSPredicate(format: "exists == false")
+        let goneExpectation = XCTNSPredicateExpectation(predicate: gone, object: carousel)
+        XCTAssertEqual(XCTWaiter().wait(for: [goneExpectation], timeout: 5), .completed, "Pistekiezer sloot niet met de sluitknop")
+    }
 }
