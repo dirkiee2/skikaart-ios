@@ -274,4 +274,21 @@ describe("SkiCore (kale JavaScriptCore-sandbox & gouden uitkomsten)", () => {
     expect(matchedOffline.length).toBe(2);
     expect(matchedOffline.find((m: { segmentId: string }) => m.segmentId === "run-1")?.key).toBe("14");
   });
+
+  it("native stijl bevat de vullaag van de pistekiezer onder de pistenamen", () => {
+    const core = loadBareCore();
+    for (const dark of [false, true]) {
+      const style = JSON.parse(core.fullNativeMapStyle("e", dark));
+      expect(style.sources["run-fill"].type).toBe("geojson");
+      const ids = style.layers.map((l: { id: string }) => l.id);
+      const at = (id: string) => ids.indexOf(id);
+      expect(at("run-fill-casing")).toBeGreaterThan(at("run-casing"));
+      expect(at("run-fill")).toBe(at("run-fill-casing") + 1);
+      expect(at("run-fill-points")).toBe(at("run-fill") + 1);
+      expect(at("run-fill-points")).toBeLessThan(at("run-labels"));
+      const fill = style.layers[at("run-fill")];
+      expect(fill.paint["line-color"]).toEqual(["get", "color"]);
+      expect(style.layers[at("run-fill-points")].paint["circle-radius"]).toEqual(["match", ["get", "role"], "start", 6, 4.5]);
+    }
+  });
 });

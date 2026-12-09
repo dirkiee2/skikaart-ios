@@ -431,6 +431,51 @@ function fullNativeMapStyleJson(rc: RunConvention, dark = false): string {
     mergedLayers.push(skiedRunsGlowLayer);
   }
 
+  // Vullaag van de pistekiezer: de geselecteerde piste vult zich bergafwaarts (features komen van de app).
+  sources["run-fill"] = { type: "geojson", data: EMPTY_FC };
+  const runFillLayers = [
+    {
+      id: "run-fill-casing",
+      type: "line",
+      source: "run-fill",
+      filter: ["==", ["geometry-type"], "LineString"],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": dark ? "rgba(255,255,255,0.6)" : "#ffffff",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 12, 8, 16, 14],
+      },
+    },
+    {
+      id: "run-fill",
+      type: "line",
+      source: "run-fill",
+      filter: ["==", ["geometry-type"], "LineString"],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": ["get", "color"],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 12, 5, 16, 9],
+      },
+    },
+    {
+      id: "run-fill-points",
+      type: "circle",
+      source: "run-fill",
+      filter: ["==", ["geometry-type"], "Point"],
+      paint: {
+        "circle-radius": ["match", ["get", "role"], "start", 6, 4.5],
+        "circle-color": "#ffffff",
+        "circle-stroke-color": dark ? "#090f17" : "#12263c",
+        "circle-stroke-width": 2.5,
+      },
+    },
+  ];
+  const runLabelsIdx = mergedLayers.findIndex((l) => (l as { id?: string }).id === "run-labels");
+  if (runLabelsIdx >= 0) {
+    mergedLayers.splice(runLabelsIdx, 0, ...runFillLayers);
+  } else {
+    mergedLayers.push(...runFillLayers);
+  }
+
   const halo = dark ? "#090f17" : "#ffffff";
   const routeLineColor = dark
     ? [
