@@ -1422,7 +1422,9 @@ public final class AppModel {
         runFillRequestKey = run.key
         let stats = await loadRunProfile(run)
         guard runFillRequestKey == run.key else { return }
-        guard let stats, !run.props.isArea else {
+        guard let stats, !run.props.isArea,
+              RunFillGeometry.frame(series: stats.series, progress: 1) != nil
+        else {
             clearRunFill()
             return
         }

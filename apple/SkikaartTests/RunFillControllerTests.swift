@@ -66,8 +66,11 @@ struct RunFillControllerTests {
         let (c, driver, sink) = make()
         c.play(key: "a", series: seriesA, colorHex: "#2f6fd9", animated: true)
         driver.fire(0)
+        let stopsBefore = driver.stopCount
         c.play(key: "b", series: seriesA, colorHex: "#d8363b", animated: true)
+        #expect(driver.stopCount > stopsBefore)
         driver.fire(10)
+        #expect(c.progress.isPlaying == true)
         driver.fire(11.5)
         let last = sink.received.last ?? ""
         #expect(last.contains("#d8363b"))

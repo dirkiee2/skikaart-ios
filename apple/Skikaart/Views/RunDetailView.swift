@@ -247,7 +247,10 @@ struct RunDetailView: View {
         }
         isLoadingStats = false
 
-        if model.runFill.currentKey != run.key {
+        guard !Task.isCancelled else { return }
+        if loaded == nil {
+            model.clearRunFill()
+        } else if model.runFill.currentKey != run.key {
             await model.playRunFill(for: run, animated: !reduceMotion)
         }
 
