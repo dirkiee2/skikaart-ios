@@ -6,6 +6,7 @@ struct RunDetailView: View {
     @Bindable var model: AppModel
     let run: RunSummary
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var stats: ProfileStats?
     @State private var steepSegments: [SteepRunSegment] = []
@@ -20,6 +21,24 @@ struct RunDetailView: View {
             return PisteFormat.startLine(difficulty: run.difficultyLabel, startAltitude: startHeight)
         }
         return [run.kindLabel, model.activeArea?.n].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var metricTiles: some View {
+        let tileLayout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+        return tileLayout {
+            RunMetricTile(value: PisteFormat.length(run.length), label: "lengte")
+            RunMetricTile(
+                value: stats.map { "\(PisteFormat.altitude($0.vertical)) ↓" } ?? (loadFailed ? "–" : "…"),
+                label: "hoogteverschil"
+            )
+            RunMetricTile(
+                value: stats.map { "\(Int($0.maxGradient.rounded()))%" } ?? (loadFailed ? "–" : "…"),
+                label: "steilste stuk"
+            )
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     var body: some View {
@@ -76,18 +95,8 @@ struct RunDetailView: View {
 
                 skiedRunToggleRow
 
-                HStack(spacing: 8) {
-                    RunMetricTile(value: PisteFormat.length(run.length), label: "lengte")
-                    RunMetricTile(
-                        value: stats.map { "\(Int($0.vertical.rounded())) m ↓" } ?? (loadFailed ? "–" : "…"),
-                        label: "hoogteverschil"
-                    )
-                    RunMetricTile(
-                        value: stats.map { "\(Int($0.maxGradient.rounded()))%" } ?? (loadFailed ? "–" : "…"),
-                        label: "steilste stuk"
-                    )
-                }
-                .padding(.vertical, 4)
+                metricTiles
+                    .padding(.vertical, 4)
             }
 
             Section {
@@ -326,6 +335,14 @@ private struct RunMetricTile: View {
     let value: String
     let label: String
 
+    private var spokenValue: String {
+        switch value {
+        case "…": return "wordt geladen"
+        case "–": return "niet beschikbaar"
+        default: return value
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value)
@@ -337,12 +354,13 @@ private struct RunMetricTile: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .background(.fill.tertiary, in: .rect(cornerRadius: 16))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label) \(value)")
+        .accessibilityLabel("\(label) \(spokenValue)")
     }
 }
