@@ -24,7 +24,8 @@ struct RunCalloutPlacementTests {
     @Test("Rechts blijft het label 12 pt van de rand")
     func clampedRight() {
         let origin = RunCalloutPlacement.origin(start: CGPoint(x: 385, y: 500), size: size, screen: screen, avoid: avoid, topLimit: 12)
-        #expect(origin.x == 390 - 12 - 190)
+        let expected: CGFloat = 390 - 12 - 190
+        #expect(origin.x == expected)
     }
 
     @Test("Label wijkt uit voor de kaartknoppen")
