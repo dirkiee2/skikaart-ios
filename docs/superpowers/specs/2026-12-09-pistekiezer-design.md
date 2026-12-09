@@ -1,7 +1,7 @@
 # Ontwerp: pistekiezer op de kaart
 
 - **Datum:** 9 december 2026
-- **Status:** ontwerp goedgekeurd in gesprek, spec ter beoordeling
+- **Status:** spec goedgekeurd; uitvoeringsplan in [`../plans/2026-12-09-pistekiezer.md`](../plans/2026-12-09-pistekiezer.md)
 - **Mockup:** [`2026-12-09-pistekiezer-mockup.html`](2026-12-09-pistekiezer-mockup.html) (voorbeelddata, open in een browser)
 
 ## 1. Aanleiding en doel
@@ -52,14 +52,14 @@ Uit [`docs/PLAN-swiftui-liquid-glass.md`](../../PLAN-swiftui-liquid-glass.md) en
 | Veeg in de carrousel | – | Volgende of vorige piste; camera en vulling volgen |
 | Tik op het middelste kaartje, of veeg omhoog op de carrousel | – | C voor die piste |
 | Tik op een ander kaartje | – | Dat kaartje schuift naar het midden en wordt gekozen |
-| Veeg de sheet omlaag in C (ongeacht hoe C geopend werd) | Sheet weg | B, piste blijft gekozen |
+| Veeg de sheet omlaag in C, weg of naar de laagste stand (ongeacht hoe C geopend werd) | Sheet weg of laag | B, piste blijft gekozen |
 | Terugknop in C | A | A (ongewijzigd) |
 | ✕, tik op een lege plek op de kaart | Niets | Pistekiezer dicht; alleen de pillen blijven (A zonder sheet) |
 | Tik op de gebiedspil in B | – | Pistekiezer dicht, gebiedsoverzicht in de sheet (A) |
 | Tik op de weerpil in B | – | Weer in de sheet; sluit je die, dan terug in B |
 | Een andere sheet opent vanuit B (lagen, weer) | – | Carrousel verborgen zolang die sheet open is, daarna terug in B |
 | Piste kiezen via zoeken, lijst, Vraag de berg, Bewaard of route | C | C (ongewijzigd) |
-| Tik op een lift of plek | Details | Ongewijzigd |
+| Tik op een lift of plek | Details | Ongewijzigd (een open pistekiezer sluit eerst) |
 | Tik op een piste tijdens het kiezen van een routepunt | Genegeerd | Ongewijzigd |
 | Tik op een piste in een buurgebied | Gebied wisselt, dan C | Gebied wisselt, dan B met de pistes van dat gebied |
 | Ander gebied openen | – | Pistekiezer dicht |
@@ -93,7 +93,7 @@ Zie de mockup. Nummers verwijzen naar de mockup.
 - Staat 48 pt boven de startstip, met een lijntje van 1,5 pt naar de stip.
 - Blijft 12 pt van de schermranden en ontwijkt de kolom met kaartknoppen: overlapt het label die kolom in hoogte, dan
   schuift het naar links; het lijntje loopt dan schuin naar de stip.
-- Zonder starthoogte: alleen "{Moeilijkheid}".
+- Zonder hoogteprofiel is het startpunt onbekend: dan geen label; het kaartje toont naam en moeilijkheid.
 - Volgt de kaart bij schuiven en zoomen.
 - `accessibilityHidden`: het kaartje geeft dezelfde informatie.
 
@@ -144,16 +144,20 @@ Zie de mockup. Nummers verwijzen naar de mockup.
 |---|---|
 | `apple/core/entry.ts` | Bron `run-fill` (geojson) met lagen `run-fill-casing` en `run-fill` (lijn) en `run-fill-points` (startstip en kop) boven de pistelagen en onder de labels. Lijnkleur uit de eigenschap `color` van de feature. |
 | `apple/core/golden.test.ts` | Controle dat de bron en de drie lagen in `fullNativeMapStyle` zitten, licht en donker. |
-| `apple/Skikaart/Services/RunFillAnimator.swift` (nieuw) | Pure functie: profielreeks + voortgang → GeoJSON van het gevulde deel, plus de stip aan de kop, hoogte en afgelegde afstand. Houdt rekening met `breaks` (piste uit meerdere stukken). Een klein aansturend object loopt op `CADisplayLink`, is af te breken en meldt het einde. |
-| `apple/Skikaart/State/AppModel+RunPicker.swift` (nieuw) | `RunPickerState` en alle overgangen uit §3.2. |
-| `apple/Skikaart/State/AppModel.swift` | Cache van hoogteprofielen; `handleMapPick(.run)` naar de pistekiezer; `onNavPathChanged` laat de selectie staan zolang de pistekiezer open is; nieuwe velden in `MapSourcesSnapshot` (`runFillJSON`, `runFillRev`). |
-| `apple/Skikaart/Map/SkiMapView.swift` | Synchroniseert `run-fill`; dimt andere pistes zolang er een piste gevuld is (combineert met het kleurfilter, selectie gaat voor); meldt de schermpositie van de startstip bij `regionIsChanging`/`regionDidChange` aan een klein `@Observable`-object. |
+| `apple/Skikaart/Services/RunFillGeometry.swift` (nieuw) | Pure functie: profielreeks + voortgang → gevuld deel, stip aan de kop, hoogte en afgelegde afstand, en de GeoJSON daarvan. Houdt rekening met `breaks` (piste uit meerdere stukken). |
+| `apple/Skikaart/Services/RunFillController.swift` (nieuw) | Speelt de vulling af op `CADisplayLink`, is af te breken en zet elk beeld rechtstreeks in de MapLibre-bron, buiten SwiftUI om. Hoogte en afstand gaan naar een klein `@Observable`-object voor het kaartje. |
+| `apple/Skikaart/Services/RunProfileCache.swift` (nieuw) | Cache van hoogteprofielen per gebied; één berekening per piste; leeg bij gebiedswissel. |
+| `apple/Skikaart/Map/RunEmphasis.swift` (nieuw) | Dekking van de pistelagen: kleurfilter en gekozen piste samen, de gekozen piste gaat voor. |
+| `apple/Skikaart/State/RunPickerState.swift`, `apple/Skikaart/Theme/PisteFormat.swift` (nieuw) | Lijst van de carrousel en de teksten (titel, lengte, hoogte, ondertitels, VoiceOver). |
+| `apple/Skikaart/State/AppModel+RunPicker.swift` (nieuw) | Alle overgangen uit §3.2. |
+| `apple/Skikaart/State/AppModel.swift` | `handleMapPick(.run)` naar de pistekiezer; `onNavPathChanged` laat de selectie staan zolang de pistekiezer open is. |
+| `apple/Skikaart/Map/SkiMapView.swift` | Ontvangt de vulling van `RunFillController`; dimt andere pistes via `RunEmphasis`; meldt de schermpositie van de startstip bij `regionIsChanging`/`regionDidChange` aan `RunPickerAnchor` (`@Observable`). |
 | `apple/Skikaart/Views/RunPickerCarousel.swift` (nieuw) | Carrousel, kaartjes, filtermelding en ✕. |
 | `apple/Skikaart/Views/RunPickerCallout.swift` (nieuw) | Label met lijntje en ontwijken van de kaartknoppen. |
-| `apple/Skikaart/Views/MapScreen.swift` | Pillen (§4.1), callout en carrousel als overlay; ondermarge voor de kaart in B; carrousel verbergen als een sheet open is; bij sluiten van de sheet terug naar B. |
+| `apple/Skikaart/Views/MapScreen.swift`, `MapPillText.swift` (nieuw) | Pillen (§4.1), callout en carrousel als overlay; ondermarge voor de kaart in B; carrousel verbergen als een sheet open is; bij sluiten van de sheet terug naar B. |
 | `apple/Skikaart/Views/RunDetailView.swift` | Profiel uit de cache; ondertitel en tegels (§4.5). |
 | `apple/Skikaart/State/AppModel.swift` (deep links) | Startoptie `pistekiezer` (naast `gebied`, `zoek`, …) voor UI-tests en schermafdrukken. |
-| `apple/SkikaartTests/RunFillAnimatorTests.swift`, `apple/SkikaartTests/RunPickerTests.swift` (nieuw), `apple/SkikaartUITests/SkikaartUITests.swift` | Zie §7. |
+| `apple/SkikaartTests/…Tests.swift` (nieuw, per type hierboven), `apple/SkikaartUITests/SkikaartUITests.swift` | Zie §7. |
 
 ### 5.2 Toestand
 
@@ -165,19 +169,19 @@ struct RunPickerState: Equatable {
 }
 // AppModel
 var runPicker: RunPickerState?          // nil = pistekiezer dicht
-var runProfileCache: [String: ProfileStats]   // sleutel "\(areaId)|\(runKey)", leeg bij gebiedswissel
+let runProfiles: RunProfileCache        // per gebied, leeg bij gebiedswissel
 ```
 
 `selectedKey` op de kaart (`selKey`) blijft de bron voor de gloed en het dimmen en wordt bij elke keuze bijgewerkt.
 
 ### 5.3 Verloop bij een keuze
 
-1. `handleMapPick(.run)` → `openRunPicker(run:)`: lijst opbouwen (§3.3), sheet weg (`isMapSheetPresented = false`,
-   `navPath = []`), selectie zetten.
+1. `handleMapPick(.run)` → `openRunPicker`: lijst opbouwen (§3.3), sheet weg (`isMapSheetPresented = false`;
+   `navPath` blijft staan), selectie zetten.
 2. Camera naar de piste (§4.6).
 3. Profiel uit de cache, of berekenen via `core.profileStatsForRun(runKey:downhill: true, …)` na het laden van de
    hoogtetegels (zoals `RunDetailView` nu doet). Daarna de profielen van de buurkaartjes op de achtergrond.
-4. `RunFillAnimator` speelt af; elke stap zet `runFillJSON` en de meetellende waarden voor het kaartje.
+4. `RunFillController` speelt af; elk beeld gaat rechtstreeks naar de kaartbron, de meetellende waarden naar het kaartje.
 5. Een nieuwe keuze breekt de lopende animatie en lopende berekeningen af (`Task`-annulering).
 
 ### 5.4 Keuzes
@@ -212,10 +216,11 @@ var runProfileCache: [String: ProfileStats]   // sleutel "\(areaId)|\(runKey)", 
 ## 7. Testen
 
 - **Swift Testing**
-  - `RunFillAnimator`: GeoJSON bij voortgang 0, 0,5 en 1; piste met `breaks`; hoogte en afstand bij tussenstanden.
-  - Pistekiezer: openen na een kaarttik, filtergeval met melding, vegen, sluiten (✕, lege tik, gebiedspil), naar C en
-    terug naar B, `onNavPathChanged` houdt de selectie vast, gebiedswissel sluit.
-  - Profielcache: één berekening per piste, leeg na een gebiedswissel.
+  - `RunFillGeometry` en `RunFillController`: GeoJSON bij voortgang 0, 0,5 en 1; piste met `breaks`; hoogte en afstand
+    bij tussenstanden; een nieuwe keuze wint van een lopende animatie.
+  - `RunPickerState`: lijst, filtergeval met melding, één piste, buren. Teksten en de plaatsing van het label.
+  - Profielcache: één berekening per piste, leeg na een gebiedswissel, ook als die midden in een berekening valt.
+  - De overgangen in `AppModel` zelf toetst de XCUITest hieronder, omdat `AppModel` niet los in een unittest te maken is.
 - **Vitest:** `run-fill` en de drie lagen staan in de kaartstijl (licht en donker).
 - **XCUITest** via startoptie `pistekiezer`: carrousel zichtbaar, vegen verandert de gekozen piste, middelste kaartje
   opent de details (`run.routeButton`), omlaag vegen toont de carrousel weer, ✕ sluit hem. Bestaande tests blijven
@@ -227,11 +232,12 @@ var runProfileCache: [String: ProfileStats]   // sleutel "\(areaId)|\(runKey)", 
 
 ## 8. Stappen
 
-Elke stap is los te testen en uit te brengen, op een eigen branch vanaf `main`.
+Elke stap is los te testen en uit te brengen. Alles gebeurt op één branch (`feat/pistekiezer`), met een controlemoment
+(CI, en na stap 1 een TestFlight-build na akkoord) na elke stap.
 
 | Stap | Inhoud | Klaar als |
 |---|---|---|
-| **1. Vulling** | Proef groeiende lijn; `run-fill` in de kaartstijl; `RunFillAnimator`; dimmen; profielcache (ook in `RunDetailView`). Zichtbaar in C voor elke manier van kiezen. | Tests uit §7 voor animator en cache groen; vulling loopt vloeiend op de iPhone. |
+| **1. Vulling** | Proef groeiende lijn; `run-fill` in de kaartstijl; `RunFillGeometry` en `RunFillController`; dimmen; profielcache (ook in `RunDetailView`). Zichtbaar in C voor elke manier van kiezen. | Tests uit §7 voor animator en cache groen; vulling loopt vloeiend op de iPhone. |
 | **2. Pistekiezer** | `RunPickerState` en overgangen; carrousel; label; ✕; kaarttik naar B; sheet omlaag naar B; camera-marges; startoptie en UI-test. | Alle overgangen uit §3.2 werken; UI-test en unittests groen. |
 | **3. Pillen** | Gebiedspil met aantal pistes, weerpil, schikken op smalle schermen. | Schermafdrukken licht en donker kloppen met de mockup. |
 | **4. Detailkop** | Starthoogte in de ondertitel, drie tegels. | Bestaande detail-tests groen; schermafdrukken kloppen. |
