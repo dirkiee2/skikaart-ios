@@ -438,7 +438,7 @@ function fullNativeMapStyleJson(rc: RunConvention, dark = false): string {
       id: "run-fill-casing",
       type: "line",
       source: "run-fill",
-      filter: ["==", ["geometry-type"], "LineString"],
+      filter: ["!=", ["geometry-type"], "Point"],
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
         "line-color": dark ? "rgba(255,255,255,0.6)" : "#ffffff",
@@ -449,7 +449,7 @@ function fullNativeMapStyleJson(rc: RunConvention, dark = false): string {
       id: "run-fill",
       type: "line",
       source: "run-fill",
-      filter: ["==", ["geometry-type"], "LineString"],
+      filter: ["!=", ["geometry-type"], "Point"],
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
         "line-color": ["get", "color"],
@@ -469,9 +469,13 @@ function fullNativeMapStyleJson(rc: RunConvention, dark = false): string {
       },
     },
   ];
-  const runLabelsIdx = mergedLayers.findIndex((l) => (l as { id?: string }).id === "run-labels");
-  if (runLabelsIdx >= 0) {
-    mergedLayers.splice(runLabelsIdx, 0, ...runFillLayers);
+  // Direct onder de eerste labellaag na run-casing, zodat de vulling nooit over piek- of plaatsnamen valt.
+  const afterCasing = mergedLayers.findIndex((l) => (l as { id?: string }).id === "run-casing") + 1;
+  const firstLabelIdx = mergedLayers.findIndex(
+    (l, i) => i >= afterCasing && (l as { type?: string }).type === "symbol",
+  );
+  if (firstLabelIdx >= 0) {
+    mergedLayers.splice(firstLabelIdx, 0, ...runFillLayers);
   } else {
     mergedLayers.push(...runFillLayers);
   }

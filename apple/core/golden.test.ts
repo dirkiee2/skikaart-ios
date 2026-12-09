@@ -282,7 +282,14 @@ describe("SkiCore (kale JavaScriptCore-sandbox & gouden uitkomsten)", () => {
       expect(style.sources["run-fill"].type).toBe("geojson");
       const ids = style.layers.map((l: { id: string }) => l.id);
       const at = (id: string) => ids.indexOf(id);
+      expect(at("run-casing")).toBeGreaterThanOrEqual(0);
       expect(at("run-fill-casing")).toBeGreaterThan(at("run-casing"));
+      for (const l of style.layers.slice(at("run-casing") + 1, at("run-fill-casing"))) {
+        expect(l.type).not.toBe("symbol");
+      }
+      for (const id of ["peaks", "places"]) {
+        if (at(id) >= 0) expect(at("run-fill-points")).toBeLessThan(at(id));
+      }
       expect(at("run-fill")).toBe(at("run-fill-casing") + 1);
       expect(at("run-fill-points")).toBe(at("run-fill") + 1);
       expect(at("run-fill-points")).toBeLessThan(at("run-labels"));
