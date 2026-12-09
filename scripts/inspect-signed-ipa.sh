@@ -30,7 +30,15 @@ for bundle in "$APP" "$WIDGET"; do
     continue
   fi
   ents=$(codesign -d --entitlements - --xml "$bundle" 2>/dev/null || codesign -d --entitlements :- "$bundle" 2>/dev/null || true)
-  if printf '%s' "$ents" | grep -q "$GROUP"; then group="ja"; else group="**nee**"; fail=1; echo "::error::$name mist entitlement $GROUP"; fi
+  if printf '%s' "$ents" | grep -q "$GROUP"; then
+    group="ja"
+  else
+    group="**nee**"
+    fail=1
+    echo "::error::$name mist entitlement $GROUP"
+    echo "Gevonden entitlements voor $name:"
+    printf '%s\n' "$ents"
+  fi
   if [ -f "$bundle/PrivacyInfo.xcprivacy" ]; then manifest="ja"; else manifest="**nee**"; fail=1; echo "::error::$name mist PrivacyInfo.xcprivacy"; fi
   echo "| $name | $group | $manifest |" >> "$SUMMARY"
 done

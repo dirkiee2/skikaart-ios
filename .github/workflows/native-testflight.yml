@@ -103,6 +103,17 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             2>&1 | tail -n 120
 
+          # Met CODE_SIGNING_ALLOWED=NO slaat xcodebuild archive het insluiten van entitlements over.
+          # Door widget en app eerst ad-hoc ("-") met hun .entitlements te ondertekenen, neemt
+          # Cloud Signing in -exportArchive de App Group (group.nl.skikaart.app) wél mee.
+          ARCHIVE_APP="$RUNNER_TEMP/Skikaart.xcarchive/Products/Applications/Skikaart.app"
+          test -f apple/SkikaartWidgetExtension/SkikaartWidgetExtension.entitlements
+          test -f apple/Skikaart/Skikaart.entitlements
+          codesign --entitlements apple/SkikaartWidgetExtension/SkikaartWidgetExtension.entitlements -f -s "-" \
+            "$ARCHIVE_APP/PlugIns/SkikaartWidgetExtension.appex"
+          codesign --entitlements apple/Skikaart/Skikaart.entitlements -f -s "-" \
+            "$ARCHIVE_APP"
+
           # Eerst een ondertekende .ipa met dezelfde distributie-instellingen exporteren en controleren,
           # zodat een build zonder App Group of privacymanifest nooit naar TestFlight gaat.
           INSPECT_PLIST="$RUNNER_TEMP/ExportOptions-inspect.plist"
