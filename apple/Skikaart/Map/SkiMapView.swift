@@ -92,6 +92,7 @@ struct SkiMapView: UIViewRepresentable {
     let sources: MapSourcesSnapshot
     let selectedKey: String?
     let runEmphasis: RunEmphasis
+    let runFill: RunFillController
     let showUserLocation: Bool
     let isPickingRoutePoint: Bool
     let sheetBottomInset: CGFloat
@@ -123,7 +124,9 @@ struct SkiMapView: UIViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onPick: onPick, onEmptyTap: onEmptyTap, onViewportChange: onViewportChange)
+        let coordinator = Coordinator(onPick: onPick, onEmptyTap: onEmptyTap, onViewportChange: onViewportChange)
+        runFill.sink = coordinator
+        return coordinator
     }
 
     func makeUIView(context: Context) -> SkikaartMLNMapView {
@@ -191,6 +194,7 @@ struct SkiMapView: UIViewRepresentable {
 
     func updateUIView(_ mapView: SkikaartMLNMapView, context: Context) {
         let c = context.coordinator
+        runFill.sink = c
         c.onPick = onPick
         c.onEmptyTap = onEmptyTap
         c.onViewportChange = onViewportChange
@@ -254,7 +258,7 @@ struct SkiMapView: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, MLNMapViewDelegate, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject, MLNMapViewDelegate, UIGestureRecognizerDelegate, RunFillSink {
         var onPick: (MapPick) -> Void
         var onEmptyTap: (Double, Double) -> Void
         var onViewportChange: (MapViewport) -> Void
@@ -284,6 +288,16 @@ struct SkiMapView: UIViewRepresentable {
 
         var pendingCameraCommand: CameraCommand?
         var appliedCameraCommandId = -1
+
+        /// Laatste vulling-JSON, opnieuw gezet na een stijlherlaad (de bron is dan weer leeg).
+        private var lastRunFillJSON = RunFillGeometry.emptyGeoJSON
+        weak var runFillMapView: MLNMapView?
+
+        func showRunFill(geoJSON: String) {
+            lastRunFillJSON = geoJSON
+            guard styleReady, let style = runFillMapView?.style else { return }
+            setShape(geoJSON, on: "run-fill", in: style)
+        }
 
         init(
             onPick: @escaping (MapPick) -> Void,
@@ -359,6 +373,8 @@ struct SkiMapView: UIViewRepresentable {
             self.syncSources(style: style)
             self.applySelectionIfNeeded(style: style)
             self.applyRunEmphasisIfNeeded(style: style)
+            self.runFillMapView = mapView
+            self.setShape(self.lastRunFillJSON, on: "run-fill", in: style)
             self.applyPendingCamera(mapView: mapView)
             self.reportViewport(mapView)
         }

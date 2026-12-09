@@ -5,6 +5,7 @@ import UIKit
 struct RunDetailView: View {
     @Bindable var model: AppModel
     let run: RunSummary
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var stats: ProfileStats?
     @State private var steepSegments: [SteepRunSegment] = []
@@ -233,20 +234,22 @@ struct RunDetailView: View {
             featureCount = meta.featureCount
             if let bbox = meta.bounds, bbox.count == 4 {
                 model.fitBounds(bbox, animated: true)
-                _ = await model.dem.preloadTiles(for: bbox, maxConcurrent: 4)
             }
-        } else if let area = model.activeArea {
-            _ = await model.dem.preloadTiles(for: area.b, maxConcurrent: 4)
         }
 
+        let loaded = await model.loadRunProfile(run)
         let elev = model.dem.syncElevationProvider()
-        if let loadedStats = try? await core.profileStatsForRun(runKey: run.key, downhill: true, elevation: elev) {
+        if let loadedStats = loaded {
             stats = loadedStats
             steepSegments = (try? await core.steepRunsForSeries(loadedStats.series)) ?? []
         } else {
             loadFailed = true
         }
         isLoadingStats = false
+
+        if model.runFill.currentKey != run.key {
+            await model.playRunFill(for: run, animated: !reduceMotion)
+        }
 
         if let ep = try? await core.runStartEndpoint(runKey: run.key, elevation: elev) {
             startEndpoint = ep

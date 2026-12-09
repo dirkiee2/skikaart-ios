@@ -212,6 +212,13 @@ public final class AppModel {
     private let weatherStore = WeatherStore()
     public private(set) var core: SkiCore?
 
+    // Pistevulling (stap 1 pistekiezer)
+    public let runFill = RunFillController()
+    public let runProfiles = RunProfileCache()
+    public private(set) var runFillFocusSelKey: String?
+    public private(set) var runFillStart: [Double]?
+    private var runFillRequestKey: String?
+
     // Tabbladen & modale presentatie (iOS 26 Liquid Glass TabView)
     public enum MapSheetKind: String, Identifiable, Sendable {
         case area
@@ -604,6 +611,8 @@ public final class AppModel {
         activeLoadTask?.cancel()
         placesTask?.cancel()
         weatherTask?.cancel()
+        runProfiles.reset(areaId: area.id)
+        clearRunFill()
         rememberRecent(area.id)
         browsePlacesAreaId = nil
         browsePois = []
@@ -1389,6 +1398,44 @@ public final class AppModel {
         sheetDetent = .medium
         navPath = [.run(key: run.key)]
         isMapSheetPresented = true
+    }
+
+    /// Profielstatistieken van een piste (DEM vooraf laden), gedeeld via de cache.
+    public func loadRunProfile(_ run: RunSummary) async -> ProfileStats? {
+        guard let core, let areaId = activeArea?.id else { return nil }
+        return await runProfiles.profile(runKey: run.key, areaId: areaId) { [weak self] in
+            guard let self else { return nil }
+            if let meta = try? await core.runMeta(key: run.key) {
+                if let bbox = meta.bounds, bbox.count == 4 {
+                    _ = await self.dem.preloadTiles(for: bbox, maxConcurrent: 4)
+                }
+            } else if let area = self.activeArea {
+                _ = await self.dem.preloadTiles(for: area.b, maxConcurrent: 4)
+            }
+            let elev = self.dem.syncElevationProvider()
+            return try? await core.profileStatsForRun(runKey: run.key, downhill: true, elevation: elev)
+        }
+    }
+
+    /// Speelt de vulling van een piste af; de laatste aanvraag wint.
+    public func playRunFill(for run: RunSummary, animated: Bool) async {
+        runFillRequestKey = run.key
+        let stats = await loadRunProfile(run)
+        guard runFillRequestKey == run.key else { return }
+        guard let stats, !run.props.isArea else {
+            clearRunFill()
+            return
+        }
+        runFillFocusSelKey = run.props.selKey ?? activeArea.map { "\($0.id)|\(run.key)" } ?? run.key
+        runFillStart = stats.series.points.first
+        runFill.play(key: run.key, series: stats.series, colorHex: run.colorHex, animated: animated)
+    }
+
+    public func clearRunFill() {
+        runFillRequestKey = nil
+        runFillFocusSelKey = nil
+        runFillStart = nil
+        runFill.clear()
     }
 
     public func selectLift(_ lift: LiftSummary) {
@@ -2228,6 +2275,11 @@ public final class AppModel {
             if selectedKey != nil { selectedKey = nil }
             clearProfileCursor()
         }
+        let hasRun = navPath.contains {
+            if case .run = $0 { return true }
+            return false
+        }
+        if !hasRun { clearRunFill() }
         let keepsRoute = navPath.contains {
             if case .route = $0 { return true }
             return false
