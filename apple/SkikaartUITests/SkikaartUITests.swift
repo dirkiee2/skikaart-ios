@@ -436,9 +436,12 @@ final class SkikaartUITests: XCTestCase {
 
         // Veeg naar de volgende piste: de waarde (naam van de gekozen piste) verandert.
         let before = carousel.value as? String ?? ""
+        XCTAssertFalse(before.isEmpty, "Carrousel heeft geen gekozen piste")
+        // Geen drift: de carrousel opent op de gekozen piste en blijft daar even staan.
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertEqual(carousel.value as? String ?? "", before, "Gekozen piste verschoof na het openen")
         carousel.swipeLeft()
-        let changed = NSPredicate { _, _ in (carousel.value as? String ?? "") != before }
-        let expectation = XCTNSPredicateExpectation(predicate: changed, object: nil)
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before), object: carousel)
         XCTAssertEqual(XCTWaiter().wait(for: [expectation], timeout: 10), .completed, "Veeg wisselde de gekozen piste niet")
 
         // Tik op het middelste kaartje: pistedetails.

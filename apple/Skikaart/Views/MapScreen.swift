@@ -202,7 +202,7 @@ struct MapScreen: View {
                 RunPickerCarousel(model: model)
                     .padding(.bottom, 8)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                        if height > 0 { pickerOverlayHeight = height }
+                        if model.isRunPickerVisible, height > 0 { pickerOverlayHeight = height }
                     }
             }
             .sheet(item: sheetBinding) { sheet in

@@ -93,8 +93,14 @@ struct RunPickerCarousel: View {
         }
         .contentMargins(.horizontal, margin, for: .scrollContent)
         .scrollIndicators(.hidden)
-        .scrollTargetBehavior(.viewAligned)
+        .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
         .scrollPosition(id: $scrolledKey, anchor: .center)
+        .onAppear {
+            // De carrousel staat altijd in de boom, dus `scrolledKey` kan oud zijn: begin elke keer bij de gekozen piste.
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) { scrolledKey = picker.selectedKey }
+        }
         .onScrollPhaseChange { _, phase in
             // Pas bij het tot rust komen kiezen, niet bij elke piste die tijdens het vegen voorbijkomt.
             guard phase == .idle, let key = scrolledKey, key != model.runPicker?.selectedKey else { return }
@@ -172,8 +178,7 @@ private struct RunPickerCard: View {
     private var tint: Color { Color(hex: run.colorHex) }
 
     private var strokeColor: Color {
-        let isBlack = run.colorHex.lowercased() == "#15191e"
-        return colorScheme == .dark && isBlack ? Color(hex: "#9aa4b2") : tint
+        return PisteBadge.isBlackPiste(run.colorHex) && colorScheme == .dark ? Color(hex: "#9aa4b2") : tint
     }
 
     var body: some View {

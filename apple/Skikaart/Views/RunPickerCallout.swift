@@ -60,7 +60,7 @@ struct RunPickerCallout: View {
                         start: $0, size: labelSize, screen: screen, avoid: avoid, topLimit: topLimit
                     )
                 }
-                let origin = (isShown ? visibleOrigin : nil) ?? placedOrigin
+                let origin = visibleOrigin ?? placedOrigin
                 if isShown, let start = visibleStart {
                     let top = RunCalloutPlacement.leaderTop(start: start, origin: origin, size: labelSize)
                     Path { path in

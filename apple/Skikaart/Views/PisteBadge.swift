@@ -21,9 +21,14 @@ struct PisteBadge: View {
 
     @Environment(\.colorScheme) private var colorScheme
 
-    private var isDarkBlackBadge: Bool {
+    /// Zwarte pistes (in donkere modus krijgen ze een lichte rand of badge-omlijsting).
+    static func isBlackPiste(_ colorHex: String) -> Bool {
         let lower = colorHex.lowercased()
-        return colorScheme == .dark && (lower == "#15191e" || lower == "#1f242c" || lower == "#000000")
+        return lower == "#15191e" || lower == "#1f242c" || lower == "#000000"
+    }
+
+    private var isDarkBlackBadge: Bool {
+        colorScheme == .dark && Self.isBlackPiste(colorHex)
     }
 
     var body: some View {
