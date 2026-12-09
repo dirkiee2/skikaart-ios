@@ -750,6 +750,8 @@ public final class AppModel {
     }
 
     public func closeArea() {
+        if runPicker != nil { closeRunPicker() }
+        clearRunFill()
         activeLoadTask?.cancel()
         placesTask?.cancel()
         weatherTask?.cancel()
@@ -1430,6 +1432,12 @@ public final class AppModel {
     /// Speelt de vulling van een piste af; de laatste aanvraag wint.
     public func playRunFill(for run: RunSummary, animated: Bool) async {
         runFillRequestKey = run.key
+        // Nieuwe keuze: de oude vulling stopt meteen en de nieuwe piste wordt al benadrukt terwijl het profiel laadt.
+        if runFill.currentKey != run.key {
+            runFill.clear()
+            runFillStart = nil
+        }
+        runFillFocusSelKey = run.props.selKey ?? activeArea.map { "\($0.id)|\(run.key)" } ?? run.key
         let stats = await loadRunProfile(run)
         guard runFillRequestKey == run.key else { return }
         guard let stats, !run.props.isArea,

@@ -237,7 +237,7 @@ private struct RunPickerCard: View {
 
     @ViewBuilder
     private var subtitle: some View {
-        if isSelected, progress.isPlaying, let altitude = progress.altitude, let distance = progress.distance {
+        if isSelected, progress.isPlaying, progress.key == run.key, let altitude = progress.altitude, let distance = progress.distance {
             let label = Font.system(size: 10, weight: .bold)
             let value = Font.system(size: 14, weight: .semibold).monospacedDigit()
             Text("\(Text(PisteFormat.altitude(altitude)).font(value)) \(Text("HOOGTE").font(label)) · \(Text(PisteFormat.length(distance)).font(value)) \(Text("AFSTAND").font(label))")

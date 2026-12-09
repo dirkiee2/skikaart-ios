@@ -8,6 +8,8 @@ struct MapScreen: View {
     @State private var pickerOverlayHeight: CGFloat = 172
     /// Frame van de kaartknoppen in schermcoördinaten, zodat het label bij de start ze ontwijkt.
     @State private var controlsFrame: CGRect = .zero
+    /// Frame van de pillen linksboven in schermcoördinaten; de camerapassing houdt er rekening mee.
+    @State private var pillsFrame: CGRect = .zero
 
     var body: some View {
         GeometryReader { proxy in
@@ -30,7 +32,7 @@ struct MapScreen: View {
                     showUserLocation: model.location.showsUserLocation || model.track.isRecording,
                     isPickingRoutePoint: model.routeDraft.mapPickActive,
                     sheetBottomInset: bottomInset,
-                    cameraTopInset: model.isRunPickerVisible ? 200 : 68,
+                    cameraTopInset: model.isRunPickerVisible ? max(200, pillsFrame.maxY + RunCalloutPlacement.gap + 56) : 68,
                     cameraCommand: model.cameraCommand,
                     onPick: { pick in
                         model.handleMapPick(pick)
@@ -65,7 +67,7 @@ struct MapScreen: View {
                 }
             }
             .overlay(alignment: .topLeading) {
-                GlassEffectContainer(spacing: 8) {
+                GlassEffectContainer(spacing: 4) {
                     VStack(alignment: .leading, spacing: 8) {
                         // Gebieds- en weerpil: naast elkaar, anders onder elkaar.
                         if !model.isMapSheetPresented, model.activeArea != nil || model.activeWeather != nil {
@@ -145,6 +147,7 @@ struct MapScreen: View {
                 .padding(.top, 10)
                 .padding(.leading, 12)
                 .padding(.trailing, 76)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { pillsFrame = $0 }
             }
             .overlay(alignment: .topTrailing) {
                 MapControlsView(
@@ -172,7 +175,7 @@ struct MapScreen: View {
             .overlay {
                 if model.isRunPickerVisible,
                    let picker = model.runPicker,
-                   model.runFill.currentKey == picker.selectedKey,
+                   model.runFill.progress.key == picker.selectedKey,
                    let run = model.runs.first(where: { $0.key == picker.selectedKey }) {
                     RunPickerCallout(
                         run: run,
@@ -255,6 +258,7 @@ struct MapScreen: View {
     private var weatherPill: some View {
         if let weather = model.activeWeather {
             let temperature = MapPillText.temperature(weather.summit.temperatureC)
+            let condition = WMOWeather.label(for: weather.summit.weatherCode)
             let subtitle = MapPillText.weatherSubtitle(summitElevation: weather.summitElevation)
             Button {
                 model.openWeather()
@@ -284,7 +288,7 @@ struct MapScreen: View {
             .glassEffect(.regular.interactive(), in: .capsule)
             .glassEffectID("weatherPill", in: mapBannerNamespace)
             .glassEffectTransition(.materialize)
-            .accessibilityLabel(subtitle.map { "Weer op de top: \(temperature), \($0)" } ?? "Weer op de top: \(temperature)")
+            .accessibilityLabel(subtitle.map { "Weer op de top: \(condition), \(temperature), \($0)" } ?? "Weer op de top: \(condition), \(temperature)")
             .accessibilityIdentifier("map.weatherPill")
         }
     }

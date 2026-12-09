@@ -45,6 +45,7 @@ struct RunFillControllerTests {
         #expect(!sink.received[0].contains("\"head\""))
         #expect(c.progress.isPlaying == false)
         #expect(c.progress.altitude == 1700)
+        #expect(c.progress.key == "a")
     }
 
     @Test func animatedPlayAdvances() {
@@ -84,5 +85,6 @@ struct RunFillControllerTests {
         c.clear()
         #expect(sink.received.last == RunFillGeometry.emptyGeoJSON)
         #expect(c.currentKey == nil)
+        #expect(c.progress.key == nil)
     }
 }

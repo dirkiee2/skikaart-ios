@@ -47,6 +47,8 @@ extension AppModel {
             .compactMap { key in runs.first { $0.key == key } }
         runPickerPrefetchTask?.cancel()
         runPickerPrefetchTask = Task { @MainActor [weak self] in
+            // Eerst de gekozen piste (deelt de lopende laadtaak), dan pas de buren.
+            _ = await self?.loadRunProfile(run)
             for neighbour in neighbours {
                 if Task.isCancelled { return }
                 _ = await self?.loadRunProfile(neighbour)
@@ -101,6 +103,7 @@ extension AppModel {
     /// Alleen door de detent-binding aangeroepen bij een gebruikersveeg.
     public func userChangedSheetDetent(_ detent: PresentationDetent) {
         if detent == .height(152), activeMapSheet == .area, let run = runInNavPathTop() {
+            sheetDetent = detent
             openRunPicker(run, replayFill: false)
         } else {
             sheetDetent = detent

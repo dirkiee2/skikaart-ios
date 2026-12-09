@@ -198,8 +198,8 @@ struct RunDetailView: View {
 
             if let stats {
                 Section("Hoogte en helling") {
-                    LabeledContent("Top", value: "\(Int(stats.top.rounded())) m")
-                    LabeledContent("Dal", value: "\(Int(stats.bottom.rounded())) m")
+                    LabeledContent("Top", value: PisteFormat.altitude(stats.top))
+                    LabeledContent("Dal", value: PisteFormat.altitude(stats.bottom))
                     LabeledContent("Gemiddelde helling", value: "\(Int(stats.avgGradient.rounded()))%")
                     LabeledContent("Steiler dan 30%", value: "\(Int(stats.steepShare.rounded()))%")
                 }

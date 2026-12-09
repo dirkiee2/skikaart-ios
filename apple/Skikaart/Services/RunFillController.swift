@@ -52,6 +52,7 @@ public final class RunFillProgress {
     public internal(set) var isPlaying = false
     public internal(set) var altitude: Double?
     public internal(set) var distance: Double?
+    public internal(set) var key: String?
 
     public init() {}
 }
@@ -76,6 +77,7 @@ public final class RunFillController {
         driver.stop()
         startTime = nil
         currentKey = key
+        progress.key = key
 
         guard animated, RunFillGeometry.frame(series: series, progress: 0) != nil else {
             show(series: series, progressValue: 1, colorHex: colorHex)
@@ -101,6 +103,7 @@ public final class RunFillController {
         driver.stop()
         startTime = nil
         currentKey = nil
+        progress.key = nil
         progress.isPlaying = false
         progress.altitude = nil
         progress.distance = nil
