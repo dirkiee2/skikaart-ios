@@ -47,25 +47,35 @@ struct RunPickerCallout: View {
             let screen = proxy.size
             ZStack(alignment: .topLeading) {
                 Color.clear
-                if let start = anchor.startPoint, CGRect(origin: .zero, size: screen).contains(start) {
-                    let topLimit = proxy.safeAreaInsets.top + RunCalloutPlacement.edge
-                    let origin = RunCalloutPlacement.origin(
-                        start: start, size: labelSize, screen: screen, avoid: avoid, topLimit: topLimit
+                let visibleStart = anchor.startPoint.flatMap {
+                    CGRect(origin: .zero, size: screen).contains($0) ? $0 : nil
+                }
+                let topLimit = proxy.safeAreaInsets.top + RunCalloutPlacement.edge
+                let origin = visibleStart.map {
+                    RunCalloutPlacement.origin(
+                        start: $0, size: labelSize, screen: screen, avoid: avoid, topLimit: topLimit
                     )
+                } ?? .zero
+                if let start = visibleStart {
                     let top = RunCalloutPlacement.leaderTop(start: start, origin: origin, size: labelSize)
                     Path { path in
                         path.move(to: top)
                         path.addLine(to: start)
                     }
                     .stroke(.primary.opacity(0.6), lineWidth: 1.5)
+                }
 
-                    GlassEffectContainer {
-                        label(maxWidth: RunCalloutPlacement.maxWidth(screen: screen, avoid: avoid))
+                // De container blijft staan; alleen het glas komt en gaat (zo werkt .materialize).
+                // Een vaste breedte geeft de inhoud een echte limiet: het label krimpt om de inhoud
+                // heen en de titel kapt af op die breedte.
+                GlassEffectContainer {
+                    if visibleStart != nil {
+                        label
                             .onGeometryChange(for: CGSize.self) { $0.size } action: { labelSize = $0 }
                     }
-                    .fixedSize()
-                    .offset(x: origin.x, y: origin.y)
                 }
+                .frame(width: RunCalloutPlacement.maxWidth(screen: screen, avoid: avoid), alignment: .leading)
+                .offset(x: origin.x, y: origin.y)
             }
             .frame(width: screen.width, height: screen.height, alignment: .topLeading)
         }
@@ -74,7 +84,7 @@ struct RunPickerCallout: View {
         .accessibilityHidden(true)
     }
 
-    private func label(maxWidth: CGFloat) -> some View {
+    private var label: some View {
         HStack(spacing: 8) {
             PisteBadge(
                 label: run.props.ref.isEmpty ? run.props.label : run.props.ref,
@@ -98,7 +108,6 @@ struct RunPickerCallout: View {
         .padding(.leading, 10)
         .padding(.trailing, 16)
         .padding(.vertical, 8)
-        .frame(maxWidth: maxWidth)
         .fixedSize(horizontal: false, vertical: true)
         .glassEffect(.regular, in: .capsule)
         .glassEffectTransition(.materialize)

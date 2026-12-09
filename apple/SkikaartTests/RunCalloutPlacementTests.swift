@@ -67,6 +67,6 @@ struct RunCalloutPlacementTests {
         let frame = CGRect(origin: origin, size: size)
         #expect(frame.minX >= 12 && frame.maxX <= 378)
         #expect(frame.minY >= 71)
-        #expect(!frame.intersects(avoid.insetBy(dx: -10, dy: -10)))
+        #expect(frame.maxX <= avoid.minX - RunCalloutPlacement.avoidMargin)
     }
 }
