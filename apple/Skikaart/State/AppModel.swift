@@ -219,6 +219,10 @@ public final class AppModel {
     public private(set) var runFillStart: [Double]?
     private var runFillRequestKey: String?
 
+    // Pistekiezer (stand B); functies in AppModel+RunPicker.swift
+    public var runPicker: RunPickerState?
+    @ObservationIgnored var runPickerPrefetchTask: Task<Void, Never>?
+
     // Tabbladen & modale presentatie (iOS 26 Liquid Glass TabView)
     public enum MapSheetKind: String, Identifiable, Sendable {
         case area
@@ -613,6 +617,11 @@ public final class AppModel {
         weatherTask?.cancel()
         runProfiles.reset(areaId: area.id)
         clearRunFill()
+        if runPicker != nil {
+            runPicker = nil
+            runPickerPrefetchTask?.cancel()
+            runPickerPrefetchTask = nil
+        }
         rememberRecent(area.id)
         browsePlacesAreaId = nil
         browsePois = []
@@ -2268,12 +2277,15 @@ public final class AppModel {
     }
 
     public func onNavPathChanged() {
+        if navPath.isEmpty, runPicker != nil, activeMapSheet == .area {
+            closeRunPicker()
+        }
         let keepsSelection = navPath.contains {
             if case .run = $0 { return true }
             if case .lift = $0 { return true }
             return false
         }
-        if !keepsSelection {
+        if !keepsSelection, runPicker == nil {
             if selectedKey != nil { selectedKey = nil }
             clearProfileCursor()
         }
@@ -2281,7 +2293,7 @@ public final class AppModel {
             if case .run = $0 { return true }
             return false
         }
-        if !hasRun { clearRunFill() }
+        if !hasRun, runPicker == nil { clearRunFill() }
         let keepsRoute = navPath.contains {
             if case .route = $0 { return true }
             return false
@@ -2308,15 +2320,16 @@ public final class AppModel {
                 Task { [weak self] in
                     await self?.activeLoadTask?.value
                     if let match = self?.runs.first(where: { $0.key == group || $0.props.group == group }) {
-                        self?.selectRun(match)
+                        self?.openRunPicker(match, replayFill: true)
                     }
                 }
                 return
             }
             if let match = runs.first(where: { $0.key == group || $0.props.group == group }) {
-                selectRun(match)
+                openRunPicker(match, replayFill: true)
             }
         case let .lift(areaId, id):
+            if runPicker != nil { closeRunPicker() }
             if !areaId.isEmpty, areaId != activeArea?.id, let other = areasById[areaId] {
                 openArea(other, fitCamera: false)
                 Task { [weak self] in
@@ -2331,6 +2344,7 @@ public final class AppModel {
                 selectLift(match)
             }
         case let .poi(areaId, id):
+            if runPicker != nil { closeRunPicker() }
             if let match = poi(byId: id) {
                 selectPoi(match)
                 return
@@ -2419,6 +2433,11 @@ public final class AppModel {
                         let key = parts[3].removingPercentEncoding ?? parts[3]
                         if let run = runs.first(where: { $0.key == key || $0.props.ref == key }) {
                             selectRun(run)
+                        }
+                    } else if sub == "pistekiezer", parts.count >= 4 {
+                        let key = parts[3].removingPercentEncoding ?? parts[3]
+                        if let run = runs.first(where: { $0.key == key || $0.props.ref == key }) {
+                            openRunPicker(run, replayFill: true)
                         }
                     } else if sub == "vlucht", parts.count >= 4 {
                         let key = parts[3].removingPercentEncoding ?? parts[3]
