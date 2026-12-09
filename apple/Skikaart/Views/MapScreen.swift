@@ -18,7 +18,7 @@ struct MapScreen: View {
                     isDarkMode: model.isDarkMode,
                     sources: model.mapSources,
                     selectedKey: model.selectedKey,
-                    colorFilterHex: model.colorFilterHex,
+                    runEmphasis: RunEmphasis(colorHex: model.colorFilterHex),
                     showUserLocation: model.location.showsUserLocation || model.track.isRecording,
                     isPickingRoutePoint: model.routeDraft.mapPickActive,
                     sheetBottomInset: bottomInset,

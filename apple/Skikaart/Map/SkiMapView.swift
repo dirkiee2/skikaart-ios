@@ -91,7 +91,7 @@ struct SkiMapView: UIViewRepresentable {
     let isDarkMode: Bool
     let sources: MapSourcesSnapshot
     let selectedKey: String?
-    let colorFilterHex: String?
+    let runEmphasis: RunEmphasis
     let showUserLocation: Bool
     let isPickingRoutePoint: Bool
     let sheetBottomInset: CGFloat
@@ -159,7 +159,7 @@ struct SkiMapView: UIViewRepresentable {
         coordinator.isDarkMode = isDarkMode
         coordinator.pendingSources = sources
         coordinator.pendingSelectedKey = selectedKey
-        coordinator.pendingColorFilterHex = colorFilterHex
+        coordinator.pendingRunEmphasis = runEmphasis
         coordinator.pendingCameraCommand = cameraCommand
         coordinator.sheetBottomInset = sheetBottomInset
 
@@ -223,7 +223,7 @@ struct SkiMapView: UIViewRepresentable {
             c.appliedCursorRev = -1
             c.pendingSources = sources
             c.pendingSelectedKey = selectedKey
-            c.pendingColorFilterHex = colorFilterHex
+            c.pendingRunEmphasis = runEmphasis
             c.pendingCameraCommand = cameraCommand
             if let styleURL = Self.writeStyleFile(styleJSON, revision: styleRevision) {
                 mapView.styleURL = styleURL
@@ -235,7 +235,7 @@ struct SkiMapView: UIViewRepresentable {
 
         c.pendingSources = sources
         c.pendingSelectedKey = selectedKey
-        c.pendingColorFilterHex = colorFilterHex
+        c.pendingRunEmphasis = runEmphasis
         if let cmd = cameraCommand, cmd.id != c.appliedCameraCommandId {
             c.pendingCameraCommand = cmd
         }
@@ -248,7 +248,7 @@ struct SkiMapView: UIViewRepresentable {
         if c.styleReady, let style = mapView.style {
             c.syncSources(style: style)
             c.applySelectionIfNeeded(style: style)
-            c.applyColorFilterIfNeeded(style: style)
+            c.applyRunEmphasisIfNeeded(style: style)
             c.applyPendingCamera(mapView: mapView)
         }
     }
@@ -279,8 +279,8 @@ struct SkiMapView: UIViewRepresentable {
         var pendingSelectedKey: String?
         var appliedSelectedKey: String? = "__uninitialized__"
 
-        var pendingColorFilterHex: String?
-        var appliedColorFilterHex: String? = "__uninitialized__"
+        var pendingRunEmphasis = RunEmphasis()
+        var appliedRunEmphasis: RunEmphasis? = nil
 
         var pendingCameraCommand: CameraCommand?
         var appliedCameraCommandId = -1
@@ -355,10 +355,10 @@ struct SkiMapView: UIViewRepresentable {
             self.appliedFamilyRev = -1
             self.appliedCursorRev = -1
             self.appliedSelectedKey = "__uninitialized__"
-            self.appliedColorFilterHex = "__uninitialized__"
+            self.appliedRunEmphasis = nil
             self.syncSources(style: style)
             self.applySelectionIfNeeded(style: style)
-            self.applyColorFilterIfNeeded(style: style)
+            self.applyRunEmphasisIfNeeded(style: style)
             self.applyPendingCamera(mapView: mapView)
             self.reportViewport(mapView)
         }
@@ -410,26 +410,27 @@ struct SkiMapView: UIViewRepresentable {
             (style.layer(withIdentifier: "lift-selected-glow") as? MLNVectorStyleLayer)?.predicate = pred
         }
 
-        func applyColorFilterIfNeeded(style: MLNStyle) {
-            guard appliedColorFilterHex != pendingColorFilterHex else { return }
-            appliedColorFilterHex = pendingColorFilterHex
+        func applyRunEmphasisIfNeeded(style: MLNStyle) {
+            guard appliedRunEmphasis != pendingRunEmphasis else { return }
+            appliedRunEmphasis = pendingRunEmphasis
 
-            let layers: [(id: String, active: Double, dim: Double, normal: Double)] = [
-                ("run-lines", 1.0, 0.16, 1.0),
-                ("run-lines-dashed", 1.0, 0.16, 1.0),
-                ("run-lines-tour", 0.95, 0.12, 0.7),
-                ("run-areas", 0.2, 0.04, 0.13),
-                ("run-casing", 0.95, 0.25, 0.9),
-                ("run-labels", 1.0, 0.18, 1.0),
+            let layers: [(id: String, active: Double, dim: Double, focusDim: Double, normal: Double)] = [
+                ("run-lines", 1.0, 0.16, 0.3, 1.0),
+                ("run-lines-dashed", 1.0, 0.16, 0.3, 1.0),
+                ("run-lines-tour", 0.95, 0.12, 0.25, 0.7),
+                ("run-areas", 0.2, 0.04, 0.05, 0.13),
+                ("run-casing", 0.95, 0.25, 0.3, 0.9),
+                ("run-labels", 1.0, 0.18, 0.35, 1.0),
             ]
             for item in layers {
+                let value = pendingRunEmphasis.opacityExpression(
+                    active: item.active, dim: item.dim, focusDim: item.focusDim, normal: item.normal
+                )
                 let expr: NSExpression
-                if let hex = pendingColorFilterHex {
-                    let eqExpr: [Any] = ["==", ["get", "color"], hex]
-                    let caseExpr: [Any] = ["case", eqExpr, item.active, item.dim]
-                    expr = NSExpression(mglJSONObject: caseExpr)
+                if let number = value as? Double {
+                    expr = NSExpression(forConstantValue: number)
                 } else {
-                    expr = NSExpression(forConstantValue: item.normal)
+                    expr = NSExpression(mglJSONObject: value)
                 }
                 if let line = style.layer(withIdentifier: item.id) as? MLNLineStyleLayer {
                     line.lineOpacity = expr
