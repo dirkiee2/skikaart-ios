@@ -1450,6 +1450,7 @@ public final class AppModel {
     }
 
     public func selectLift(_ lift: LiftSummary) {
+        if runPicker != nil { closeRunPicker() }
         isSearchActive = false
         searchQuery = ""
         selectedKey = lift.props.selKey ?? activeArea.map { "\($0.id)|\(lift.id)" } ?? lift.id
@@ -1463,6 +1464,7 @@ public final class AppModel {
     }
 
     public func selectPoi(_ poi: Poi) {
+        if runPicker != nil { closeRunPicker() }
         isSearchActive = false
         searchQuery = ""
         selectedKey = nil
@@ -1505,6 +1507,7 @@ public final class AppModel {
     // MARK: - Routeplanner
 
     public func openRoute(to: RouteEndpoint? = nil, from: RouteEndpoint? = nil) {
+        if runPicker != nil { closeRunPicker() }
         isSearchActive = false
         selectedKey = nil
         clearProfileCursor()
@@ -2316,7 +2319,7 @@ public final class AppModel {
             issueCamera(.flyTo(lon: lon, lat: lat, zoom: 8.5, animated: true))
         case let .run(areaId, group):
             if !areaId.isEmpty, areaId != activeArea?.id, let other = areasById[areaId] {
-                openArea(other, fitCamera: false)
+                openArea(other, fitCamera: false, presentSheet: false)
                 Task { [weak self] in
                     await self?.activeLoadTask?.value
                     if let match = self?.runs.first(where: { $0.key == group || $0.props.group == group }) {
@@ -2329,7 +2332,6 @@ public final class AppModel {
                 openRunPicker(match, replayFill: true)
             }
         case let .lift(areaId, id):
-            if runPicker != nil { closeRunPicker() }
             if !areaId.isEmpty, areaId != activeArea?.id, let other = areasById[areaId] {
                 openArea(other, fitCamera: false)
                 Task { [weak self] in
@@ -2344,7 +2346,6 @@ public final class AppModel {
                 selectLift(match)
             }
         case let .poi(areaId, id):
-            if runPicker != nil { closeRunPicker() }
             if let match = poi(byId: id) {
                 selectPoi(match)
                 return

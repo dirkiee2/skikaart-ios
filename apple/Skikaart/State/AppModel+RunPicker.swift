@@ -22,16 +22,22 @@ extension AppModel {
         selectedKey = run.props.selKey ?? activeArea.map { "\($0.id)|\(run.key)" } ?? run.key
         selectedTab = .map
         isMapSheetPresented = false
+        if navPath.contains(where: { if case .route = $0 { return true } else { return false } }) {
+            clearRouteOverlay()
+        }
 
         let animated = !UIAccessibility.isReduceMotionEnabled
         let needsFill = replayFill || runFill.currentKey != run.key
         Task { @MainActor [weak self] in
             guard let self else { return }
+            guard self.runPicker?.selectedKey == run.key else { return }
             if let core = self.core,
                let meta = try? await core.runMeta(key: run.key),
                let bbox = meta.bounds, bbox.count == 4 {
+                guard self.runPicker?.selectedKey == run.key else { return }
                 self.fitBounds(bbox, animated: animated)
             }
+            guard self.runPicker?.selectedKey == run.key else { return }
             if needsFill {
                 await self.playRunFill(for: run, animated: animated)
             }
@@ -85,7 +91,7 @@ extension AppModel {
 
     /// Alleen door de sheet-binding aangeroepen als de gebruiker de sheet wegveegt.
     public func mapSheetSwipedAway() {
-        if let run = runInNavPathTop() {
+        if activeMapSheet == .area, let run = runInNavPathTop() {
             openRunPicker(run, replayFill: false)
         } else {
             activeMapSheet = nil
@@ -94,7 +100,7 @@ extension AppModel {
 
     /// Alleen door de detent-binding aangeroepen bij een gebruikersveeg.
     public func userChangedSheetDetent(_ detent: PresentationDetent) {
-        if detent == .height(152), let run = runInNavPathTop() {
+        if detent == .height(152), activeMapSheet == .area, let run = runInNavPathTop() {
             openRunPicker(run, replayFill: false)
         } else {
             sheetDetent = detent
