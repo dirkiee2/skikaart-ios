@@ -7,17 +7,10 @@ struct RunPickerCarousel: View {
     @Bindable var model: AppModel
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var scrolledKey: String?
-    @State private var containerWidth: CGFloat = 390
 
     static let cardWidth: CGFloat = 260
     static let cardMinHeight: CGFloat = 104
     static let cardSpacing: CGFloat = 10
-
-    init(model: AppModel) {
-        self.model = model
-        _scrolledKey = State(initialValue: model.runPicker?.selectedKey)
-    }
 
     private var isVisible: Bool { model.isRunPickerVisible }
 
@@ -27,7 +20,7 @@ struct RunPickerCarousel: View {
                 VStack(spacing: 8) {
                     if isVisible, let picker = model.runPicker {
                         topRow(picker)
-                        carousel(picker)
+                        RunPickerStrip(model: model, picker: picker)
                     }
                 }
             }
@@ -68,14 +61,29 @@ struct RunPickerCarousel: View {
         }
         .padding(.horizontal, 16)
     }
+}
 
-    // MARK: - Carrousel
+/// De kaartjes zelf. Staat alleen in de boom zolang de kiezer zichtbaar is, zodat de scrollpositie
+/// bij elke keer openen begint bij de gekozen piste en nooit de vorige sessie meeneemt.
+private struct RunPickerStrip: View {
+    @Bindable var model: AppModel
+    let picker: RunPickerState
 
-    private func carousel(_ picker: RunPickerState) -> some View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var scrolledKey: String?
+    @State private var containerWidth: CGFloat = 390
+
+    init(model: AppModel, picker: RunPickerState) {
+        self.model = model
+        self.picker = picker
+        _scrolledKey = State(initialValue: picker.selectedKey)
+    }
+
+    var body: some View {
         let byKey = Dictionary(model.runs.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
-        let margin = max(0, (containerWidth - Self.cardWidth) / 2)
+        let margin = max(0, (containerWidth - RunPickerCarousel.cardWidth) / 2)
         return ScrollView(.horizontal) {
-            LazyHStack(spacing: Self.cardSpacing) {
+            LazyHStack(spacing: RunPickerCarousel.cardSpacing) {
                 ForEach(picker.keys, id: \.self) { key in
                     if let run = byKey[key] {
                         RunPickerCard(
@@ -98,12 +106,6 @@ struct RunPickerCarousel: View {
         .scrollClipDisabled()
         .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
         .scrollPosition(id: $scrolledKey, anchor: .center)
-        .onAppear {
-            // De carrousel staat altijd in de boom, dus `scrolledKey` kan oud zijn: begin elke keer bij de gekozen piste.
-            var instant = Transaction()
-            instant.disablesAnimations = true
-            withTransaction(instant) { scrolledKey = picker.selectedKey }
-        }
         .onScrollPhaseChange { _, phase in
             // Pas bij het tot rust komen kiezen, niet bij elke piste die tijdens het vegen voorbijkomt.
             guard phase == .idle, let key = scrolledKey, key != model.runPicker?.selectedKey else { return }
