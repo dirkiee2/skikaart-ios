@@ -2332,13 +2332,13 @@ public final class AppModel {
                 Task { [weak self] in
                     await self?.activeLoadTask?.value
                     if let match = self?.runs.first(where: { $0.key == group || $0.props.group == group }) {
-                        self?.openRunPicker(match, replayFill: true)
+                        self?.openRunPicker(match, replayFill: true, recenter: true)
                     }
                 }
                 return
             }
             if let match = runs.first(where: { $0.key == group || $0.props.group == group }) {
-                openRunPicker(match, replayFill: true)
+                openRunPicker(match, replayFill: true, recenter: true)
             }
         case let .lift(areaId, id):
             if !areaId.isEmpty, areaId != activeArea?.id, let other = areasById[areaId] {

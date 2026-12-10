@@ -7,15 +7,22 @@ extension AppModel {
     public var isRunPickerVisible: Bool { runPicker != nil && activeMapSheet == nil }
 
     /// Opent de pistekiezer voor `run`, of kiest hem als de kiezer al open is.
-    public func openRunPicker(_ run: RunSummary, replayFill: Bool) {
-        if runPicker?.select(run.key) != true {
+    /// Met `recenter` (een tik op de kaart) worden de kaartjes opnieuw rond `run` gelegd;
+    /// vegen, een tik op een kaartje en terugkomen uit de details houden de volgorde vast.
+    public func openRunPicker(_ run: RunSummary, replayFill: Bool, recenter: Bool = false) {
+        if recenter || runPicker?.select(run.key) != true {
             let notice = RunPickerState.filterNotice(
                 colorLabel: activeComposition.first { $0.color == colorFilterHex }?.label,
                 skied: skiedRunFilter)
+            // Een middelpunt van (0, 0) betekent: geen geometrie, dus geen positie.
+            let positions = Dictionary(
+                runs.filter { $0.midpoint.count >= 2 && ($0.midpoint[0] != 0 || $0.midpoint[1] != 0) }
+                    .map { ($0.key, $0.midpoint) },
+                uniquingKeysWith: { first, _ in first })
             runPicker = RunPickerState.make(
                 tapped: run.key,
                 filtered: filteredRuns.map(\.key),
-                all: runs.map(\.key),
+                positions: positions,
                 filterNotice: notice)
         }
         isSearchActive = false
