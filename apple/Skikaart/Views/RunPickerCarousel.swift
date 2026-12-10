@@ -125,7 +125,8 @@ struct RunPickerCarousel: View {
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier("picker.carousel")
         .accessibilityLabel(accessibilityLabel(picker, byKey: byKey))
-        .accessibilityValue(byKey[picker.selectedKey]?.displayTitle ?? "")
+        // Het kaartje dat in het midden staat; in rust is dat de gekozen piste.
+        .accessibilityValue(byKey[scrolledKey ?? picker.selectedKey]?.displayTitle ?? "")
         .accessibilityAdjustableAction { direction in
             guard let index = picker.keys.firstIndex(of: picker.selectedKey) else { return }
             switch direction {

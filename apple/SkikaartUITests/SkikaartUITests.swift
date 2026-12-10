@@ -495,4 +495,43 @@ final class SkikaartUITests: XCTestCase {
         XCTAssertEqual(carousel.value as? String ?? "", first, "Kiezer sprong terug naar de vorige piste")
         capture("14-pistekiezer-opnieuw", app: app)
     }
+
+    // MARK: - 15. Pistekiezer: na sluiten een andere piste openen zonder het gebied te herladen
+
+    @MainActor
+    func test15_pistekiezerNaSluitenAnderePisteInBeeld() {
+        let app = launchApp(start: "gebied/7c2f2690d339/pistekiezer/26")
+        let carousel = app.descendants(matching: .any).matching(identifier: "picker.carousel").firstMatch
+        XCTAssertTrue(carousel.waitForExistence(timeout: 25), "Pistekiezer verscheen niet")
+        let piste26 = carousel.value as? String ?? ""
+        XCTAssertFalse(piste26.isEmpty, "Carrousel heeft geen gekozen piste")
+
+        // Veeg naar een andere piste en sluit de kiezer daar.
+        carousel.swipeLeft()
+        let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", piste26), object: carousel)
+        XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 10), .completed, "Veeg wisselde de gekozen piste niet")
+        let previous = carousel.value as? String ?? ""
+        app.buttons["picker.closeButton"].tap()
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: carousel)
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "Pistekiezer sloot niet met de sluitknop")
+
+        // Open piste 26 via zoeken (geen herladen van het gebied) en sleep de details omlaag: de kiezer opent.
+        tapTab(["Zoeken", "Search"], in: app)
+        typeInSystemSearch("26", in: app)
+        tapWhenReady(app.buttons["search.run.26"].firstMatch, in: app, timeout: 15)
+        XCTAssertTrue(app.buttons["run.routeButton"].waitForExistence(timeout: 15), "Pistedetails openden niet")
+        let sheetBar = app.navigationBars.firstMatch
+        XCTAssertTrue(sheetBar.waitForExistence(timeout: 5), "Navigatiebalk van de details ontbreekt")
+        let grab = sheetBar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97))
+        grab.press(forDuration: 0.1, thenDragTo: bottom, withVelocity: .default, thenHoldForDuration: 0)
+        XCTAssertTrue(carousel.waitForExistence(timeout: 10), "Pistekiezer verscheen niet na het wegvegen van de details")
+
+        // Het kaartje in het midden moet 26 zijn, niet de piste van de vorige keer.
+        Thread.sleep(forTimeInterval: 2)
+        capture("15-pistekiezer-na-sluiten", app: app)
+        XCTAssertEqual(
+            carousel.value as? String ?? "", piste26,
+            "Kiezer toonde \(carousel.value as? String ?? "?") in plaats van \(piste26) (vorige keer: \(previous))")
+    }
 }
