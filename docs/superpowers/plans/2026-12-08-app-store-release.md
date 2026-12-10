@@ -4,7 +4,7 @@
 
 **Goal:** De Skikaart (v2.5.0, al werkend via TestFlight) klaarmaken voor en insturen naar de App Store-review.
 
-**Architecture:** De bouw-, onderteken- en uploadketen werkt al (`native-testflight.yml`, 13 geslaagde runs). Dit plan vult de gaten die Apple bij de review of upload controleert: privacymanifesten, een privacybeleid dat in de app bereikbaar is, aantoonbaar wisbare familiegegevens, schermafbeeldingen in App Store-formaat en de metadata/reviewnotities. De laatste taak is handwerk in App Store Connect.
+**Architecture:** `native-testflight.yml` heeft al builds naar TestFlight geüpload. Dit plan voegt privacyverklaringen, controleerbare verwijdering van familiegegevens, schermafbeeldingen en metadata toe. De releasekandidaat wordt na ondertekening gecontroleerd. De eigenaar dient de build daarna handmatig in via App Store Connect.
 
 **Tech Stack:** SwiftUI (iOS 26), XcodeGen (`apple/project.yml`), Swift Testing, XCUITest, GitHub Actions (macOS-runner), App Store Connect.
 
@@ -13,27 +13,37 @@
 ## Global Constraints
 
 - iOS 26.0+, Swift 6 met `SWIFT_STRICT_CONCURRENCY: complete`, native Liquid Glass (`docs/liquid-glass/SKILL.md`); `npm run lint:glass` moet 0 errors en 0 warnings geven.
-- Nooit `shared/`, `apple/Skikaart.xcodeproj` of `apple/Skikaart/Resources/SkiCore.js` bewerken of committen.
-- Swift bouwt alleen op macOS: in deze Linux-container draai je `npm run build:core`, `npm run typecheck`, `npm test`, `npm run lint:glass`; Swift-tests en XCUITests worden bewezen door de `ios.yml`-run op de gepushte branch.
+- Bewerk `shared/` nooit rechtstreeks. `apple/Skikaart.xcodeproj` en `apple/Skikaart/Resources/SkiCore.js` worden gegenereerd en blijven buiten Git.
+- Draai lokaal `npm run build:core`, `npm run typecheck`, `npm test` en `npm run lint:glass`. Gebruik de macOS-job van `ios.yml` voor de Swift-tests en XCUITests.
 - Werkbranch: `claude/great-gates-71d1x3`. Geen PR zonder expliciete vraag van de gebruiker.
 - Alle gebruikerstekst in het Nederlands, in de toon van de bestaande app (je/jij, kort).
 - Bundle-ID's blijven `nl.skikaart.app` en `nl.skikaart.app.widgets`; App Group `group.nl.skikaart.app`.
 - Privacybeleid-URL: `https://ski-app.skikaart.workers.dev/privacy`; support-URL: `https://ski-app.skikaart.workers.dev/support` (beide gepubliceerd vanuit de web-app-repo, zie Task 2).
 - Nieuwe versie: `MARKETING_VERSION: "2.6.0"` (eerste publieke App Store-versie).
-- App Store-schermafbeeldingen: iPhone 6,9 inch, 1320×2868 px (portret), PNG, zonder alfakanaal.
-- Tekstlimieten App Store Connect: naam ≤ 30, ondertitel ≤ 30, promotietekst ≤ 170, trefwoorden ≤ 100 tekens (komma-gescheiden), beschrijving ≤ 4000.
+- App Store-schermafbeeldingen: iPhone 6,9 inch, 1320×2868 px (portret), PNG, zonder alfakanaal. Controleer de [actuele schermformaten](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications) en [SDK-eisen](https://developer.apple.com/support/upcoming-requirements/) op de dag van indienen. Voor een indiening vanaf april 2027 kondigt Apple een iOS 27 SDK en extra iPhone Duo-schermafbeeldingen aan. [App Store Connect-release notes](https://developer.apple.com/help/app-store-connect/release-notes/)
+- Tekstlimieten App Store Connect: naam ≤ 30 tekens, ondertitel ≤ 30, promotietekst ≤ 170, beschrijving ≤ 4000. Trefwoorden zijn kommagescheiden, samen maximaal 100 UTF-8-bytes. [Versiemetadata](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/)
 
 ## Review Focus
 
-1. **Groep verlaten zonder bereik** (op de berg heel gewoon): de gebruiker verwacht dat de app dan zegt dat het niet lukte, in plaats van de groep lokaal te vergeten terwijl naam en locatie op de server blijven staan. → test `leaveKeepsCredentialsWhenServerUnreachable` in Task 3.
-2. **Server antwoordt 401/404 op verlaten** (groep of lid al weg): de gebruiker verwacht dat de app de groep gewoon lokaal opruimt, zonder foutmelding en zonder eindeloze herhaalpoging. → test `leaveClearsLocallyWhenServerSaysGone` in Task 3.
-3. **Widget-extensie zonder privacymanifest**: Apple meldt ontbrekende redenen per bundel, niet per app; de appex moet zijn eigen manifest hebben. → CI-controle in Task 1, stap 5.
-4. **Privacylink in donkere modus en met grote tekst**: de link moet leesbaar en tikbaar blijven. → XCUITest in Task 2 draait licht in `ios.yml` en donker via `native-ui-tests.yml`; `lint:glass` controleert de stijl.
-5. **Schermafbeelding met verkeerde afmeting** (simulator kiest stilletjes een ander toestel): App Store Connect weigert die. → afmetingscontrole in het script, Task 4 stap 3.
+1. **Groep verlaten zonder bereik.** De app toont een fout en bewaart de gegevens die nodig zijn om opnieuw te proberen. → Task 3, stap 2.
+2. **Lid verliest toegang, maar groepsdata blijven staan.** Controleer opslag én zichtbaarheid via een tweede lid. Een algemene `401/404` zegt alleen iets over de toegang of de opgevraagde route. → Task 3, stap 1.
+3. **De app is ondertekend, maar de widget kan niet bij de skidag.** Controleer beide handtekeningen en test de beginschermwidget op een iPhone. → Task 6, stappen 4–6.
+4. **De privacylink opent de startpagina.** De server geeft daarvoor ook HTTP 200. Controleer de inhoud van beide pagina’s en de bereikbaarheid van de links in de app. → Task 2, stappen 1 en 7.
+5. **Schermafbeelding heeft de verkeerde maat of een alfakanaal.** Valideer de uiteindelijke bestanden vóór het uploaden. → Task 4, stappen 2 en 5.
+
+## Volgorde
+
+Start Task 0, de backendcontrole in Task 3, de schermafbeeldingen in Task 4 en de DSA-verklaring uit Task 7 vroeg. Task 1 en de definitieve privacyteksten en labels in Tasks 2 en 5 volgen uit de inventaris in Task 0 en het wisgedrag in Task 3. Task 6 gebruikt de afgeronde app-wijzigingen. Dien pas in via Task 7 wanneer de pagina’s live staan, de releasekandidaat op een iPhone is getest en de resultaten uit Tasks 0–6 zijn vastgelegd.
+
+### Task 0 — Gegevens en bewaartermijnen vaststellen
+
+- [ ] **Inventariseer de gegevensstromen.** Volg `FamilyClient.swift`, `FamilyModel.swift` en de routes in de web-app. Noteer per veld wat wordt verzonden, wie toegang heeft, wat wordt opgeslagen en hoelang. Dek minimaal naam, groepsnaam, lid-ID, sessiegegevens, livepositie, ontmoetingspunt, planningsitems, gedeelde tekst en locaties, meldingen en eventuele logs af. Controleer de huidige claims in `FamilyView.swift` over 12 uur voor posities en 30 dagen voor inactieve groepen bij de bron.
+- [ ] **Controleer derden en verwerking op het toestel.** Leg per dienst vast welke gegevens zij ontvangen en bewaren. Begin bij kaart- en hoogtetegels, Open-Meteo, de webweergave en CDN’s, en controleer de ingebouwde SDK’s zoals MapLibre. Onderscheid kaart- of skigebiedcoördinaten van de gemeten gebruikerspositie. Neem expliciete deelacties mee bij uitspraken over lokaal bewaarde skidagen en GPS-sporen. Voor Apples privacylabels telt ook wat partners langer bewaren dan nodig is om het verzoek in realtime af te handelen. [Apple over privacylabels](https://developer.apple.com/app-store/app-privacy-details/)
+- [ ] **Maak `docs/app-store/gegevensinventaris.md`.** Leg per gegevensstroom bron, ontvanger, doel, bewaartermijn, verwijderpad en de bijbehorende Apple-categorie vast. Gebruik dit overzicht voor manifest, privacybeleid en App Store Connect. Te toetsen categorieën zijn *Naam*, *Precieze locatie*, *Overige gebruikersinhoud* en *Gebruikers-ID*. Leg afwijkingen tussen de broncode, de backend en de bestaande teksten vast en los ze op vóór Tasks 1, 2 en 5 hun definitieve inhoud krijgen.
 
 ---
 
-### Task 1: Privacymanifesten voor app en widget
+### Task 1 — Privacymanifesten voor app en widget
 
 **Files:**
 - Create: `apple/Skikaart/PrivacyInfo.xcprivacy`
@@ -43,32 +53,14 @@
 - Test: `apple/SkikaartTests/PrivacyManifestTests.swift`
 
 **Interfaces:**
-- Consumes: niets.
+- Consumes: `docs/app-store/gegevensinventaris.md` uit Task 0.
 - Produces: `PrivacyInfo.xcprivacy` in `Skikaart.app/` en in `Skikaart.app/PlugIns/SkikaartWidgetExtension.appex/`.
 
-Inhoud (vastgelegd):
-- App: `NSPrivacyTracking` = false; `NSPrivacyTrackingDomains` = []; `NSPrivacyAccessedAPITypes` = één item `NSPrivacyAccessedAPICategoryUserDefaults` met redenen `CA92.1` en `1C8F.1`; `NSPrivacyCollectedDataTypes` = `NSPrivacyCollectedDataTypePreciseLocation` en `NSPrivacyCollectedDataTypeName`, elk met `Linked` = true, `Tracking` = false, doel `NSPrivacyCollectedDataTypePurposeAppFunctionality`.
-- Widget: `NSPrivacyTracking` = false; `NSPrivacyTrackingDomains` = []; `NSPrivacyCollectedDataTypes` = []; `NSPrivacyAccessedAPITypes` = `NSPrivacyAccessedAPICategoryUserDefaults` met reden `1C8F.1`.
+Gebruik voor de app `NSPrivacyAccessedAPICategoryUserDefaults` met redenen `CA92.1` en `1C8F.1`, en voor de widget `1C8F.1`. Bouw `NSPrivacyCollectedDataTypes`, doelen en gekoppeldheid op uit de bevestigde gegevensinventaris. Voor de huidige familiefunctie is het verwachte doel *App-functionaliteit*. Gebruik `NSPrivacyTracking = false` en lege trackingdomeinen als de inventaris dat bevestigt. De widget verwacht een lege lijst voor verzamelde gegevens zolang hij alleen de lokale App Group leest. [Apple over privacymanifesten](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files)
 
-- [ ] **Step 1: Write the failing test** — `@Suite("Privacymanifest") struct PrivacyManifestTests` met:
+- [ ] **Step 1 — Schrijf `PrivacyManifestTests.appManifest()`.** Laad `PrivacyInfo.xcprivacy` via `Bundle.main` in de gehoste Swift-test. Parse de plist met `PropertyListSerialization`. Assert de exacte verzameling UserDefaults-redenen, de trackinginstelling en de in Task 0 vastgelegde verzameling typen, doelen en gekoppeldheid. Bevestig op macOS dat de test faalt wanneer het manifest ontbreekt.
 
-```swift
-@Test("App-manifest verklaart UserDefaults, geen tracking en familiegegevens")
-func appManifest() throws {
-    let url = try #require(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
-    let plist = try #require(try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any])
-    #expect(plist["NSPrivacyTracking"] as? Bool == false)
-    let apis = try #require(plist["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
-    let defaults = try #require(apis.first { $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategoryUserDefaults" })
-    #expect(Set(defaults["NSPrivacyAccessedAPITypeReasons"] as? [String] ?? []) == ["CA92.1", "1C8F.1"])
-    let types = (plist["NSPrivacyCollectedDataTypes"] as? [[String: Any]] ?? []).compactMap { $0["NSPrivacyCollectedDataType"] as? String }
-    #expect(Set(types) == ["NSPrivacyCollectedDataTypePreciseLocation", "NSPrivacyCollectedDataTypeName"])
-}
-```
-
-(De testbundel draait in de app als host, dus `Bundle.main` is `Skikaart.app`.)
-
-- [ ] **Step 2: Bevestig dat er nog geen manifest is** — Run: `ls apple/Skikaart/PrivacyInfo.xcprivacy` · Expected: `No such file or directory` (de Swift-test zelf faalt pas zichtbaar op CI).
+- [ ] **Step 2 — Controleer de SDK’s.** Controleer in de opgeloste SDK-versies of verplichte manifesten en required-reason API’s gedekt zijn. Bevestig het resultaat voor de uiteindelijke bundels met het Xcode-privacyrapport in Task 6.
 - [ ] **Step 3: Maak beide `.xcprivacy`-bestanden** (XML-plist met bovenstaande inhoud) en voeg ze in `project.yml` toe: pad toevoegen aan `excludes` van `path: Skikaart` resp. `path: SkikaartWidgetExtension`, en als losse source met `buildPhase: resources`.
 - [ ] **Step 4: Valideer lokaal**
   Run: `for f in apple/Skikaart/PrivacyInfo.xcprivacy apple/SkikaartWidgetExtension/PrivacyInfo.xcprivacy; do python3 -c "import plistlib,sys;plistlib.load(open(sys.argv[1],'rb'));print('ok',sys.argv[1])" "$f"; done`
@@ -85,7 +77,7 @@ test -f "$APP/PrivacyInfo.xcprivacy" && test -f "$APP/PlugIns/SkikaartWidgetExte
 
 ---
 
-### Task 2: Privacybeleid en support bereikbaar in de app
+### Task 2 — Privacybeleid en support bereikbaar in de app
 
 **Files:**
 - Modify: `apple/Skikaart/Theme/AppTheme.swift` (`AppConstants`)
@@ -95,59 +87,53 @@ test -f "$APP/PrivacyInfo.xcprivacy" && test -f "$APP/PlugIns/SkikaartWidgetExte
 - Test: `apple/SkikaartTests/NewFeaturesTests.swift`, `apple/SkikaartUITests/SkikaartUITests.swift`
 
 **Interfaces:**
-- Consumes: niets.
+- Consumes: de gegevensinventaris uit Task 0 en het bevestigde wisgedrag uit Task 3.
 - Produces: `AppConstants.privacyURL: URL`, `AppConstants.supportURL: URL`; `struct AboutSection: View` (geen parameters).
 
-- [ ] **Step 1: Write the failing tests**
+- [ ] **Step 1 — Schrijf de tests voor beide links.**
   - Unit (in `NewFeaturesTests`): `@Test("Privacy- en support-URL wijzen naar de web-app")` → `#expect(AppConstants.privacyURL.absoluteString == "https://ski-app.skikaart.workers.dev/privacy")` en `#expect(AppConstants.supportURL.absoluteString == "https://ski-app.skikaart.workers.dev/support")`.
-  - UI: `func test0N_savedTabShowsPrivacyLink()` (volgende vrije nummer): tik tabblad `Bewaard` via de bestaande tab-helper, scroll omlaag, `XCTAssertTrue(app.links["about.privacy"].waitForExistence(timeout: 10) || app.buttons["about.privacy"].waitForExistence(timeout: 2))`.
-- [ ] **Step 2: Bevestig rood** — `AppConstants.privacyURL` en `about.privacy` bestaan nog niet: Run `grep -rn "privacyURL\|about.privacy" apple/Skikaart` · Expected: geen treffers (Swift draait pas op CI).
+  - UI: voeg `testSavedTabShowsPrivacyAndSupportLinks()` toe. Open `Bewaard` via de bestaande tab-helper, scroll waar nodig en controleer of `about.privacy` en `about.support` bereikbaar zijn. Gebruik `ios.yml` voor licht en `native-ui-tests.yml` voor donker. Controleer tevens op een iPhone met grote systeemtekst of beide links leesbaar en tikbaar blijven.
+- [ ] **Step 2 — Bevestig dat de tests de ontbrekende links vinden.** Draai op macOS of in CI de UI-test terwijl de sectie nog ontbreekt. Voeg vervolgens de URL-test toe en bevestig dat de nieuwe URL-constanten ontbreken voordat je ze implementeert.
 - [ ] **Step 3: Implementeer**
   - `AppConstants.privacyURL = webBase.appendingPathComponent("privacy")`, `supportURL = webBase.appendingPathComponent("support")`.
   - `AboutSection`: een `Section("Over de Skikaart")` met `Link("Privacybeleid", destination: AppConstants.privacyURL)` (`.accessibilityIdentifier("about.privacy")`), `Link("Hulp & contact", destination: AppConstants.supportURL)` (`about.support`), de bronvermelding uit `WelcomeView` regel 58 als `Text` in `.footnote`, en `Text("Versie \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")`. Systeemstijl van `List`, geen eigen glas.
   - Voeg `AboutSection()` als laatste item toe in `SavedView.body`'s `List`.
-- [ ] **Step 4: Schrijf `docs/app-store/privacybeleid.md`** met deze vaste kopjes: *Wie zijn wij* (naam en contact-e-mail: in te vullen door de eigenaar), *Wat blijft op je iPhone* (skidagen/GPS-sporen, favorieten, offline kaarten — nooit verstuurd), *Familiegroep* (alleen als je meedoet: gekozen naam en, als *Locatie delen* aan staat, je actuele locatie, opgeslagen op de server van ski-app.skikaart.workers.dev en alleen zichtbaar voor groepsleden; gewist met *Groep verlaten*), *Diensten van derden* (OpenFreeMap-kaarttegels, Open-Meteo-weer, AWS-hoogtetegels, unpkg/jsDelivr voor de 3D-weergave — zij zien je IP-adres, geen locatie), *Geen tracking of advertenties*, *Je rechten (AVG)*, *Wijzigingen*. Datum: 2026-12-08.
+- [ ] **Step 4 — Schrijf `docs/app-store/privacybeleid.md`.** Gebruik de kopjes *Wie zijn wij*, *Wat blijft op je iPhone*, *Familiegroep*, *Diensten van derden*, *Je rechten* en *Wijzigingen*. Vul de echte naam en contactgegevens van de verantwoordelijke in, vermeld de ingangsdatum en beschrijf per gegevensstroom de doeleinden, ontvangers en bewaartermijnen uit Task 0. Leg uit hoe je locatiedeling intrekt, wat *Groep verlaten* verwijdert, wat eventueel nog wordt bewaard en hoe je om verwijdering vraagt. Gebruik de uitkomst van Task 3 voor de belofte in de app en in het beleid. [App Review-richtlijn 5.1.1](https://developer.apple.com/app-store/review/guidelines/#privacy)
 - [ ] **Step 5: Lokale checks** — `npm run build:core && npm run typecheck && npm test && npm run lint:glass` · Expected: groen, linter 0/0.
 - [ ] **Step 6: Commit & push** — `git commit -m "feat: privacybeleid en support bereikbaar via Bewaard › Over de Skikaart"` · Expected: `ios.yml` groen, nieuwe unit- en UI-test geslaagd, schermafdruk *Bewaard* toont de sectie.
-- [ ] **Step 7: Handwerk eigenaar (blokkerend voor Task 7)** — publiceer `privacybeleid.md` op `/privacy` en een supportpagina (contactadres + korte FAQ) op `/support` vanuit de web-app-repo. Verifieer: `curl -sI https://ski-app.skikaart.workers.dev/privacy` en `/support` geven `200`.
+- [ ] **Step 7 — Publiceer en controleer beide pagina’s.** Publiceer vanuit de web-app-repo `/privacy` met het beleid en `/support` met contactgegevens en een korte FAQ. Open beide URL’s zonder login, volg eventuele redirects en controleer op een echte iPhone dat elke link vanuit de app de bedoelde titel en volledige inhoud toont. Gebruik bij een geautomatiseerde controle ook een inhoudsassertie. De huidige startpagina, `/privacy` en `/support` gaven alle drie HTTP 200 met dezelfde HTML. Deze stap moet klaar zijn vóór Task 7.
 
 ---
 
-### Task 3: Familiegegevens aantoonbaar wissen bij *Groep verlaten*
+### Task 3 — Familiegegevens aantoonbaar wissen bij *Groep verlaten*
 
 **Files:**
-- Modify: `apple/Skikaart/Services/FamilyModel.swift` (`init`, `leaveGroup()`, `handleError(_:)`)
-- Modify: `apple/Skikaart/Views/FamilyView.swift:299-306` (bevestigingsdialoog)
+- Modify: `apple/Skikaart/Services/FamilyModel.swift` (`init`, `leaveGroup()`, `handleError(_:)`, locatiedeling en opgeslagen voorkeur)
+- Modify: `apple/Skikaart/Views/FamilyView.swift` (bevestigingsdialoog en locatiedeling)
+- Modify if needed: `apple/Skikaart/Services/FamilyClient.swift` en de leave-route met bijbehorende tests in de web-app-repo.
 - Test: `apple/SkikaartTests/FamilyLeaveTests.swift`
 
 **Interfaces:**
-- Consumes: `FamilyClient(session:baseURL:)`, `FileStore(rootURL:)` (bestaand).
-- Produces: `public init(files: FileStore = .shared, client: FamilyClient = FamilyClient())`; `@discardableResult public func leaveGroup() async -> Bool` (true = lokaal opgeruimd).
+- Consumes: `FamilyClient(session:baseURL:)`, `FileStore(rootURL:)` en het in stap 1 geteste servercontract voor `POST /api/groups/{code}/leave`.
+- Produces: `public init(files: FileStore = .shared, client: FamilyClient = FamilyClient())` en `@discardableResult public func leaveGroup() async -> Bool`. `true` betekent dat de server het wissen heeft bevestigd en de app het lokale lidmaatschap heeft opgeruimd.
 
-- [ ] **Step 1: Controleer het servergedrag** (de server zit in de web-app-repo, niet hier):
-
-```bash
-B=https://ski-app.skikaart.workers.dev/api/groups
-R=$(curl -s -X POST "$B" -H 'content-type: application/json' -d '{"groupName":"Releasetest","memberName":"Test"}')
-CODE=$(echo "$R" | python3 -c 'import json,sys;print(json.load(sys.stdin)["code"])')
-AUTH=$(echo "$R" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d["member"]["id"]+"."+d["token"])')
-curl -s -o /dev/null -w '%{http_code}\n' -X POST "$B/$CODE/leave" -H "authorization: Bearer $AUTH"
-curl -s -o /dev/null -w '%{http_code}\n' "$B/$CODE/state" -H "authorization: Bearer $AUTH"
-```
-
-  Expected: eerst `2xx`, daarna `401` of `404`. Is de tweede `200`, stop deze taak en meld het aan de eigenaar: de server moet het lid wissen (wijziging in de web-app-repo).
-- [ ] **Step 2: Write the failing tests** — `@Suite("Groep verlaten") @MainActor struct FamilyLeaveTests` met een `StubURLProtocol` (vaste statuscode per test, of `URLError(.notConnectedToInternet)`), een `FileStore(rootURL:)` in een tijdelijke map waarin `family.json` met geldige `FamilyCredentials` staat, en `await model.loadInitialState()` vooraf:
-  - `leaveKeepsCredentialsWhenServerUnreachable`: stub gooit `URLError(.notConnectedToInternet)` → `#expect(await model.leaveGroup() == false)`, `#expect(model.creds != nil)`, `#expect(model.errorMessage == "Verlaten lukte niet. Probeer het opnieuw als je bereik hebt.")`.
-  - `leaveClearsLocallyWhenServerSaysGone`: stub 404 → `#expect(await model.leaveGroup() == true)`, `#expect(model.creds == nil)`, `#expect(model.errorMessage == nil)`.
-  - `leaveClearsLocallyOnSuccess`: stub 204 → `true`, `creds == nil`, en `family.json` bestaat niet meer.
-- [ ] **Step 3: Implementeer** — `client` wordt een init-parameter. `leaveGroup()`: roep de server aan; bij succes of `FamilyError` met status 401/404 → bestaande lokale opruiming, return `true`; bij elke andere fout → polling herstarten, `errorMessage` zetten op bovenstaande tekst, return `false`. `handleError` blijft bij 401/404 `leaveGroup()` aanroepen (dat ruimt nu altijd lokaal op, dus geen lus).
-- [ ] **Step 4: Dialoogtekst** — vervang het bericht in `FamilyView` door `Text("Je naam en locatie worden van de server gewist. Je kunt later opnieuw meedoen met de groepscode.")` (alleen als stap 1 `401`/`404` gaf).
+- [ ] **Step 1 — Verifieer het backendcontract met twee testleden.** Maak in een testomgeving een groep aan met fictieve leden A en B. Vul voor A een positie, ontmoetingspunt, planningsitem en gedeelde tekst in. Laat A vertrekken en controleer drie zaken:
+  1. De server bevestigt de verwijdering. De oude token van A kan daarna geen groepsgegevens meer lezen of schrijven.
+  2. B houdt toegang tot de groep en ziet A, diens locatie en diens gewiste bijdragen nergens meer terug. Controleer ook een groepsnaam die A’s naam bevat en meldingen die A’s informatie bevatten. Herhaal voor een groep waarvan het laatste lid vertrekt.
+  3. Bevestig met backendtests en inspectie van testopslag wat wordt gewist en welke eventuele wettelijk vereiste kopieën nog worden bewaard. Test het verlies van de eerste succesvolle respons en een herhaalde leave-aanvraag. De server geeft dan een contractueel herkenbare bevestiging dat het lid al is gewist. Een algemene `401/404` kan ook door een ongeldige token of een ontbrekende route ontstaan. Leg vast wat de route garandeert en herstel eventuele afwijkingen in de web-app-repo vóór de release. [Apple over het wissen van gastaccounts en gedeelde bijdragen](https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion)
+- [ ] **Step 2 — Schrijf `FamilyLeaveTests`.** Gebruik een `StubURLProtocol` per route en een tijdelijke `FileStore(rootURL:)` met `family.json` en `family-state.json`. Geef `/state` zijn eigen respons omdat `loadInitialState()` polling start. Test de volgende gevallen op macOS of in CI vóór de fix:
+  - `leaveKeepsCredentialsWhenServerUnreachable` controleert dat `URLError(.notConnectedToInternet)` `false` oplevert, de sessie en bestanden behoudt en de gebruiker vraagt het opnieuw te proberen. Controleer ook een algemene `401/404`, een serverfout en een geannuleerde refresh.
+  - `leaveClearsLocallyOnSuccess` en `leaveClearsLocallyWhenServerConfirmsPriorDeletion` controleren `true`, verwijdering van beide lokale bestanden en lege groepsstatus en kaartoverlay, ook na herladen. Gebruik voor de tweede test het bevestigde antwoord uit stap 1.
+  - `leaveIgnoresLateRefreshAndDuplicateTap` controleert dat late HTTP-antwoorden de cache niet herstellen en een dubbele tik één verwijderverzoek oplevert.
+  - `newMembershipSharesOnlyAfterOptIn` controleert dat een nieuw lidmaatschap geen liveposities verstuurt vóór de gebruiker *Locatie delen* aanzet. Test ook herstart na een bewuste keuze, uitzetten en opnieuw lid worden.
+- [ ] **Step 3 — Implementeer het leave-gedrag.** Injecteer `FamilyClient`. Pauzeer polling en het versturen van nieuwe posities tijdens het verzoek. Ruim lokale lidmaatschapsgegevens pas op na de bevestiging uit stap 1. Bewaar bij een onbesliste uitkomst de gegevens voor een nieuwe poging, hervat polling als het scherm actief is en laat de foutmelding zichtbaar tot de gebruiker opnieuw probeert of de melding sluit. Laat `handleError(_:)` bij een algemene `401/404` de ontoegankelijke groep afhandelen zonder automatisch opnieuw te wissen of een wisbevestiging te tonen. Negeer resultaten van een refresh voor een inmiddels vertrokken lid.
+- [ ] **Step 4 — Maak de werking zichtbaar in `FamilyView`.** Toon wat het wissen volgens stap 1 doet en geef een concrete foutmelding als de bevestiging uitblijft. Houd de actie om opnieuw te proberen bereikbaar, ook als groepsdetails niet geladen kunnen worden. Start automatisch delen uitgeschakeld bij het aanmaken van of deelnemen aan een groep. Bewaar de expliciete keuze per lidmaatschap. Behoud bij een update alleen een bestaande keuze die aantoonbaar bij het huidige lidmaatschap hoort. Laat de app zonder deling gewoon een skidag opnemen.
 - [ ] **Step 5: Lokale checks** — `npm run build:core && npm run typecheck && npm test && npm run lint:glass` · Expected: groen.
-- [ ] **Step 6: Commit & push** — `git commit -m "fix: groep verlaten wist pas lokaal als de server het lid verwijderde"` · Expected: `ios.yml` groen inclusief de drie `FamilyLeaveTests`.
+- [ ] **Step 6 — Commit en verifieer CI.** `git commit -m "fix: bevestig wissen van het familielidmaatschap"` · Expected: `ios.yml` is groen, inclusief `FamilyLeaveTests`. Leg de uitslag van de test met twee leden en van de backendtests vast bij de gegevensinventaris. Laat testtokens en groepscodes uit Git en de logs.
 
 ---
 
-### Task 4: Schermafbeeldingen in App Store-formaat (6,9 inch)
+### Task 4 — Schermafbeeldingen in App Store-formaat (6,9 inch)
 
 **Files:**
 - Modify: `scripts/simulator-native-screens.sh` (toestelkeuze + afmetingscontrole)
@@ -158,52 +144,55 @@ curl -s -o /dev/null -w '%{http_code}\n' "$B/$CODE/state" -H "authorization: Bea
 - Produces: env-variabele `SIM_DEVICE_NAME` (optioneel; standaard ongewijzigd gedrag) en `EXPECT_SIZE` (optioneel, bv. `1320x2868`); artifact `App-Store-schermafbeeldingen`.
 
 - [ ] **Step 1: Toestelkeuze** — als `SIM_DEVICE_NAME` gezet is, kiest het Python-fragment het beschikbare toestel met exact die naam en stopt het script met een foutmelding als dat er niet is; zonder variabele blijft de huidige keuze.
-- [ ] **Step 2: Afmetingscontrole** — als `EXPECT_SIZE` gezet is, controleert `shot()` na elke `screenshot` met `sips -g pixelWidth -g pixelHeight` dat de PNG exact die maat heeft en `hasAlpha: no` meldt (`sips -g hasAlpha`); anders `exit 1` met de bestandsnaam.
-- [ ] **Step 3: Workflow** `app-store-screenshots.yml` (`workflow_dispatch`, `macos-latest`): dezelfde voorbereiding als de `swiftui`-job in `ios.yml` (npm ci, build:core, xcodegen, packages, Release-simulatorbuild), dan `SIM_DEVICE_NAME="iPhone 17 Pro Max" EXPECT_SIZE=1320x2868 bash scripts/simulator-native-screens.sh <app> store-shots`, upload `store-shots/*.png` als artifact.
+- [ ] **Step 2 — Normaliseer en controleer de PNG’s.** Controleer in `shot()` bij `EXPECT_SIZE` de afmetingen met `sips`. Zet een PNG met alfakanaal om naar RGB-PNG op een effen achtergrond, bijvoorbeeld met `magick` en `PNG24:` naar een tijdelijk bestand. Controleer het eindbestand opnieuw op de gevraagde maat en `sips -g hasAlpha` → `no`. Toon de bestandsnaam en stop wanneer de conversie of validatie faalt.
+- [ ] **Step 3 — Voeg `app-store-screenshots.yml` toe.** Gebruik `macos-latest` en dezelfde voorbereiding als `ios.yml`. Controleer dat de simulator en de gebruikte PNG-converter beschikbaar zijn. Draai `SIM_DEVICE_NAME="iPhone 17 Pro Max" EXPECT_SIZE=1320x2868 bash scripts/simulator-native-screens.sh <app> store-shots` en upload `store-shots/*.png` als artifact. Geef de workflow `workflow_dispatch` voor gebruik na de merge en een `push`-trigger voor de releasebranch, beperkt tot wijzigingen aan de workflow of het screenshot-script. Zo kan de branch de eerste verificatie zelf draaien. Handmatig starten vereist dat het workflowbestand op de default branch staat. [GitHub Actions-events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
 - [ ] **Step 4: Lokale check** — Run: `bash -n scripts/simulator-native-screens.sh` · Expected: geen uitvoer.
-- [ ] **Step 5: Commit, push en draai de workflow** — `git commit -m "ci: App Store-schermafbeeldingen op 6,9 inch"`; start via `gh api -X POST repos/dirkiee2/skikaart-ios/actions/workflows/app-store-screenshots.yml/dispatches -f ref=claude/great-gates-71d1x3` · Expected: run groen; de eigenaar kiest 3–10 lichte afbeeldingen (voorstel: start, Ischgl, piste+profiel, route, skidag, familie).
+- [ ] **Step 5 — Verifieer het artifact.** Commit de wijziging en controleer na de push de run van de releasebranch. De eigenaar kiest 3–10 lichte afbeeldingen, bijvoorbeeld start, Ischgl, pisteprofiel, route, skidag en familie. Gebruik fictieve gegevens. Controleer de beelden op lege kaarten, placeholders en persoonlijke gegevens. Maak de definitieve set op de versie die wordt ingestuurd.
 
 ---
 
-### Task 5: Metadata en reviewnotities
+### Task 5 — Metadata en reviewnotities
 
 **Files:**
 - Create: `docs/app-store/metadata.md`
 
 **Interfaces:**
-- Consumes: URL's uit Task 2, uitkomst van Task 3 stap 1.
+- Consumes: de bevestigde gegevensinventaris uit Task 0, de URL’s uit Task 2 en het bevestigde wisgedrag uit Task 3.
 - Produces: kant-en-klare teksten voor Task 7.
 
 - [ ] **Step 1: Schrijf `metadata.md`** met deze velden, elk binnen de limieten uit *Global Constraints*:
   - Naam `Skikaart`; ondertitel (bv. `Pistekaart, route & skidag`); promotietekst; beschrijving (gebaseerd op *Wat de app kan* in `README.md`); trefwoorden; primaire categorie *Navigatie*, secundaire *Sport*; copyright-regel; privacy- en support-URL.
-  - **Privacylabels** (moeten overeenkomen met Task 1): *Precieze locatie* en *Naam* — gekoppeld aan de gebruiker, niet voor tracking, doel *App-functionaliteit*; verder niets verzameld.
-  - **Leeftijdsclassificatie**: alle inhoudsvragen *Nee/Geen*; *Onbeperkte webtoegang*: Nee; *Door gebruikers gemaakte inhoud / berichten*: Ja (familiegroep, alleen met code) — controleer welke klasse App Store Connect daaruit afleidt.
-  - **Reviewnotities** (Engels): waarom *Altijd*-locatie (opname van de skidag met de telefoon in de zak, plus Live Activity); de testgroepcode uit Task 7 stap 1; dat *Skidag › Start* ook buiten een skigebied opneemt (lopen volstaat); dat *Skidag › Importeren* een `.gpx`- of `.slopes`-bestand accepteert; dat de AI-functie *Vraag de berg* lokaal draait via Apple Foundation Models.
-- [ ] **Step 2: Controleer lengtes** — Run per veld: `printf '%s' '<tekst>' | wc -m` · Expected: naam/ondertitel ≤ 30, promotietekst ≤ 170, trefwoorden ≤ 100, beschrijving ≤ 4000.
+  - **Privacylabels.** Noteer per bevestigde categorie het doel, of gegevens gekoppeld zijn aan de gebruiker en of ze voor tracking worden gebruikt. Vergelijk met de inventaris, het Xcode-privacyrapport en het beleid. Voeg bevestigde gegevensstromen van derden toe bij de App Store-antwoorden.
+  - **Leeftijdsclassificatie.** Vul de vragen in op basis van de werkende build. Benoem de vrije tekst in besloten familiegroepen en beoordeel de vragen over gebruikersinhoud, berichten en webtoegang afzonderlijk. Leg vast of richtlijn 1.2 op de familiefunctie van toepassing is en hoe de app in dat geval voldoet. [App Review-richtlijn 1.2](https://developer.apple.com/app-store/review/guidelines/#user-generated-content)
+  - **Reviewnotities in het Engels.** Leg uit waarvoor *Altijd*-locatie nodig is en hoe een reviewer *Skidag › Start* buiten een skigebied kan testen. Geef stappen om met de testgroep uit Task 7 lid te worden, locatie aan en uit te zetten en het lidmaatschap te wissen. Beschrijf `.gpx`- en `.slopes`-import, de Live Activity en de toestelvereisten voor *Vraag de berg*, dat lokaal draait via Apple Foundation Models. Zet de werkende testgroepcode in App Store Connect.
+  - **Content Rights.** Leg de gebruiksrechten, licentievoorwaarden en vereiste bronvermeldingen vast voor onder andere OpenStreetMap, OpenSkiMap, OpenFreeMap en de hoogtedata. Controleer de voorwaarden ook voor de screenshots. [App-informatie in App Store Connect](https://developer.apple.com/help/app-store-connect/reference/app-information/app-information/)
+- [ ] **Step 2 — Controleer de lengtes.** Gebruik `wc -m` in een UTF-8-locale voor de tekenlimieten en `printf '%s' '<trefwoorden>' | wc -c` voor de limiet van 100 bytes.
 - [ ] **Step 3: Commit** — `git commit -m "docs: App Store-metadata en reviewnotities"`.
 
 ---
 
-### Task 6: Versie 2.6.0 naar TestFlight
+### Task 6 — Versie 2.6.0 naar TestFlight
 
 **Files:**
 - Modify: `apple/project.yml` (`MARKETING_VERSION: "2.6.0"`)
+- Modify if needed: `.github/workflows/native-testflight.yml` (inspecteerbare distributie-export en upload)
 
 - [ ] **Step 1: Verhoog de versie** naar `2.6.0`.
 - [ ] **Step 2: Lokale checks** — `npm run build:core && npm run typecheck && npm test && npm run lint:glass` · Expected: groen.
 - [ ] **Step 3: Commit & push** — `git commit -m "chore: versie 2.6.0 voor de App Store"` · Expected: `ios.yml` groen.
-- [ ] **Step 4: Eigenaar merget naar `main`** (na review) en start *Actions › Native SwiftUI naar TestFlight* op `main` · Expected: run groen, build 2.6.0 verschijnt in TestFlight zonder waarschuwingen over het privacymanifest (ITMS-91053/91061) in de e-mail van Apple.
-- [ ] **Step 5: Rooktest op een echte iPhone** via TestFlight: skidag opnemen met scherm uit (≥ 10 min), Live Activity zichtbaar, familiegroep aanmaken en verlaten, privacylink opent. Expected: alles werkt; anders eerst repareren.
+- [ ] **Step 4 — Bereid de controle van de ondertekende distributiebuild voor.** Gebruik op de macOS-runner de ondertekende `.ipa` die voor upload is bestemd. Als `destination=upload` geen inspecteerbare `.ipa` vóór upload oplevert, exporteer naar `destination=export` met dezelfde App Store-distributieconfiguratie en upload daarna datzelfde bestand met een ondersteunde Apple-tool. Pak de `.ipa` uit en voer `codesign -d --entitlements -` uit op `Payload/Skikaart.app` én op `PlugIns/SkikaartWidgetExtension.appex` daarin. Controleer in beide de sleutel `com.apple.security.application-groups` met `group.nl.skikaart.app`. Controleer de privacymanifesten in beide bundels en vergelijk het Xcode-privacyrapport met Task 0. Leg de versie, `CFBundleVersion` en resultaten vast bij de run. [Apple over entitlements](https://developer.apple.com/library/archive/technotes/tn2415/_index.html) · [Apple over uploads](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)
+- [ ] **Step 5 — Upload de gecontroleerde build.** De eigenaar merget na review naar `main` en start *Actions › Native SwiftUI naar TestFlight*. Laat stap 4 in die run uitvoeren vóór upload. Controleer na verwerking dat versie 2.6.0 en het juiste buildnummer in TestFlight staan. Controleer Apple-meldingen over verwerking, inclusief ITMS-91053/91061. Los eventuele privacywaarschuwingen op vóór indiening.
+- [ ] **Step 6 — Rooktest op een echte iPhone via TestFlight.** Noteer het buildnummer. Installeer de beginschermwidget, start een skidag, vergrendel de iPhone minstens tien minuten en bevestig dat de opname doorloopt, de Live Activity verschijnt en de beginschermwidget de lopende skidag toont na een widget-update. Test daarnaast de familieflow met twee leden en fictieve gegevens, inclusief opt-in, offline vertrek met foutmelding, opnieuw proberen en het resultaat voor het andere lid. Open ook het privacybeleid en de supportpagina vanuit de app.
 
 ---
 
-### Task 7: Insturen in App Store Connect (handwerk eigenaar)
+### Task 7 — Insturen in App Store Connect (handwerk eigenaar)
 
-- [ ] **Step 1:** Maak in de app een testgroep *App Review* aan en noteer de code voor de reviewnotities.
-- [ ] **Step 2:** *Business*: kies je status voor de EU-regels (DSA): **handelaar** (dan worden adres, telefoon en e-mail openbaar in de App Store) of **geen handelaar**. Zonder deze keuze is de app niet beschikbaar in EU-landen.
-- [ ] **Step 3:** *App-informatie*: naam, ondertitel, categorieën, privacybeleid-URL, leeftijdsclassificatie (uit `metadata.md`).
+- [ ] **Step 1 — Maak een aparte testgroep *App Review*.** Gebruik fictieve testgegevens en controleer vanaf een tweede installatie of de code werkt zonder toegang tot gegevens van echte gebruikers. Houd de groep tijdens de beoordeling beschikbaar volgens de geverifieerde vervaltermijn.
+- [ ] **Step 2 — Rond de DSA-verklaring af in *Business*.** Geef je status op voor de EU. Als je handelaar bent, rond dan ook de verificatie van de openbare contactgegevens af vóór de release. [Apple over DSA](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/)
+- [ ] **Step 3 — Vul *App-informatie* in.** Gebruik naam, ondertitel, categorieën, privacybeleid-URL en leeftijdsclassificatie uit `metadata.md`. Beantwoord *Content Rights* voor de kaart- en andere externe inhoud met de bevestigde rechten uit Task 5.
 - [ ] **Step 4:** *App-privacy*: vul de labels in exact zoals in `metadata.md`.
 - [ ] **Step 5:** *Prijs en beschikbaarheid*: gratis; kies landen (minimaal Nederland en België).
 - [ ] **Step 6:** Nieuwe versie **2.6.0**: schermafbeeldingen (Task 4), promotietekst, beschrijving, trefwoorden, support-URL, build 2.6.0 selecteren, reviewnotities + contactgegevens, uitgave *Handmatig*.
-- [ ] **Step 7:** *Verstuur voor beoordeling*. Expected: status *Wacht op beoordeling*; na goedkeuring (meestal 1–2 dagen) op *Geef deze versie uit* tikken.
-- [ ] **Step 8 (bij afwijzing):** lees de genoemde richtlijn in *Resolution Center*, los op in een nieuwe taak, verhoog naar 2.6.1 en herhaal Task 6–7.
+- [ ] **Step 7 — Verstuur voor beoordeling.** Controleer vlak vóór verzending het buildnummer uit Task 6, de twee openbare pagina’s, de demo-instructies en de actuele vereisten. Volg de reviewstatus in App Store Connect en geef de goedgekeurde versie handmatig uit.
+- [ ] **Step 8 — Volg een afwijzing op.** Lees Apples bericht in App Store Connect. Corrigeer een metadata-afwijzing en dien dezelfde build opnieuw in. Vereist de oplossing een wijziging in de app, upload dan een nieuwe build van 2.6.0 met een hoger buildnummer, herhaal de controles van Task 6 en selecteer die build voor de nieuwe indiening. [App- en indieningsstatussen](https://developer.apple.com/help/app-store-connect/reference/app-information/app-and-submission-statuses/) · [Een build kiezen](https://developer.apple.com/help/app-store-connect/manage-builds/choose-a-build-to-submit/)

@@ -35,7 +35,7 @@ jobs:
     name: SwiftUI-app testen & schermafdrukken
     needs: check
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -75,6 +75,11 @@ jobs:
           xcodebuild build -project apple/Skikaart.xcodeproj -scheme Skikaart \
             -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build-native ARCHS=arm64 ONLY_ACTIVE_ARCH=YES | tail -n 80
+      - name: Privacymanifesten aanwezig
+        run: |
+          APP=build-native/Build/Products/Release-iphonesimulator/Skikaart.app
+          test -f "$APP/PrivacyInfo.xcprivacy" && test -f "$APP/PlugIns/SkikaartWidgetExtension.appex/PrivacyInfo.xcprivacy"
+          plutil -lint "$APP/PrivacyInfo.xcprivacy" "$APP/PlugIns/SkikaartWidgetExtension.appex/PrivacyInfo.xcprivacy"
       - name: Simulator-schermafdrukken (licht & donker)
         run: bash scripts/simulator-native-screens.sh build-native/Build/Products/Release-iphonesimulator/Skikaart.app shots-native
       - name: Interactieve XCUITests op simulator
@@ -88,4 +93,6 @@ jobs:
             ui-test-results/screenshots
             ui-test-results/ui-tests-video.mp4
             ui-test-results/summary.json
+            ui-test-results/crashes
+            ui-test-results/xcodebuild-uitest.log
           retention-days: 14

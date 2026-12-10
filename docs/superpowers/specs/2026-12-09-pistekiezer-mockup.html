@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pistekiezer mockup</title>
+<style>
+:root{--foreground:#14171c;--muted-foreground:#5b6470;--border:#d9dde3;--primary:#1a66d1;--primary-foreground:#fff;color-scheme:light dark}
+@media (prefers-color-scheme: dark){:root{--foreground:#e9ecf1;--muted-foreground:#9aa3af;--border:#2a2f38;--primary:#4c8df0}}
+body{margin:0;padding:16px;background:light-dark(#f3f4f6,#0f1115)}
+*{box-sizing:border-box}
+.ui{font-family:var(--font-sans,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif);color:var(--foreground)}
+.bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 16px}
+.bar p{margin:0;flex:1 1 260px;font-size:13px;line-height:1.45;color:var(--muted-foreground)}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:999px;padding:2px}
+.seg button,.tbtn{font:inherit;font-size:13px;border:0;background:transparent;color:var(--foreground);padding:5px 12px;border-radius:999px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--primary);color:var(--primary-foreground)}
+.tbtn{border:1px solid var(--border)}
+.chk{display:inline-flex;gap:6px;align-items:center;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px 20px}
+figure{margin:0;min-width:0}
+.wrap{position:relative;width:100%;max-width:410px;margin:0 auto}
+.phone{position:absolute;left:0;top:0;width:410px;height:864px;border:10px solid #0b0c0e;border-radius:62px;transform-origin:0 0;background:#0b0c0e;transition:box-shadow .3s}
+.phone.flash{box-shadow:0 0 0 4px #7c3aed}
+.screen{position:relative;width:390px;height:844px;border-radius:52px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;color:var(--g-fg);-webkit-user-select:none;user-select:none}
+figcaption{max-width:410px;margin:14px auto 0}
+figcaption h2{font-size:15px;margin:0 0 8px}
+figcaption ol{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+figcaption li{display:grid;grid-template-columns:22px 1fr;gap:8px;font-size:13px;line-height:1.45}
+figcaption li .n{width:20px;height:20px;border-radius:50%;background:#7c3aed;color:#fff;font-weight:700;font-size:11px;display:grid;place-items:center;margin-top:1px}
+figcaption .note{margin:10px 0 0;font-size:13px;line-height:1.45;color:var(--muted-foreground)}
+
+.mock{--map-bg:#eef1f5;--snow:#fbfcfd;--shade:#d8dee6;--forest:#cfdcd2;--contour:#dfe4ea;--road:#e3ded4;--house:#c9ced5;--lift:#30353d;--casing:#ffffff;--g-bg:rgba(255,255,255,.55);--g-brd:rgba(255,255,255,.85);--g-fg:#101317;--g-fg2:#3b4350;--g-shadow:0 6px 22px rgba(25,35,55,.16);--sheet:rgba(247,248,250,.95);--tile:rgba(120,130,145,.13);--accent:#1a66d1}
+.mock.dark{--map-bg:#1a1f26;--snow:#232a33;--shade:#13171d;--forest:#1a2722;--contour:#262d36;--road:#2e2c29;--house:#3a3f47;--lift:#c8cdd5;--casing:rgba(255,255,255,.6);--g-bg:rgba(38,42,50,.55);--g-brd:rgba(255,255,255,.14);--g-fg:#f3f5f8;--g-fg2:#c9cfd8;--g-shadow:0 6px 22px rgba(0,0,0,.45);--sheet:rgba(30,33,39,.95);--tile:rgba(255,255,255,.08);--accent:#4c8df0}
+.glass{background:var(--g-bg);-webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%);border:1px solid var(--g-brd);box-shadow:var(--g-shadow);color:var(--g-fg)}
+svg.map{position:absolute;left:0;top:0;width:390px;height:844px;display:block}
+.m-bg{fill:var(--map-bg)}.m-snow{fill:var(--snow)}.m-shade{fill:var(--shade)}.m-forest{fill:var(--forest)}
+.m-contour{fill:none;stroke:var(--contour);stroke-width:1.2}
+.m-road{fill:none;stroke:var(--road);stroke-width:4;stroke-linecap:round}
+.m-house{fill:var(--house)}
+.m-lift{stroke:var(--lift);stroke-width:1.5}.m-liftdot{fill:var(--lift)}
+.run{cursor:pointer;transition:opacity .25s}
+.run .pc{fill:none;stroke:var(--casing);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.run .pl{fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.run .hit{fill:none;stroke:transparent;stroke-width:22;pointer-events:stroke}
+.run.dim{opacity:.3}
+.sel-c{fill:none;stroke:var(--casing);stroke-width:11;stroke-linecap:round;stroke-linejoin:round}
+.sel-f{fill:none;stroke-width:6.5;stroke-linecap:round;stroke-linejoin:round}
+.dot{fill:#fff;stroke:#111;stroke-width:2.2}
+.head{fill:#fff;stroke:#111;stroke-width:2}
+.dimmer{position:absolute;left:0;right:0;bottom:0;height:320px;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.32));pointer-events:none;display:none;z-index:5}
+.mock.dark .dimmer{display:block}
+.island{position:absolute;top:11px;left:50%;width:122px;height:35px;margin-left:-61px;background:#000;border-radius:20px;z-index:40}
+.status{position:absolute;top:0;left:0;right:0;height:52px;padding:17px 30px 0 44px;display:flex;justify-content:space-between;font-weight:600;font-size:16px;z-index:39;color:var(--g-fg);pointer-events:none}
+.status .r{display:flex;gap:6px;align-items:center}
+.pills{position:absolute;top:58px;left:12px;display:flex;gap:8px;z-index:20}
+.pill{display:flex;align-items:center;gap:8px;padding:7px 14px 7px 11px;border-radius:999px}
+.pill .t{font-size:15px;font-weight:600;line-height:1.15}
+.pill .s{font-size:12px;line-height:1.2}
+.pill svg{flex:none}
+.ctrls{position:absolute;top:56px;right:12px;display:flex;flex-direction:column;gap:14px;z-index:20}
+.union{width:44px;border-radius:13px;display:flex;flex-direction:column}
+.union span{height:44px;display:grid;place-items:center}
+.union span+span{border-top:1px solid rgba(127,127,127,.22)}
+.circ{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:15px}
+.overlay{position:absolute;left:0;top:0;width:390px;height:844px;pointer-events:none;z-index:15;color:var(--g-fg)}
+.callout{position:absolute;left:0;top:0;display:flex;align-items:center;gap:10px;padding:7px 16px 7px 8px;border-radius:24px;z-index:16;white-space:nowrap;pointer-events:none}
+.callout .t{font-size:15px;font-weight:600;line-height:1.15}
+.callout .s{font-size:12px;line-height:1.3}
+.badge{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:12px;font-variant-numeric:tabular-nums}
+.mock.dark .badge.blk{box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}
+.close{position:absolute;right:14px;top:594px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;z-index:20;cursor:pointer;padding:0;font:inherit}
+.carousel{position:absolute;left:0;right:0;top:640px;height:112px;z-index:20}
+.track{position:relative;display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 65px;height:112px;scrollbar-width:none}
+.track::-webkit-scrollbar{display:none}
+.card{flex:0 0 260px;height:104px;border-radius:24px;padding:12px 14px;scroll-snap-align:center;text-align:left;font:inherit;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;transition:transform .25s,opacity .25s,box-shadow .25s,background-color .25s,border-color .25s;opacity:.8;transform:scale(.95)}
+.card.on{opacity:1;transform:none;border:1.5px solid color-mix(in srgb,var(--pc) 75%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--pc) 24%,transparent),var(--g-shadow);background:color-mix(in srgb,var(--pc) 13%,var(--g-bg))}
+.c-top{display:flex;justify-content:space-between;align-items:center}
+.c-diff{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--g-fg2)}
+.c-name{font-size:18px;font-weight:600;line-height:1.1;margin-top:4px}
+.c-sub{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.c-sub small{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--g-fg2);margin-left:3px}
+.tabs{position:absolute;left:14px;right:14px;bottom:24px;height:62px;display:flex;gap:10px;z-index:20}
+.tabcap{flex:1;border-radius:31px;display:flex;justify-content:space-around;align-items:center;padding:0 6px}
+.tab{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;font-weight:600}
+.tab.on{color:var(--accent)}
+.tabsearch{width:62px;height:62px;border-radius:50%;display:grid;place-items:center}
+.mk{position:absolute;left:0;top:0;width:22px;height:22px;border-radius:50%;background:#7c3aed;color:#fff;font:700 11px/22px -apple-system,system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff;z-index:60;transform:translate(-50%,-50%);pointer-events:none}
+.nomarks .mk{display:none}
+.closed .carousel,.closed .close,.closed .callout,.closed .overlay,.closed .selg,.closed .mk.ch{display:none}
+.sheet{position:absolute;left:8px;right:8px;top:384px;bottom:8px;border-radius:40px;background:var(--sheet);-webkit-backdrop-filter:blur(28px);backdrop-filter:blur(28px);box-shadow:0 -2px 30px rgba(0,0,0,.18);padding:7px 18px 18px;z-index:25;color:var(--g-fg)}
+.grab{width:36px;height:5px;border-radius:3px;background:rgba(127,127,127,.45);margin:0 auto 8px}
+.tb{display:flex;justify-content:space-between;margin-bottom:6px}
+.tb span{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--tile)}
+.hd{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.hd .t{font-size:21px;font-weight:700;line-height:1.15}
+.hd .s{font-size:14px;color:var(--g-fg2)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.tile{background:var(--tile);border-radius:16px;padding:9px 11px}
+.tile .v{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2;white-space:nowrap}
+.tile .l{font-size:11px;color:var(--g-fg2)}
+.btns{display:flex;gap:8px;margin-bottom:12px}
+.btns span{height:42px;border-radius:21px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:15px;font-weight:600}
+.btns .pri{flex:1;background:var(--accent);color:#fff}
+.btns .sec{padding:0 16px;background:var(--tile)}
+.plabel{font-size:12px;font-weight:600;color:var(--g-fg2);margin:0 0 4px;display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+<div class="ui">
+  <div class="bar">
+    <p>Mockup met voorbeelddata. Veeg door de kaartjes of tik op een piste op de kaart. Tik op het middelste kaartje: de details verschijnen in de rechter telefoon. Tik op een lege plek op de kaart of op ✕ om te sluiten.</p>
+    <div class="seg" role="group" aria-label="Weergave van de mockup">
+      <button type="button" data-mode="light">Licht</button>
+      <button type="button" data-mode="dark">Donker</button>
+    </div>
+    <button type="button" class="tbtn" id="replay">↻ Vulling opnieuw</button>
+    <label class="chk"><input type="checkbox" id="marks" checked> Nummers</label>
+  </div>
+
+  <div class="grid mock" id="mock">
+    <figure>
+      <div class="wrap" data-w>
+        <div class="phone"><div class="screen" id="s1">
+          <svg class="map" id="map1" viewBox="0 0 390 844" aria-label="Kaart met pistes"></svg>
+          <div class="dimmer"></div>
+          <svg class="overlay" viewBox="0 0 390 844"><line id="leader" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".65"/></svg>
+          <div class="callout glass" id="callout"><span class="badge" id="cb"></span><div><div class="t" id="ct"></div><div class="s" id="cs"></div></div></div>
+          <div class="island"></div>
+          <div class="status"><span>9:41</span><span class="r" data-icon="status"></span></div>
+          <div class="pills">
+            <div class="pill glass" id="areaPill"><span data-icon="mountain"></span><div><div class="t">Bergkamm</div><div class="s">5 pistes</div></div><span data-icon="chevUp"></span></div>
+            <div class="pill glass" id="wxPill"><span data-icon="sun"></span><div><div class="t">−4°</div><div class="s">top 2.750 m</div></div></div>
+          </div>
+          <div class="ctrls">
+            <div class="union glass"><span data-icon="layers"></span><span data-icon="loc"></span></div>
+            <div class="circ glass">3D</div>
+            <div class="circ glass"><span data-icon="scope"></span></div>
+          </div>
+          <button type="button" class="close glass" id="close" aria-label="Sluit pistekiezer"><span data-icon="x"></span></button>
+          <div class="carousel"><div class="track" id="track"></div></div>
+          <div class="tabs">
+            <div class="tabcap glass">
+              <div class="tab on"><span data-icon="map"></span>Kaart</div>
+              <div class="tab"><span data-icon="ski"></span>Skidag</div>
+              <div class="tab"><span data-icon="people"></span>Familie</div>
+              <div class="tab"><span data-icon="star"></span>Bewaard</div>
+            </div>
+            <div class="tabsearch glass"><span data-icon="search"></span></div>
+          </div>
+          <div class="mk" id="mk1">1</div><div class="mk" id="mk2">2</div><div class="mk ch" id="mk3">3</div>
+          <div class="mk ch" id="mk4">4</div><div class="mk ch" id="mk5">5</div><div class="mk ch" id="mk6">6</div>
+        </div></div>
+      </div>
+      <figcaption>
+        <h2>Stand B · Pistekiezer</h2>
+        <ol>
+          <li><span class="n">1</span><span><b>Gebiedspil.</b> Naam en aantal pistes. Een tik opent het gebiedsoverzicht in de sheet.</span></li>
+          <li><span class="n">2</span><span><b>Weerpil.</b> Temperatuur op de top. Een tik opent het weer.</span></li>
+          <li><span class="n">3</span><span><b>Label bij de start.</b> Bordje, naam, kleur in woorden en starthoogte, met een lijntje naar de startstip. Valt het label onder de kaartknoppen, dan schuift het opzij.</span></li>
+          <li><span class="n">4</span><span><b>Vulling.</b> De gekozen piste kleurt van boven naar beneden vol, de andere pistes worden zwakker. Met ‘Beperk beweging’ is hij meteen vol.</span></li>
+          <li><span class="n">5</span><span><b>Carrousel.</b> Glazen kaartjes op de kaart. Het middelste is de gekozen piste en krijgt een rand in de pistekleur. Tijdens het vullen lopen hoogte en afstand mee.</span></li>
+          <li><span class="n">6</span><span><b>Sluiten.</b> Met ✕ of een tik op een lege plek. Alleen de gebiedspil blijft staan.</span></li>
+        </ol>
+      </figcaption>
+    </figure>
+
+    <figure>
+      <div class="wrap" data-w>
+        <div class="phone" id="phone2"><div class="screen" id="s2">
+          <svg class="map" id="map2" viewBox="0 0 390 844" aria-label="Kaart met gekozen piste"></svg>
+          <div class="island"></div>
+          <div class="status"><span>9:41</span><span class="r" data-icon="status"></span></div>
+          <div class="sheet">
+            <div class="grab"></div>
+            <div class="tb"><span data-icon="back"></span><span data-icon="search"></span></div>
+            <div class="hd"><span class="badge" id="db"></span><div><div class="t" id="dt"></div><div class="s" id="ds"></div></div></div>
+            <div class="tiles" id="tiles"></div>
+            <div class="btns"><span class="pri"><span data-icon="route"></span>Route naar begin</span><span class="sec">Deel</span></div>
+            <div class="plabel"><span>Hoogteprofiel</span><span id="pr"></span></div>
+            <svg id="prof" viewBox="0 0 354 120" width="354" height="120">
+              <defs><linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop id="pg1" offset="0" stop-opacity=".38"/><stop id="pg2" offset="1" stop-opacity=".04"/></linearGradient></defs>
+              <path id="parea" fill="url(#pg)"/><path id="pline" fill="none" stroke-width="2.2" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="mk" id="mk7">7</div><div class="mk" id="mk8">8</div>
+        </div></div>
+      </div>
+      <figcaption>
+        <h2>Stand C · Pistedetails (stap 4)</h2>
+        <ol>
+          <li><span class="n">7</span><span><b>Starthoogte in de ondertitel</b>, naast de kleur in woorden.</span></li>
+          <li><span class="n">8</span><span><b>Drie tegels:</b> lengte, hoogteverschil en steilste stuk. Dat zijn de huidige drie kolommen, nu als tegels in de stijl van de reel.</span></li>
+        </ol>
+        <p class="note">De rest blijft zoals nu: route, delen, de knop voor gereden pistes, het hoogteprofiel en 3D. Het label boven de piste verdwijnt in deze stand, omdat de sheet dezelfde informatie toont. De vulling en de startstip blijven op de kaart.</p>
+      </figcaption>
+    </figure>
+  </div>
+</div>
+
+<script>
+(function(){
+  var P = [
+    {ref:'4',  name:'Idjoch',    diff:'Blauw', color:'#2f6fd9', len:1400, start:2580, drop:380, steep:22, d:'M 62 270 C 85 315, 55 360, 88 405 S 112 490, 98 560'},
+    {ref:'7',  name:'Alp Trida', diff:'Blauw', color:'#2f6fd9', len:2600, start:2410, drop:450, steep:25, d:'M 122 300 C 140 345, 126 385, 140 430 S 162 505, 148 575'},
+    {ref:'11', name:'Höllenkar', diff:'Rood',  color:'#d8363b', len:2100, start:2620, drop:612, steep:38, d:'M 172 222 C 158 272, 202 300, 184 350 S 148 420, 188 468 S 212 540, 196 590'},
+    {ref:'21', name:'Velilltal', diff:'Rood',  color:'#d8363b', len:1800, start:2480, drop:520, steep:34, d:'M 330 262 C 308 310, 348 350, 326 398 S 298 462, 320 520'},
+    {ref:'14', name:'Fimbatal',  diff:'Zwart', color:'#1c2128', len:3200, start:2750, drop:940, steep:52, d:'M 246 210 C 270 260, 240 300, 266 345 S 302 410, 274 465 S 254 535, 270 595'}
+  ];
+  var ICON = {
+    mountain:'<svg width="16" height="16" viewBox="0 0 24 24"><path d="M2 20 L9 7 L13 13 L15.5 9.5 L22 20 Z" fill="var(--accent)"/></svg>',
+    chevUp:'<svg width="12" height="12" viewBox="0 0 24 24"><path d="M6 15 L12 9 L18 15" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    sun:'<svg width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5" fill="#f5b301"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" stroke="#f5b301" stroke-width="2" stroke-linecap="round"/></svg>',
+    layers:'<svg width="20" height="20" viewBox="0 0 24 24"><path d="M12 3 L21 8 L12 13 L3 8 Z" fill="currentColor"/><path d="M3 12.5 L12 17.5 L21 12.5 M3 16.5 L12 21.5 L21 16.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+    loc:'<svg width="18" height="18" viewBox="0 0 24 24"><path d="M21 3 L3 10.5 L10.5 13.5 L13.5 21 Z" fill="currentColor"/></svg>',
+    scope:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
+    x:'<svg width="14" height="14" viewBox="0 0 24 24"><path d="M5 5 L19 19 M19 5 L5 19" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>',
+    map:'<svg width="24" height="22" viewBox="0 0 24 24"><path d="M3 6 L9 4 L15 6 L21 4 V18 L15 20 L9 18 L3 20 Z" fill="currentColor"/></svg>',
+    ski:'<svg width="24" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15.5" cy="4.5" r="2" fill="currentColor" stroke="none"/><path d="M8 9.5 L13 8 L15 12 L11.5 15"/><path d="M4 18 L20 21"/></svg>',
+    people:'<svg width="24" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="8" r="3.2"/><circle cx="16.5" cy="9" r="2.6"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5z"/><path d="M14.5 13.8c3.2-.6 6.5 1.2 6.5 4.7h-4.6z"/></svg>',
+    star:'<svg width="24" height="22" viewBox="0 0 24 24"><path d="M12 3 L14.7 8.8 L21 9.5 L16.3 13.8 L17.6 20 L12 16.9 L6.4 20 L7.7 13.8 L3 9.5 L9.3 8.8 Z" fill="currentColor"/></svg>',
+    search:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 L20.5 20.5"/></svg>',
+    back:'<svg width="16" height="16" viewBox="0 0 24 24"><path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    route:'<svg width="16" height="16" viewBox="0 0 24 24"><path d="M6 20 V14 C6 11 8 10 11 10 H18 M14.5 6 L18.5 10 L14.5 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    status:'<svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg width="26" height="13" viewBox="0 0 26 13"><rect x=".5" y=".5" width="22" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.5" y="2.5" width="16" height="8" rx="2" fill="currentColor"/><rect x="23.5" y="4.5" width="1.6" height="4" rx=".8" fill="currentColor" opacity=".4"/></svg>'
+  };
+  document.querySelectorAll('[data-icon]').forEach(function(el){ el.innerHTML = ICON[el.getAttribute('data-icon')] || ''; });
+
+  var mock = document.getElementById('mock');
+  var s1 = document.getElementById('s1'), s2 = document.getElementById('s2');
+  var track = document.getElementById('track');
+  var callout = document.getElementById('callout'), leader = document.getElementById('leader');
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var sel = 2, closed = false, raf = 0, lock = null, scrollTimer = 0;
+
+  function isDark(){ return mock.classList.contains('dark'); }
+  function uiColor(p){ return (p.diff === 'Zwart' && isDark()) ? '#9aa4b2' : p.color; }
+  function fmtM(n){ return Math.round(n).toLocaleString('nl-NL') + ' m'; }
+  function fmtKm(m){ return (m/1000).toLocaleString('nl-NL',{minimumFractionDigits:1,maximumFractionDigits:1}) + ' km'; }
+  function staticSub(p){ return fmtKm(p.len) + ' · start ' + fmtM(p.start); }
+  function badgeHTML(p){ return p.ref; }
+  function styleBadge(el, p){ el.textContent = p.ref; el.style.background = p.color; el.classList.toggle('blk', p.diff === 'Zwart'); }
+
+  function mapMarkup(k){
+    var houses = '';
+    [[176,702],[189,708],[201,700],[214,710],[226,703],[184,720],[198,724],[212,719],[238,712]].forEach(function(h){
+      houses += '<rect class="m-house" x="'+h[0]+'" y="'+h[1]+'" width="9" height="7" rx="1.2"/>';
+    });
+    var lifts = '';
+    [[100,600,160,226],[290,610,252,206],[352,548,344,262]].forEach(function(l){
+      lifts += '<line class="m-lift" x1="'+l[0]+'" y1="'+l[1]+'" x2="'+l[2]+'" y2="'+l[3]+'"/>'+
+               '<circle class="m-liftdot" cx="'+l[0]+'" cy="'+l[1]+'" r="3"/><circle class="m-liftdot" cx="'+l[2]+'" cy="'+l[3]+'" r="3"/>';
+    });
+    var runs = '';
+    P.forEach(function(p, i){
+      runs += '<g class="run'+(p.diff==='Zwart'?' blk':'')+'" data-i="'+i+'"><path class="hit" d="'+p.d+'"/><path class="pc" d="'+p.d+'"/><path class="pl" d="'+p.d+'" style="stroke:'+p.color+'"/></g>';
+    });
+    return '<defs><filter id="soft'+k+'" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7"/></filter></defs>'+
+      '<rect class="m-bg" x="-400" y="-400" width="1190" height="1700"/>'+
+      '<g filter="url(#soft'+k+')">'+
+        '<path class="m-snow" d="M -40 300 L 30 230 L 90 245 L 150 185 L 205 175 L 250 150 L 300 180 L 350 165 L 430 215 L 430 -60 L -40 -60 Z"/>'+
+        '<path class="m-shade" d="M 150 185 L 128 250 L 96 300 L 70 262 L 30 230 L 90 245 Z" opacity=".9"/>'+
+        '<path class="m-shade" d="M 250 150 L 232 230 L 214 280 L 196 220 L 205 175 Z" opacity=".8"/>'+
+        '<path class="m-shade" d="M 350 165 L 344 240 L 370 300 L 410 260 L 430 215 Z" opacity=".8"/>'+
+        '<path class="m-shade" d="M 300 180 L 290 245 L 300 300 L 318 250 Z" opacity=".6"/>'+
+        '<ellipse class="m-forest" cx="40" cy="640" rx="90" ry="70"/><ellipse class="m-forest" cx="150" cy="680" rx="80" ry="45"/>'+
+        '<ellipse class="m-forest" cx="330" cy="620" rx="95" ry="80"/><ellipse class="m-forest" cx="250" cy="560" rx="40" ry="30"/>'+
+        '<ellipse class="m-forest" cx="20" cy="480" rx="40" ry="60"/>'+
+      '</g>'+
+      '<path class="m-contour" d="M -10 330 C 60 300, 120 330, 190 310 S 320 300, 400 330"/>'+
+      '<path class="m-contour" d="M -10 410 C 70 385, 140 420, 210 395 S 330 390, 400 415"/>'+
+      '<path class="m-contour" d="M -10 490 C 80 465, 150 500, 220 475 S 340 470, 400 495"/>'+
+      '<path class="m-contour" d="M -10 570 C 70 550, 160 580, 230 555 S 340 555, 400 575"/>'+
+      '<path class="m-road" d="M -20 735 C 80 715, 150 745, 230 722 S 350 705, 420 715"/>'+
+      houses + lifts + runs +
+      '<g class="selg"><path class="sel-c"/><path class="sel-f"/><circle class="dot" r="5.5"/><circle class="head" r="4.5" style="display:none"/></g>';
+  }
+  var map1 = document.getElementById('map1'), map2 = document.getElementById('map2');
+  map1.innerHTML = mapMarkup('1');
+  map2.innerHTML = '<g transform="translate(58.5,-77) scale(0.7)">' + mapMarkup('2') + '</g>';
+  var blackStyle = document.createElement('style');
+  blackStyle.textContent = '.mock.dark .run.blk .pl{stroke:#0a0c0f!important}';
+  document.head.appendChild(blackStyle);
+
+  // Carrousel
+  P.forEach(function(p, i){
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'card glass'; b.setAttribute('data-i', i);
+    b.setAttribute('aria-label', p.name + ', ' + p.diff.toLowerCase() + ', ' + staticSub(p));
+    b.innerHTML = '<div class="c-top"><span class="badge"></span><span class="c-diff">'+p.diff+'</span></div><div><div class="c-name">'+p.name+'</div><div class="c-sub">'+staticSub(p)+'</div></div>';
+    styleBadge(b.querySelector('.badge'), p);
+    b.addEventListener('click', function(){
+      if (closed) return;
+      if (i === sel) { openDetails(); } else { scrollToCard(i, true); }
+    });
+    track.appendChild(b);
+  });
+  function cards(){ return track.querySelectorAll('.card'); }
+  function scrollToCard(i, smooth){
+    var c = cards()[i]; if (!c) return;
+    lock = i;
+    track.scrollTo({left: c.offsetLeft + c.offsetWidth/2 - track.clientWidth/2, behavior: smooth ? 'smooth' : 'auto'});
+  }
+  function centerIndex(){
+    var mid = track.scrollLeft + track.clientWidth/2, best = 0, bd = 1e9;
+    cards().forEach(function(c, i){ var d = Math.abs(c.offsetLeft + c.offsetWidth/2 - mid); if (d < bd) { bd = d; best = i; } });
+    return best;
+  }
+  track.addEventListener('scroll', function(){
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(function(){
+      var i = centerIndex();
+      if (lock !== null) { if (i === lock) { lock = null; if (i !== sel) select(i, true); } return; }
+      if (i !== sel) select(i, true);
+    }, 120);
+  });
+
+  function setSel(svg, i, animate, onProgress){
+    var g = svg.querySelector('.selg'), c = g.querySelector('.sel-c'), f = g.querySelector('.sel-f');
+    var dot = g.querySelector('.dot'), head = g.querySelector('.head'), p = P[i];
+    c.setAttribute('d', p.d); f.setAttribute('d', p.d); f.style.stroke = (p.diff==='Zwart' && isDark()) ? '#0a0c0f' : p.color;
+    var L = f.getTotalLength();
+    [c, f].forEach(function(el){ el.style.strokeDasharray = L + ' ' + L; el.style.strokeDashoffset = L; });
+    var s = f.getPointAtLength(0); dot.setAttribute('cx', s.x); dot.setAttribute('cy', s.y);
+    svg.querySelectorAll('.run').forEach(function(r){ r.classList.toggle('dim', +r.getAttribute('data-i') !== i); });
+    function done(){ [c, f].forEach(function(el){ el.style.strokeDashoffset = 0; }); head.style.display = 'none'; if (onProgress) onProgress(1, true); }
+    if (!animate || reduced) { done(); return; }
+    var t0 = performance.now(), dur = 1500;
+    head.style.display = '';
+    function step(now){
+      var t = Math.min(1, (now - t0) / dur);
+      var e = t < .5 ? 2*t*t : 1 - Math.pow(-2*t + 2, 2) / 2;
+      var off = L * (1 - e);
+      c.style.strokeDashoffset = off; f.style.strokeDashoffset = off;
+      var pt = f.getPointAtLength(L * e); head.setAttribute('cx', pt.x); head.setAttribute('cy', pt.y);
+      if (onProgress) onProgress(e, false);
+      if (t < 1) { raf = requestAnimationFrame(step); } else { done(); }
+    }
+    raf = requestAnimationFrame(step);
+  }
+
+  function placeCallout(i){
+    var p = P[i];
+    styleBadge(document.getElementById('cb'), p);
+    document.getElementById('ct').textContent = p.name;
+    document.getElementById('cs').textContent = p.diff + ' · start op ' + fmtM(p.start);
+    var f = map1.querySelector('.sel-f'), s = f.getPointAtLength(0);
+    var w = callout.offsetWidth, h = callout.offsetHeight, gap = 48;
+    var top = s.y - gap - h;
+    var rightLimit = (top < 272) ? 390 - 12 - 44 - 10 : 390 - 12;
+    var left = Math.max(12, Math.min(s.x - w/2, rightLimit - w));
+    callout.style.left = left + 'px'; callout.style.top = top + 'px';
+    var x2 = Math.max(left + 18, Math.min(s.x, left + w - 18));
+    leader.setAttribute('x1', s.x); leader.setAttribute('y1', s.y - 7);
+    leader.setAttribute('x2', x2); leader.setAttribute('y2', top + h);
+  }
+
+  function updateDetails(i){
+    var p = P[i];
+    styleBadge(document.getElementById('db'), p);
+    document.getElementById('dt').textContent = p.name;
+    document.getElementById('ds').textContent = p.diff + ' · start op ' + fmtM(p.start);
+    document.getElementById('tiles').innerHTML =
+      '<div class="tile"><div class="v">'+fmtKm(p.len)+'</div><div class="l">lengte</div></div>'+
+      '<div class="tile"><div class="v">'+fmtM(p.drop)+' ↓</div><div class="l">hoogteverschil</div></div>'+
+      '<div class="tile"><div class="v">'+p.steep+'%</div><div class="l">steilste stuk</div></div>';
+    document.getElementById('pr').textContent = fmtM(p.start) + ' → ' + fmtM(p.start - p.drop);
+    var col = uiColor(p), N = 48, pts = [];
+    for (var k = 0; k <= N; k++) {
+      var t = k / N, g = t + 0.05 * Math.sin(4 * Math.PI * t);
+      pts.push([t * 354, 8 + g * 100]);
+    }
+    var line = 'M ' + pts.map(function(q){ return q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' L ');
+    document.getElementById('pline').setAttribute('d', line);
+    document.getElementById('pline').style.stroke = col;
+    document.getElementById('parea').setAttribute('d', line + ' L 354 120 L 0 120 Z');
+    document.getElementById('pg1').setAttribute('stop-color', col);
+    document.getElementById('pg2').setAttribute('stop-color', col);
+  }
+
+  function select(i, animate){
+    cancelAnimationFrame(raf);
+    sel = i; closed = false; s1.classList.remove('closed');
+    var p = P[i];
+    cards().forEach(function(c, k){
+      c.classList.toggle('on', k === i);
+      c.style.setProperty('--pc', uiColor(P[k]));
+      c.querySelector('.c-sub').textContent = staticSub(P[k]);
+    });
+    var sub = cards()[i].querySelector('.c-sub');
+    setSel(map1, i, animate, function(e, finished){
+      if (finished) { sub.textContent = staticSub(p); return; }
+      sub.innerHTML = fmtM(p.start - p.drop * e) + '<small>hoogte</small> · ' + fmtKm(p.len * e) + '<small>afstand</small>';
+    });
+    setSel(map2, i, false);
+    placeCallout(i);
+    updateDetails(i);
+    placeMarkers();
+  }
+
+  function closePicker(){
+    cancelAnimationFrame(raf);
+    closed = true; s1.classList.add('closed');
+    map1.querySelectorAll('.run').forEach(function(r){ r.classList.remove('dim'); });
+  }
+
+  function openDetails(){
+    var ph = document.getElementById('phone2');
+    ph.classList.add('flash');
+    setTimeout(function(){ ph.classList.remove('flash'); }, 900);
+    var r = ph.getBoundingClientRect();
+    if (r.top > window.innerHeight - 80 || r.bottom < 80) { ph.scrollIntoView({behavior:'smooth', block:'start'}); }
+  }
+
+  map1.addEventListener('click', function(ev){
+    var run = ev.target.closest && ev.target.closest('.run');
+    if (run) {
+      var i = +run.getAttribute('data-i');
+      if (closed) { select(i, true); scrollToCard(i, false); lock = null; }
+      else if (i !== sel) { scrollToCard(i, true); }
+      else { select(i, true); }
+      return;
+    }
+    if (!closed) closePicker();
+  });
+  document.getElementById('close').addEventListener('click', closePicker);
+  document.getElementById('replay').addEventListener('click', function(){
+    if (closed) { select(sel, true); scrollToCard(sel, false); lock = null; } else { select(sel, true); }
+  });
+  document.getElementById('marks').addEventListener('change', function(e){ mock.classList.toggle('nomarks', !e.target.checked); });
+
+  function scaleOf(screen){ return parseFloat(screen.closest('[data-w]').getAttribute('data-s') || '1'); }
+  function rel(el, screen){
+    var r = el.getBoundingClientRect(), sr = screen.getBoundingClientRect(), s = scaleOf(screen);
+    return {x:(r.left - sr.left)/s, y:(r.top - sr.top)/s, w:r.width/s, h:r.height/s};
+  }
+  function put(id, x, y){ var m = document.getElementById(id); m.style.left = x + 'px'; m.style.top = y + 'px'; }
+  function placeMarkers(){
+    if (!map1.querySelector('.sel-f').getAttribute('d')) return;
+    var a = rel(document.getElementById('areaPill'), s1); put('mk1', a.x + 4, a.y + 2);
+    var w = rel(document.getElementById('wxPill'), s1); put('mk2', w.x + 4, w.y + 2);
+    var c = rel(callout, s1); put('mk3', c.x + 4, c.y + 2);
+    var f = map1.querySelector('.sel-f'), L = f.getTotalLength(), q = f.getPointAtLength(L * 0.55); put('mk4', q.x + 18, q.y);
+    put('mk5', 72, 648);
+    var x = rel(document.getElementById('close'), s1); put('mk6', x.x + 2, x.y + 2);
+    var d = rel(document.getElementById('ds'), s2); put('mk7', d.x + d.w + 14, d.y + d.h/2);
+    var t = rel(document.getElementById('tiles'), s2); put('mk8', t.x + 2, t.y + 2);
+  }
+
+  function fit(){
+    document.querySelectorAll('[data-w]').forEach(function(w){
+      var s = Math.min(1, w.clientWidth / 410);
+      w.setAttribute('data-s', s);
+      w.style.height = (864 * s) + 'px';
+      w.firstElementChild.style.transform = 'scale(' + s + ')';
+    });
+    placeMarkers();
+  }
+
+  function setMode(dark){
+    mock.classList.toggle('dark', dark);
+    document.querySelectorAll('.seg button').forEach(function(b){ b.setAttribute('aria-pressed', String((b.getAttribute('data-mode') === 'dark') === dark)); });
+    if (!closed) select(sel, false); else updateDetails(sel);
+  }
+  document.querySelectorAll('.seg button').forEach(function(b){
+    b.addEventListener('click', function(){ setMode(b.getAttribute('data-mode') === 'dark'); });
+  });
+
+  var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  fit();
+  mock.classList.toggle('dark', prefersDark);
+  document.querySelectorAll('.seg button').forEach(function(b){ b.setAttribute('aria-pressed', String((b.getAttribute('data-mode') === 'dark') === prefersDark)); });
+  scrollToCard(sel, false); lock = null;
+  select(sel, true);
+  if (window.ResizeObserver) { new ResizeObserver(fit).observe(mock); } else { window.addEventListener('resize', fit); }
+})();
+</script>
+</body>
+</html>

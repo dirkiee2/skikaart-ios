@@ -212,6 +212,18 @@ public final class AppModel {
     private let weatherStore = WeatherStore()
     public private(set) var core: SkiCore?
 
+    // Pistevulling (stap 1 pistekiezer)
+    public let runFill = RunFillController()
+    public let runProfiles = RunProfileCache()
+    public private(set) var runFillFocusSelKey: String?
+    public private(set) var runFillStart: [Double]?
+    public let runPickerAnchor = RunPickerAnchor()
+    private var runFillRequestKey: String?
+
+    // Pistekiezer (stand B); functies in AppModel+RunPicker.swift
+    public var runPicker: RunPickerState?
+    @ObservationIgnored var runPickerPrefetchTask: Task<Void, Never>?
+
     // Tabbladen & modale presentatie (iOS 26 Liquid Glass TabView)
     public enum MapSheetKind: String, Identifiable, Sendable {
         case area
@@ -604,6 +616,13 @@ public final class AppModel {
         activeLoadTask?.cancel()
         placesTask?.cancel()
         weatherTask?.cancel()
+        runProfiles.reset(areaId: area.id)
+        clearRunFill()
+        if runPicker != nil {
+            runPicker = nil
+            runPickerPrefetchTask?.cancel()
+            runPickerPrefetchTask = nil
+        }
         rememberRecent(area.id)
         browsePlacesAreaId = nil
         browsePois = []
@@ -731,6 +750,8 @@ public final class AppModel {
     }
 
     public func closeArea() {
+        if runPicker != nil { closeRunPicker() }
+        clearRunFill()
         activeLoadTask?.cancel()
         placesTask?.cancel()
         weatherTask?.cancel()
@@ -1391,7 +1412,54 @@ public final class AppModel {
         isMapSheetPresented = true
     }
 
+    /// Profielstatistieken van een piste (DEM vooraf laden), gedeeld via de cache.
+    public func loadRunProfile(_ run: RunSummary) async -> ProfileStats? {
+        guard let core, let areaId = activeArea?.id else { return nil }
+        return await runProfiles.profile(runKey: run.key, areaId: areaId) { [weak self] in
+            guard let self else { return nil }
+            if let meta = try? await core.runMeta(key: run.key) {
+                if let bbox = meta.bounds, bbox.count == 4 {
+                    _ = await self.dem.preloadTiles(for: bbox, maxConcurrent: 4)
+                }
+            } else if let area = self.activeArea {
+                _ = await self.dem.preloadTiles(for: area.b, maxConcurrent: 4)
+            }
+            let elev = self.dem.syncElevationProvider()
+            return try? await core.profileStatsForRun(runKey: run.key, downhill: true, elevation: elev)
+        }
+    }
+
+    /// Speelt de vulling van een piste af; de laatste aanvraag wint.
+    public func playRunFill(for run: RunSummary, animated: Bool) async {
+        runFillRequestKey = run.key
+        // Nieuwe keuze: de oude vulling stopt meteen en de nieuwe piste wordt al benadrukt terwijl het profiel laadt.
+        if runFill.currentKey != run.key {
+            runFill.clear()
+            runFillStart = nil
+        }
+        runFillFocusSelKey = run.props.selKey ?? activeArea.map { "\($0.id)|\(run.key)" } ?? run.key
+        let stats = await loadRunProfile(run)
+        guard runFillRequestKey == run.key else { return }
+        guard let stats, !run.props.isArea,
+              RunFillGeometry.frame(series: stats.series, progress: 1) != nil
+        else {
+            clearRunFill()
+            return
+        }
+        runFillFocusSelKey = run.props.selKey ?? activeArea.map { "\($0.id)|\(run.key)" } ?? run.key
+        runFillStart = stats.series.points.first
+        runFill.play(key: run.key, series: stats.series, colorHex: run.colorHex, animated: animated)
+    }
+
+    public func clearRunFill() {
+        runFillRequestKey = nil
+        runFillFocusSelKey = nil
+        runFillStart = nil
+        runFill.clear()
+    }
+
     public func selectLift(_ lift: LiftSummary) {
+        if runPicker != nil { closeRunPicker() }
         isSearchActive = false
         searchQuery = ""
         selectedKey = lift.props.selKey ?? activeArea.map { "\($0.id)|\(lift.id)" } ?? lift.id
@@ -1405,6 +1473,7 @@ public final class AppModel {
     }
 
     public func selectPoi(_ poi: Poi) {
+        if runPicker != nil { closeRunPicker() }
         isSearchActive = false
         searchQuery = ""
         selectedKey = nil
@@ -1447,6 +1516,7 @@ public final class AppModel {
     // MARK: - Routeplanner
 
     public func openRoute(to: RouteEndpoint? = nil, from: RouteEndpoint? = nil) {
+        if runPicker != nil { closeRunPicker() }
         isSearchActive = false
         selectedKey = nil
         clearProfileCursor()
@@ -2219,15 +2289,23 @@ public final class AppModel {
     }
 
     public func onNavPathChanged() {
+        if navPath.isEmpty, runPicker != nil, activeMapSheet == .area {
+            closeRunPicker()
+        }
         let keepsSelection = navPath.contains {
             if case .run = $0 { return true }
             if case .lift = $0 { return true }
             return false
         }
-        if !keepsSelection {
+        if !keepsSelection, runPicker == nil {
             if selectedKey != nil { selectedKey = nil }
             clearProfileCursor()
         }
+        let hasRun = navPath.contains {
+            if case .run = $0 { return true }
+            return false
+        }
+        if !hasRun, runPicker == nil { clearRunFill() }
         let keepsRoute = navPath.contains {
             if case .route = $0 { return true }
             return false
@@ -2250,17 +2328,17 @@ public final class AppModel {
             issueCamera(.flyTo(lon: lon, lat: lat, zoom: 8.5, animated: true))
         case let .run(areaId, group):
             if !areaId.isEmpty, areaId != activeArea?.id, let other = areasById[areaId] {
-                openArea(other, fitCamera: false)
+                openArea(other, fitCamera: false, presentSheet: false)
                 Task { [weak self] in
                     await self?.activeLoadTask?.value
                     if let match = self?.runs.first(where: { $0.key == group || $0.props.group == group }) {
-                        self?.selectRun(match)
+                        self?.openRunPicker(match, replayFill: true)
                     }
                 }
                 return
             }
             if let match = runs.first(where: { $0.key == group || $0.props.group == group }) {
-                selectRun(match)
+                openRunPicker(match, replayFill: true)
             }
         case let .lift(areaId, id):
             if !areaId.isEmpty, areaId != activeArea?.id, let other = areasById[areaId] {
@@ -2365,6 +2443,11 @@ public final class AppModel {
                         let key = parts[3].removingPercentEncoding ?? parts[3]
                         if let run = runs.first(where: { $0.key == key || $0.props.ref == key }) {
                             selectRun(run)
+                        }
+                    } else if sub == "pistekiezer", parts.count >= 4 {
+                        let key = parts[3].removingPercentEncoding ?? parts[3]
+                        if let run = runs.first(where: { $0.key == key || $0.props.ref == key }) {
+                            openRunPicker(run, replayFill: true)
                         }
                     } else if sub == "vlucht", parts.count >= 4 {
                         let key = parts[3].removingPercentEncoding ?? parts[3]

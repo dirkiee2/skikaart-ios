@@ -2,16 +2,24 @@
 # Installeert de native SwiftUI-app in een iPhone-simulator en maakt licht- & donkermodus schermafdrukken
 # van alle kern-schermen (start met tabbalk, gebied + weer, piste + profiel, route, familie, skidag, lagen, bewaard, zoeken, donker).
 # Gebruik: scripts/simulator-native-screens.sh <pad/naar/Skikaart.app> <uitvoermap>
+# Optioneel: SIM_DEVICE_NAME="iPhone 17 Pro Max" kiest exact dat toestel (stopt als het ontbreekt);
+#            EXPECT_SIZE=1320x2868 controleert elke afdruk op die maat en verwijdert het alfakanaal (App Store).
 set -euo pipefail
 APP="$1"
 OUT="$2"
 mkdir -p "$OUT"
 BUNDLE=nl.skikaart.app
 
-DEVICE_INFO=$(xcrun simctl list devices available -j | python3 -c '
-import json, sys
+DEVICE_INFO=$(xcrun simctl list devices available -j | SIM_DEVICE_NAME="${SIM_DEVICE_NAME:-}" python3 -c '
+import json, os, sys
 devs = [(rt, d) for rt, ds in json.load(sys.stdin)["devices"].items() if "iOS" in rt for d in ds]
-pick = [(rt, d) for rt, d in devs if d["name"].startswith("iPhone") and "Plus" not in d["name"] and "Max" not in d["name"] and "SE" not in d["name"]]
+want = os.environ.get("SIM_DEVICE_NAME", "")
+if want:
+    pick = [(rt, d) for rt, d in devs if d["name"] == want]
+    if not pick:
+        sys.exit("Simulator \"%s\" niet gevonden. Beschikbaar: %s" % (want, ", ".join(sorted({d["name"] for _, d in devs}))))
+else:
+    pick = [(rt, d) for rt, d in devs if d["name"].startswith("iPhone") and "Plus" not in d["name"] and "Max" not in d["name"] and "SE" not in d["name"]]
 rt, d = (pick or devs)[-1]
 print(d["udid"] + "|" + d["name"] + "|" + rt)
 ')
@@ -45,6 +53,9 @@ shot() {
   fi
   sleep "$wait"
   xcrun simctl io "$DEVICE" screenshot "$OUT/$name.png"
+  if [ -n "${EXPECT_SIZE:-}" ]; then
+    python3 "$(dirname "$0")/png-store-ready.py" "$OUT/$name.png" "$EXPECT_SIZE"
+  fi
   echo "Schermafdruk: $name ($mode)"
 }
 
@@ -52,6 +63,7 @@ shot 1-native-start-tabs light "" 15
 shot 2-native-ischgl light "gebied/7c2f2690d339" 18
 shot 2b-native-weer light "gebied/7c2f2690d339/weer" 18
 shot 3-native-piste light "gebied/7c2f2690d339/piste/26" 22
+shot 3b-native-pistekiezer light "gebied/7c2f2690d339/pistekiezer/26" 22
 shot 4-native-route light "gebied/7c2f2690d339/route/26-14" 26
 shot 5-native-familie light "familie/ABC-123" 12
 
@@ -69,6 +81,7 @@ shot 9b-native-3dkaart light "kaart/46.981,10.305,13.5/3d" 40
 shot 10-native-dark-ischgl dark "gebied/7c2f2690d339" 18
 shot 10b-native-dark-kaart dark "kaart/46.981,10.305,13.8" 22
 shot 11-native-dark-piste dark "gebied/7c2f2690d339/piste/26" 18
+shot 11b-native-dark-pistekiezer dark "gebied/7c2f2690d339/pistekiezer/26" 18
 shot 12-native-dark-route dark "gebied/7c2f2690d339/route/26-14" 22
 shot 13-native-dark-familie dark "familie/ABC-123" 12
 xcrun simctl ui "$DEVICE" appearance light || true

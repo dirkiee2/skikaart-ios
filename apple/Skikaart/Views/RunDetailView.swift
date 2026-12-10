@@ -5,6 +5,8 @@ import UIKit
 struct RunDetailView: View {
     @Bindable var model: AppModel
     let run: RunSummary
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var stats: ProfileStats?
     @State private var steepSegments: [SteepRunSegment] = []
@@ -14,17 +16,31 @@ struct RunDetailView: View {
     @State private var loadFailed = false
     @State private var isLoadingStats = true
 
-    private var titleText: String {
-        if !run.props.name.isEmpty { return run.props.name }
-        if !run.props.ref.isEmpty { return "Piste \(run.props.ref)" }
-        return run.kindLabel
+    private var subtitleText: String {
+        if let stats, let startHeight = stats.series.heights.first {
+            return PisteFormat.startLine(difficulty: run.difficultyLabel, startAltitude: startHeight)
+        }
+        return [run.kindLabel, model.activeArea?.n].compactMap { $0 }.joined(separator: " · ")
     }
 
-    private var lengthText: String {
-        if run.length >= 1000 {
-            return String(format: "%.1f km", run.length / 1000.0)
+    @ViewBuilder private var metricTileViews: some View {
+        RunMetricTile(value: PisteFormat.length(run.length), label: "lengte")
+        RunMetricTile(
+            value: stats.map { "\(PisteFormat.altitude($0.vertical)) ↓" } ?? (loadFailed ? "–" : "…"),
+            label: "hoogteverschil"
+        )
+        RunMetricTile(
+            value: stats.map { "\(Int($0.maxGradient.rounded()))%" } ?? (loadFailed ? "–" : "…"),
+            label: "steilste stuk"
+        )
+    }
+
+    @ViewBuilder private var metricTiles: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) { metricTileViews }
+        } else {
+            HStack(alignment: .top, spacing: 8) { metricTileViews }
         }
-        return "\(Int(run.length.rounded())) m"
     }
 
     var body: some View {
@@ -38,9 +54,9 @@ struct RunDetailView: View {
                         accessibilityText: run.difficultyLabel
                     )
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(titleText)
+                        Text(run.displayTitle)
                             .font(.headline)
-                        Text([run.kindLabel, model.activeArea?.n].compactMap { $0 }.joined(separator: " · "))
+                        Text(subtitleText)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -52,7 +68,7 @@ struct RunDetailView: View {
                         if let ep = startEndpoint {
                             model.openRoute(to: ep)
                         } else if run.midpoint.count >= 2 {
-                            model.openRoute(to: RouteEndpoint(label: titleText, lon: run.midpoint[0], lat: run.midpoint[1]))
+                            model.openRoute(to: RouteEndpoint(label: run.displayTitle, lon: run.midpoint[0], lat: run.midpoint[1]))
                         }
                     } label: {
                         HStack(spacing: 6) {
@@ -81,20 +97,8 @@ struct RunDetailView: View {
 
                 skiedRunToggleRow
 
-                HStack {
-                    MetricColumn(label: "Lengte", value: lengthText)
-                    Divider()
-                    MetricColumn(
-                        label: "Hoogteverschil",
-                        value: stats.map { "\(Int($0.vertical.rounded())) m ↓" } ?? (loadFailed ? "–" : "…")
-                    )
-                    Divider()
-                    MetricColumn(
-                        label: "Steilste stuk",
-                        value: stats.map { "\(Int($0.maxGradient.rounded()))%" } ?? (loadFailed ? "–" : "…")
-                    )
-                }
-                .padding(.vertical, 4)
+                metricTiles
+                    .padding(.vertical, 4)
             }
 
             Section {
@@ -189,15 +193,15 @@ struct RunDetailView: View {
             }
 
             if let ep = startEndpoint {
-                PlaceActionsSection(model: model, name: titleText, kind: "run", lon: ep.lon, lat: ep.lat)
+                PlaceActionsSection(model: model, name: run.displayTitle, kind: "run", lon: ep.lon, lat: ep.lat)
             } else if run.midpoint.count >= 2 {
-                PlaceActionsSection(model: model, name: titleText, kind: "run", lon: run.midpoint[0], lat: run.midpoint[1])
+                PlaceActionsSection(model: model, name: run.displayTitle, kind: "run", lon: run.midpoint[0], lat: run.midpoint[1])
             }
 
             if let stats {
                 Section("Hoogte en helling") {
-                    LabeledContent("Top", value: "\(Int(stats.top.rounded())) m")
-                    LabeledContent("Dal", value: "\(Int(stats.bottom.rounded())) m")
+                    LabeledContent("Top", value: PisteFormat.altitude(stats.top))
+                    LabeledContent("Dal", value: PisteFormat.altitude(stats.bottom))
                     LabeledContent("Gemiddelde helling", value: "\(Int(stats.avgGradient.rounded()))%")
                     LabeledContent("Steiler dan 30%", value: "\(Int(stats.steepShare.rounded()))%")
                 }
@@ -214,7 +218,7 @@ struct RunDetailView: View {
         .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .safeAreaPadding(.bottom, 28)
-        .navigationTitle(titleText)
+        .navigationTitle(run.displayTitle)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: run.key) {
             await loadRunData()
@@ -233,14 +237,12 @@ struct RunDetailView: View {
             featureCount = meta.featureCount
             if let bbox = meta.bounds, bbox.count == 4 {
                 model.fitBounds(bbox, animated: true)
-                _ = await model.dem.preloadTiles(for: bbox, maxConcurrent: 4)
             }
-        } else if let area = model.activeArea {
-            _ = await model.dem.preloadTiles(for: area.b, maxConcurrent: 4)
         }
 
+        let loaded = await model.loadRunProfile(run)
         let elev = model.dem.syncElevationProvider()
-        if let loadedStats = try? await core.profileStatsForRun(runKey: run.key, downhill: true, elevation: elev) {
+        if let loadedStats = loaded {
             stats = loadedStats
             steepSegments = (try? await core.steepRunsForSeries(loadedStats.series)) ?? []
         } else {
@@ -248,18 +250,25 @@ struct RunDetailView: View {
         }
         isLoadingStats = false
 
+        guard !Task.isCancelled else { return }
+        if loaded == nil {
+            model.clearRunFill()
+        } else if model.runFill.currentKey != run.key {
+            await model.playRunFill(for: run, animated: !reduceMotion)
+        }
+
         if let ep = try? await core.runStartEndpoint(runKey: run.key, elevation: elev) {
             startEndpoint = ep
             let payload = SharedPayload(
                 kind: "plek",
                 lon: ep.lon,
                 lat: ep.lat,
-                name: titleText,
+                name: run.displayTitle,
                 area: model.activeArea?.id
             )
             if let url = try? await core.sharedLink(base: AppConstants.webBase.absoluteString, payload: payload) {
                 let areaName = model.activeArea?.n ?? "Skikaart"
-                shareText = "\(titleText) (\(areaName)): \(url)"
+                shareText = "\(run.displayTitle) (\(areaName)): \(url)"
             }
         }
     }
@@ -320,5 +329,40 @@ struct MetricColumn: View {
                 .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Tegel met waarde en bijschrift in de pistekop (ondoorzichtige lijstrij, geen glas).
+private struct RunMetricTile: View {
+    let value: String
+    let label: String
+
+    private var spokenValue: String {
+        switch value {
+        case "…": return "wordt geladen"
+        case "–": return "niet beschikbaar"
+        default: return value
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .font(.title3.bold())
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(.fill.tertiary, in: .rect(cornerRadius: 16))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label) \(spokenValue)")
     }
 }

@@ -4,12 +4,19 @@ import SwiftUI
 struct MapScreen: View {
     @Bindable var model: AppModel
     @Namespace private var mapBannerNamespace
+    /// Hoogte van de carrousel-overlay (kaartjes + ✕); 172 tot de eerste meting.
+    @State private var pickerOverlayHeight: CGFloat = 172
+    /// Frame van de kaartknoppen in schermcoördinaten, zodat het label bij de start ze ontwijkt.
+    @State private var controlsFrame: CGRect = .zero
+    /// Frame van de pillen linksboven in schermcoördinaten; de camerapassing houdt er rekening mee.
+    @State private var pillsFrame: CGRect = .zero
 
     var body: some View {
         GeometryReader { proxy in
+            let baseInset: CGFloat = model.track.isRecording ? 148 : 96
             let bottomInset: CGFloat = model.isMapSheetPresented
                 ? model.detentKind.estimatedBottomInset(screenHeight: proxy.size.height)
-                : (model.track.isRecording ? 148 : 96)
+                : (model.isRunPickerVisible ? baseInset + pickerOverlayHeight : baseInset)
 
             ZStack {
                 SkiMapView(
@@ -18,16 +25,24 @@ struct MapScreen: View {
                     isDarkMode: model.isDarkMode,
                     sources: model.mapSources,
                     selectedKey: model.selectedKey,
-                    colorFilterHex: model.colorFilterHex,
+                    runEmphasis: RunEmphasis(colorHex: model.colorFilterHex, focusSelKey: model.runFillFocusSelKey),
+                    runFill: model.runFill,
+                    anchor: model.runPickerAnchor,
+                    anchorCoordinate: model.runFillStart,
                     showUserLocation: model.location.showsUserLocation || model.track.isRecording,
                     isPickingRoutePoint: model.routeDraft.mapPickActive,
                     sheetBottomInset: bottomInset,
+                    cameraTopInset: model.isRunPickerVisible ? max(200, pillsFrame.maxY + RunCalloutPlacement.gap + 56) : 68,
                     cameraCommand: model.cameraCommand,
                     onPick: { pick in
                         model.handleMapPick(pick)
                     },
                     onEmptyTap: { lon, lat in
-                        model.handleMapTap(lon: lon, lat: lat)
+                        if model.isRunPickerVisible, !model.routeDraft.mapPickActive {
+                            model.closeRunPicker()
+                        } else {
+                            model.handleMapTap(lon: lon, lat: lat)
+                        }
                     },
                     onViewportChange: { viewport in
                         model.handleViewportChange(viewport)
@@ -52,36 +67,20 @@ struct MapScreen: View {
                 }
             }
             .overlay(alignment: .topLeading) {
-                GlassEffectContainer(spacing: 8) {
+                GlassEffectContainer(spacing: 4) {
                     VStack(alignment: .leading, spacing: 8) {
-                        // Zwevende glazen pil linksboven om het geminimaliseerde gebiedsoverzicht met 1 tik terug te halen.
-                        if let area = model.activeArea, !model.isMapSheetPresented {
-                            Button {
-                                model.sheetDetent = .medium
-                                model.isMapSheetPresented = true
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "mountain.2.fill")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(Color.accentColor)
-                                    Text(area.n)
-                                        .font(.subheadline.weight(.semibold))
-                                        .lineLimit(1)
-                                    Image(systemName: "chevron.up")
-                                        .font(.caption2.weight(.bold))
-                                        .foregroundStyle(.secondary)
+                        // Gebieds- en weerpil: naast elkaar, anders onder elkaar.
+                        if !model.isMapSheetPresented, model.activeArea != nil || model.activeWeather != nil {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(alignment: .top, spacing: 8) {
+                                    areaPill
+                                    weatherPill
                                 }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 9)
-                                .contentShape(.capsule)
+                                VStack(alignment: .leading, spacing: 8) {
+                                    areaPill
+                                    weatherPill
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .contentShape(.capsule)
-                            .glassEffect(.regular.interactive(), in: .capsule)
-                            .glassEffectID("areaPill", in: mapBannerNamespace)
-                            .glassEffectTransition(.materialize)
-                            .accessibilityLabel("Toon overzicht van \(area.n)")
-                            .accessibilityIdentifier("map.reopenAreaPill")
                         }
 
                         // Glazen spoorbanner wanneer een opgenomen skidag op de kaart wordt bekeken.
@@ -148,6 +147,7 @@ struct MapScreen: View {
                 .padding(.top, 10)
                 .padding(.leading, 12)
                 .padding(.trailing, 76)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { pillsFrame = $0 }
             }
             .overlay(alignment: .topTrailing) {
                 MapControlsView(
@@ -170,14 +170,38 @@ struct MapScreen: View {
                 )
                 .padding(.top, 8)
                 .padding(.trailing, 12)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { controlsFrame = $0 }
             }
-            .sheet(item: $model.activeMapSheet) { sheet in
+            .overlay {
+                if model.isRunPickerVisible,
+                   let picker = model.runPicker,
+                   model.runFill.progress.key == picker.selectedKey,
+                   let run = model.runs.first(where: { $0.key == picker.selectedKey }) {
+                    RunPickerCallout(
+                        run: run,
+                        startAltitude: model.runProfiles.cached(run.key)?.series.heights.first,
+                        anchor: model.runPickerAnchor,
+                        avoid: controlsFrame
+                    )
+                }
+            }
+            .overlay(alignment: .bottom) {
+                RunPickerCarousel(model: model)
+                    .padding(.bottom, 8)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        if model.isRunPickerVisible, height > 0 { pickerOverlayHeight = height }
+                    }
+            }
+            .sheet(item: sheetBinding) { sheet in
                 switch sheet {
                 case .area:
                     SheetRootView(model: model)
                         .presentationDetents(
                             [.height(152), .medium, .large],
-                            selection: $model.sheetDetent
+                            selection: Binding(
+                                get: { model.sheetDetent },
+                                set: { model.userChangedSheetDetent($0) }
+                            )
                         )
                         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                         .presentationDragIndicator(.visible)
@@ -188,6 +212,100 @@ struct MapScreen: View {
                 }
             }
         }
+    }
+
+    /// Zwevende glazen pil linksboven om het geminimaliseerde gebiedsoverzicht met 1 tik terug te halen.
+    @ViewBuilder
+    private var areaPill: some View {
+        if let area = model.activeArea {
+            let subtitle = MapPillText.areaSubtitle(runCount: model.runs.count)
+            Button {
+                model.openAreaOverviewFromPill()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "mountain.2.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(area.n)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                    }
+                    Image(systemName: "chevron.up")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .contentShape(.capsule)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .glassEffectID("areaPill", in: mapBannerNamespace)
+            .glassEffectTransition(.materialize)
+            .accessibilityLabel("Toon overzicht van \(area.n), \(subtitle)")
+            .accessibilityIdentifier("map.reopenAreaPill")
+        }
+    }
+
+    /// Weer op de top: symbool, temperatuur en tophoogte. Een tik opent het weer in de sheet.
+    @ViewBuilder
+    private var weatherPill: some View {
+        if let weather = model.activeWeather {
+            let temperature = MapPillText.temperature(weather.summit.temperatureC)
+            let condition = WMOWeather.label(for: weather.summit.weatherCode)
+            let subtitle = MapPillText.weatherSubtitle(summitElevation: weather.summitElevation)
+            Button {
+                model.openWeather()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: WMOWeather.symbolName(for: weather.summit.weatherCode))
+                        .symbolRenderingMode(.multicolor)
+                        .font(.subheadline)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(temperature)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                        if let subtitle {
+                            Text(subtitle)
+                                .font(.caption)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .contentShape(.capsule)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .glassEffectID("weatherPill", in: mapBannerNamespace)
+            .glassEffectTransition(.materialize)
+            .accessibilityLabel(subtitle.map { "Weer op de top: \(condition), \(temperature), \($0)" } ?? "Weer op de top: \(condition), \(temperature)")
+            .accessibilityIdentifier("map.weatherPill")
+        }
+    }
+
+    /// Wegvegen van de gebiedssheet moet `mapSheetSwipedAway()` bereiken zolang `activeMapSheet` nog `.area` is;
+    /// nooit eerst nil zetten, anders gaat de overgang van pistedetails naar de pistekiezer stuk.
+    private var sheetBinding: Binding<AppModel.MapSheetKind?> {
+        Binding(
+            get: { model.activeMapSheet },
+            set: { new in
+                if new == nil, model.activeMapSheet == .area {
+                    model.mapSheetSwipedAway()
+                } else {
+                    model.activeMapSheet = new
+                }
+            }
+        )
     }
 
     private var hasCustomLayerSettings: Bool {

@@ -103,6 +103,33 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             2>&1 | tail -n 120
 
+          # Met CODE_SIGNING_ALLOWED=NO slaat xcodebuild archive het insluiten van entitlements over.
+          # Door widget en app eerst ad-hoc ("-") met hun .entitlements te ondertekenen, neemt
+          # Cloud Signing in -exportArchive de App Group (group.nl.skikaart.app) wél mee.
+          ARCHIVE_APP="$RUNNER_TEMP/Skikaart.xcarchive/Products/Applications/Skikaart.app"
+          test -f apple/SkikaartWidgetExtension/SkikaartWidgetExtension.entitlements
+          test -f apple/Skikaart/Skikaart.entitlements
+          codesign --entitlements apple/SkikaartWidgetExtension/SkikaartWidgetExtension.entitlements -f -s "-" \
+            "$ARCHIVE_APP/PlugIns/SkikaartWidgetExtension.appex"
+          codesign --entitlements apple/Skikaart/Skikaart.entitlements -f -s "-" \
+            "$ARCHIVE_APP"
+
+          # Eerst een ondertekende .ipa met dezelfde distributie-instellingen exporteren en controleren,
+          # zodat een build zonder App Group of privacymanifest nooit naar TestFlight gaat.
+          INSPECT_PLIST="$RUNNER_TEMP/ExportOptions-inspect.plist"
+          sed 's#<string>upload</string>#<string>export</string>#' "$EXPORT_PLIST" > "$INSPECT_PLIST"
+          grep -q '<string>export</string>' "$INSPECT_PLIST"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Skikaart.xcarchive" \
+            -exportOptionsPlist "$INSPECT_PLIST" \
+            -exportPath "$RUNNER_TEMP/inspect" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            2>&1 | tail -n 60
+          bash scripts/inspect-signed-ipa.sh "$RUNNER_TEMP"/inspect/*.ipa
+
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/Skikaart.xcarchive" \
             -exportOptionsPlist "$EXPORT_PLIST" \
@@ -115,4 +142,4 @@ jobs:
 
       - name: Tijdelijke API-sleutel opruimen
         if: always()
-        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/ExportOptions.plist"
+        run: rm -rf "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP"/ExportOptions*.plist "$RUNNER_TEMP/inspect"

@@ -1,0 +1,128 @@
+# App Store-metadata Skikaart 2.6.0 (Task 5)
+
+Bronnen: `docs/app-store/gegevensinventaris.md` (Task 0), de URL's uit Task 2 en het wisgedrag uit Task 3.
+Vóór gebruik controleren: alle velden met **[IN TE VULLEN]** of **Te beslissen**.
+
+## App-informatie
+
+| Veld | Waarde |
+|---|---|
+| Naam | Skikaart |
+| Ondertitel | Pistekaart, route & skidag |
+| Primaire categorie | Navigatie |
+| Secundaire categorie | Sport |
+| Privacybeleid-URL | https://ski-app.skikaart.workers.dev/privacy |
+| Support-URL | https://ski-app.skikaart.workers.dev/support |
+| Copyright | 2026 Dirk van Duijvenbode |
+| Prijs | Gratis |
+
+### Promotietekst
+
+```
+Klaar voor de wintersport: pistes, liften en hutten van ±4.000 skigebieden, ook offline. Neem je skidag op en zie op de kaart waar je familie is.
+```
+
+### Beschrijving
+
+```
+De Skikaart is je pistekaart voor de wintersport. Pistes in hun kleur, liften, hutten en uitzichtpunten van ongeveer 4.000 skigebieden wereldwijd, op een heldere winterkaart met reliëf.
+
+ZOEKEN EN BEKIJKEN
+• Zoek een skigebied, piste (op nummer of naam), lift of hut.
+• Bekijk per piste de lengte, het hoogteverschil, het steilste stuk en een hoogteprofiel, of vlieg er in 3D overheen.
+• Actueel bergweer op de top en in het dal.
+• Vraag de berg: stel een vraag als "Welke rode pistes zijn er?" en krijg direct een overzicht. Dit werkt op je iPhone zelf.
+
+ROUTE PLANNEN
+• Plan een route over pistes en liften, met je voorkeur voor moeilijkheid.
+• Een waarschuwing als de laatste lift dreigt te sluiten.
+
+OFFLINE OP DE BERG
+• Bewaar de kaart, pistes, plekken en hoogtes van een heel gebied. Zo werkt alles ook zonder bereik.
+
+MIJN SKIDAG
+• Neem je skidag op met GPS, ook als je telefoon in je zak zit.
+• Live statistieken op je toegangsscherm en in het Dynamic Island.
+• Na afloop een dagoverzicht met kaart, gereden pistes en liften, en een tijdlijn.
+• Importeer eerdere dagen uit Slopes (.slopes) of een GPX-bestand.
+
+FAMILIEGROEP
+• Maak een besloten groep en nodig je familie uit met een code.
+• Zie elkaar op de kaart als je dat wilt: locatie delen staat uit tot je het zelf aanzet.
+• Spreek een ontmoetingspunt af en maak samen een dagplanning.
+• Met Groep verlaten wis je je gegevens van de server.
+
+Geen account, geen advertenties, geen tracking.
+
+Kaartgegevens © OpenStreetMap-bijdragers, pistes en liften via OpenSkiMap, ondergrond via OpenFreeMap.
+```
+
+### Trefwoorden
+
+```
+ski,pistes,wintersport,skigebied,lift,skikaart,snowboard,offline,route,hut,skidag,GPS,familie
+```
+
+## Privacylabels (App-privacy)
+
+Komt overeen met `PrivacyInfo.xcprivacy` en de inventaris. **Gegevens gebruikt om je te volgen:** geen.
+
+| Categorie | Gekoppeld aan de gebruiker | Tracking | Doel |
+|---|---|---|---|
+| Locatie › Precieze locatie | ja | nee | App-functionaliteit |
+| Contactgegevens › Naam | ja | nee | App-functionaliteit |
+| Identificatoren › Gebruikers-ID | ja | nee | App-functionaliteit |
+| Gebruikersinhoud › Overige gebruikersinhoud | ja | nee | App-functionaliteit |
+
+Niet verzameld: alle andere categorieën. Skidagen, GPS-sporen, favorieten, offline kaarten en *Vraag de berg* blijven op het toestel.
+De derden (OpenFreeMap, AWS-hoogtetegels, Open-Meteo, unpkg/jsDelivr) krijgen geen gebruikerslocatie of identificatoren
+(zie inventaris §3). Vergelijk vóór het invullen met het Xcode-privacyrapport van de releasebuild (Task 6).
+
+## Leeftijdsclassificatie
+
+- Geweld, seksuele inhoud, grof taalgebruik, drugs, gokken, horror, medische informatie: **Geen**.
+- Onbeperkte webtoegang: **Nee**. De app opent alleen eigen links en het privacybeleid in Safari.
+- Door gebruikers gemaakte inhoud en berichten: **Ja, beperkt.** De familiegroep is besloten en alleen te openen met een code. Leden zien
+  elkaars naam, ontmoetingspunt, planningsitems en korte berichten bij een gedeelde plek (maximaal 160 tekens). Er is geen openbare inhoud.
+- **Richtlijn 1.2 (besloten):** elk lid kan een ander lid melden (e-mail aan support met groepscode en lid) en uit de groep verwijderen.
+  Verwijderen wist ook alle bijdragen van dat lid. Een lid veeg je in *Familie › Wie is waar* naar links, of je houdt het lang ingedrukt.
+  Support reageert binnen 24 uur. Vermeld dit in de reviewnotities.
+
+## Content Rights
+
+Ja, de app toont inhoud van derden. De rechten en vereiste bronvermeldingen:
+
+| Bron | Licentie | Bronvermelding in de app |
+|---|---|---|
+| OpenStreetMap (pistes, liften, plekken) | ODbL 1.0 | "Kaartgegevens © OpenStreetMap-bijdragers" (welkomstscherm, Bewaard › Over de Skikaart) |
+| OpenSkiMap (verwerking van OSM-skidata) | ODbL (afgeleid van OSM) | "pistes en liften via OpenSkiMap" |
+| OpenFreeMap (vectortegels) | OSM-data (ODbL), gratis te gebruiken met bronvermelding | "ondergrond via OpenFreeMap" |
+| Terrarium-hoogtetegels (AWS Open Data) | open data, bronvermelding gevraagd | "hoogtes uit de Terrarium-hoogtetegels (AWS Open Data)" in Bewaard › Over de Skikaart |
+| Open-Meteo (weer) | CC BY 4.0 | "Weer- en sneeuwgegevens via Open-Meteo" onder de weerkaart (`WeatherCardView`) |
+
+Dit is ook van toepassing op de schermafbeeldingen, omdat daar kaartinhoud op staat.
+
+## Reviewnotities (Engels)
+
+```
+Skikaart is a ski map app. The interface is in Dutch; Dutch button names are given in quotes. No account is needed.
+
+LOCATION "ALWAYS"
+"Always" location is only used while the user records a ski day, so recording continues with the phone in a pocket and the Live Activity stays up to date. Without "Always" the app works with "While Using".
+
+HOW TO TEST
+1. Map: tab "Zoeken" (Search), search "Ischgl", open the ski area and tap a slope to see its elevation profile.
+2. Ski day: tab "Skidag" > "Start skidag". Recording also works outside a ski area (walking is enough). Lock the phone to see the Live Activity. Stop to see the day summary.
+3. Import: tab "Skidag" > "Importeer" accepts a .gpx or .slopes file.
+4. Family group: tab "Familie" > enter the code [IN TE VULLEN: code van de testgroep "App Review"] and any name > join.
+   - Location sharing is OFF by default: "Deel mijn locatie met de familie" (Share my location) in the same screen.
+   - "Groep verlaten" (Leave group) deletes the member's name, position, meeting points, plan items and messages from the server.
+   - Swipe left on another member (or long-press) to "Meld" (report by e-mail to support, answered within 24 hours) or "Verwijder" (remove the member and all their content from the group).
+   The test group only contains fictional test data.
+5. "Vraag de berg" (Ask the mountain) in "Zoeken" runs on-device with Apple Foundation Models on Apple Intelligence devices, and falls back to on-device keyword search on other devices.
+
+PRIVACY
+Privacy policy and support: tab "Bewaard" (Saved) > "Over de Skikaart" (About). No tracking, no ads, no analytics.
+```
+
+Controleer vóór indienen de stappen 1–5 op de TestFlight-build van Task 6. Gebruik voor stap 5 ook een toestel zonder Apple Intelligence (`MountainLocalPlanner`).

@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Controleert een ondertekende distributie-.ipa vóór upload: App Group-entitlement en privacymanifest
+# in zowel de app als de widget-extensie, plus versie en buildnummer.
+# Gebruik: scripts/inspect-signed-ipa.sh <pad/naar/Skikaart.ipa>
+set -euo pipefail
+IPA="$1"
+GROUP="group.nl.skikaart.app"
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+unzip -q "$IPA" -d "$WORK"
+APP="$WORK/Payload/Skikaart.app"
+WIDGET="$APP/PlugIns/SkikaartWidgetExtension.appex"
+SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist")
+BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist")
+{
+  echo "### Ondertekende build $VERSION ($BUILD)"
+  echo
+  echo "| Bundel | App Group | Privacymanifest |"
+  echo "|---|---|---|"
+} >> "$SUMMARY"
+
+fail=0
+for bundle in "$APP" "$WIDGET"; do
+  name=$(basename "$bundle")
+  if [ ! -d "$bundle" ]; then
+    echo "::error::$name ontbreekt in de .ipa"
+    fail=1
+    continue
+  fi
+  ents=$(codesign -d --entitlements - --xml "$bundle" 2>/dev/null || codesign -d --entitlements :- "$bundle" 2>/dev/null || true)
+  if printf '%s' "$ents" | grep -q "$GROUP"; then
+    group="ja"
+  else
+    group="**nee**"
+    fail=1
+    echo "::error::$name mist entitlement $GROUP"
+    echo "Gevonden entitlements voor $name:"
+    printf '%s\n' "$ents"
+  fi
+  if [ -f "$bundle/PrivacyInfo.xcprivacy" ]; then manifest="ja"; else manifest="**nee**"; fail=1; echo "::error::$name mist PrivacyInfo.xcprivacy"; fi
+  echo "| $name | $group | $manifest |" >> "$SUMMARY"
+done
+
+if [ "$fail" -ne 0 ]; then
+  echo "Controle van de ondertekende build mislukt; er wordt niets geüpload."
+  exit 1
+fi
+echo "Ondertekende build $VERSION ($BUILD): App Group en privacymanifesten in app en widget aanwezig."
