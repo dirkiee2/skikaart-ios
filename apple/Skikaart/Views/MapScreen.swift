@@ -4,6 +4,8 @@ import SwiftUI
 struct MapScreen: View {
     @Bindable var model: AppModel
     @Namespace private var mapBannerNamespace
+    /// Hoogte van de dagspoor-pil; elke knop erin is zo hoog, zodat geen tik naar de kaart valt.
+    private static let dayTrackPillHeight: CGFloat = 36
     /// Hoogte van de carrousel-overlay (kaartjes + ✕); 172 tot de eerste meting.
     @State private var pickerOverlayHeight: CGFloat = 172
     /// Frame van de kaartknoppen in schermcoördinaten, zodat het label bij de start ze ontwijkt.
@@ -100,6 +102,7 @@ struct MapScreen: View {
                                             .font(.caption.weight(.semibold))
                                             .lineLimit(1)
                                     }
+                                    .frame(minHeight: Self.dayTrackPillHeight)
                                     .contentShape(.rect)
                                 }
                                 .buttonStyle(.plain)
@@ -119,6 +122,7 @@ struct MapScreen: View {
                                             .font(.caption.weight(.semibold))
                                     }
                                     .foregroundStyle(model.mapTrackColorMode == .speed ? Color.orange : Color.accentColor)
+                                    .frame(minHeight: Self.dayTrackPillHeight)
                                     .contentShape(.rect)
                                 }
                                 .buttonStyle(.plain)
@@ -128,16 +132,21 @@ struct MapScreen: View {
                                 Button {
                                     model.closeRecordedDayOnMap()
                                 } label: {
+                                    // Het symbool is klein: een vlak van 36 pt voorkomt dat een tik
+                                    // ernaast naar de kaart valt (en die bij twee tikken inzoomt).
                                     Image(systemName: "xmark.circle.fill")
                                         .font(.subheadline)
                                         .foregroundStyle(.secondary)
+                                        .frame(width: Self.dayTrackPillHeight, height: Self.dayTrackPillHeight)
+                                        .contentShape(.rect)
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Verberg dagspoor van kaart")
                                 .accessibilityIdentifier("map.closeDayTrackButton")
                             }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
+                            .padding(.leading, 12)
+                            .padding(.trailing, 4)
+                            .contentShape(.capsule)
                             .glassEffect(.regular.interactive(), in: .capsule)
                             .glassEffectID("dayTrackPill", in: mapBannerNamespace)
                             .glassEffectTransition(.materialize)
