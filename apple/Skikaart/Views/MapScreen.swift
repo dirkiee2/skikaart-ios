@@ -175,11 +175,13 @@ struct MapScreen: View {
             .overlay {
                 if model.isRunPickerVisible,
                    let picker = model.runPicker,
-                   model.runFill.progress.key == picker.selectedKey,
+                   model.runHighlightKey == picker.selectedKey,
                    let run = model.runs.first(where: { $0.key == picker.selectedKey }) {
                     RunPickerCallout(
                         run: run,
-                        startAltitude: model.runProfiles.cached(run.key)?.series.heights.first,
+                        startAltitude: model.runProfiles.cached(run.key).flatMap {
+                            RunFillGeometry.startAltitude(series: $0.series, isArea: run.props.isArea)
+                        },
                         anchor: model.runPickerAnchor,
                         avoid: controlsFrame
                     )

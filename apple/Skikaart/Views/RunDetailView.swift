@@ -17,7 +17,7 @@ struct RunDetailView: View {
     @State private var isLoadingStats = true
 
     private var subtitleText: String {
-        if let stats, let startHeight = stats.series.heights.first {
+        if let stats, let startHeight = RunFillGeometry.startAltitude(series: stats.series, isArea: run.props.isArea) {
             return PisteFormat.startLine(difficulty: run.difficultyLabel, startAltitude: startHeight)
         }
         return [run.kindLabel, model.activeArea?.n].compactMap { $0 }.joined(separator: " · ")

@@ -122,6 +122,21 @@ public enum RunFillGeometry {
         ]
     }
 
+    /// Het hoogste punt van de reeks: anker voor het label bij een piste die als vlak getekend is. De punten van
+    /// zo'n profiel lopen langs de omtrek, dus het eerste punt is niet per se de start bovenaan.
+    public static func highestPoint(series: ProfileSeries) -> [Double]? {
+        guard series.points.count == series.heights.count,
+              let top = series.heights.indices.max(by: { series.heights[$0] < series.heights[$1] })
+        else { return nil }
+        return series.points[top]
+    }
+
+    /// Starthoogte voor kaartjes, label en details: het begin van een lijn (het profiel loopt bergaf),
+    /// of het hoogste punt van een piste die als vlak getekend is.
+    public static func startAltitude(series: ProfileSeries, isArea: Bool) -> Double? {
+        isArea ? series.heights.max() : series.heights.first
+    }
+
     private static func lerp(_ a: [Double], _ b: [Double], _ f: Double) -> [Double] {
         [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]
     }

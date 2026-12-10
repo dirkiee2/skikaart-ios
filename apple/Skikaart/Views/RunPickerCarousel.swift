@@ -88,7 +88,9 @@ private struct RunPickerStrip: View {
                     if let run = byKey[key] {
                         RunPickerCard(
                             run: run,
-                            startAltitude: model.runProfiles.cached(key)?.series.heights.first,
+                            startAltitude: model.runProfiles.cached(key).flatMap {
+                                RunFillGeometry.startAltitude(series: $0.series, isArea: run.props.isArea)
+                            },
                             isSelected: key == picker.selectedKey,
                             progress: model.runFill.progress
                         ) {
@@ -151,7 +153,9 @@ private struct RunPickerStrip: View {
             name: run.displayTitle,
             difficulty: run.difficultyLabel,
             lengthM: run.length,
-            startAltitude: model.runProfiles.cached(run.key)?.series.heights.first
+            startAltitude: model.runProfiles.cached(run.key).flatMap {
+                RunFillGeometry.startAltitude(series: $0.series, isArea: run.props.isArea)
+            }
         )
     }
 
