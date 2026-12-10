@@ -424,4 +424,43 @@ final class SkikaartUITests: XCTestCase {
         XCTAssertTrue(scrollUntilHittable(support, in: app, timeout: 5, maxSwipes: 8), "Link naar hulp & contact is niet bereikbaar")
         capture("15-bewaard-over-de-skikaart", app: app)
     }
+
+    // MARK: - 13. Pistekiezer: vegen, details en terug
+
+    @MainActor
+    func test13_pistekiezerVegenDetailsEnTerug() {
+        let app = launchApp(start: "gebied/7c2f2690d339/pistekiezer/26")
+        let carousel = app.descendants(matching: .any).matching(identifier: "picker.carousel").firstMatch
+        XCTAssertTrue(carousel.waitForExistence(timeout: 25), "Pistekiezer verscheen niet")
+        capture("13-pistekiezer", app: app)
+
+        // Veeg naar de volgende piste: de waarde (naam van de gekozen piste) verandert.
+        let before = carousel.value as? String ?? ""
+        XCTAssertFalse(before.isEmpty, "Carrousel heeft geen gekozen piste")
+        // Geen drift: de carrousel opent op de gekozen piste en blijft daar even staan.
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertEqual(carousel.value as? String ?? "", before, "Gekozen piste verschoof na het openen")
+        carousel.swipeLeft()
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before), object: carousel)
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation], timeout: 10), .completed, "Veeg wisselde de gekozen piste niet")
+
+        // Tik op het middelste kaartje: pistedetails.
+        carousel.tap()
+        XCTAssertTrue(app.buttons["run.routeButton"].waitForExistence(timeout: 15), "Tik op de carrousel opende geen pistedetails")
+
+        // Sleep de sheet omlaag via zijn navigatiebalk (de titel zit daarin); de lijst eronder zou meescrollen.
+        // Vastpakken en naar de onderrand trekken zoals een vinger: een korte `swipeDown()` liet de sheet
+        // in CI soms onbewogen op halve hoogte staan.
+        let sheetBar = app.navigationBars.firstMatch
+        XCTAssertTrue(sheetBar.waitForExistence(timeout: 5), "Navigatiebalk van de details ontbreekt")
+        let grab = sheetBar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97))
+        grab.press(forDuration: 0.1, thenDragTo: bottom, withVelocity: .default, thenHoldForDuration: 0)
+        XCTAssertTrue(carousel.waitForExistence(timeout: 10), "Carrousel kwam niet terug na het wegvegen van de details")
+
+        app.buttons["picker.closeButton"].tap()
+        let gone = NSPredicate(format: "exists == false")
+        let goneExpectation = XCTNSPredicateExpectation(predicate: gone, object: carousel)
+        XCTAssertEqual(XCTWaiter().wait(for: [goneExpectation], timeout: 5), .completed, "Pistekiezer sloot niet met de sluitknop")
+    }
 }

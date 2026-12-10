@@ -93,4 +93,6 @@ jobs:
             ui-test-results/screenshots
             ui-test-results/ui-tests-video.mp4
             ui-test-results/summary.json
+            ui-test-results/crashes
+            ui-test-results/xcodebuild-uitest.log
           retention-days: 14

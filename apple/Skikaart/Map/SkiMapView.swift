@@ -91,10 +91,14 @@ struct SkiMapView: UIViewRepresentable {
     let isDarkMode: Bool
     let sources: MapSourcesSnapshot
     let selectedKey: String?
-    let colorFilterHex: String?
+    let runEmphasis: RunEmphasis
+    let runFill: RunFillController
+    let anchor: RunPickerAnchor
+    let anchorCoordinate: [Double]?
     let showUserLocation: Bool
     let isPickingRoutePoint: Bool
     let sheetBottomInset: CGFloat
+    let cameraTopInset: CGFloat
     let cameraCommand: CameraCommand?
     let onPick: (MapPick) -> Void
     let onEmptyTap: (Double, Double) -> Void
@@ -123,7 +127,9 @@ struct SkiMapView: UIViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onPick: onPick, onEmptyTap: onEmptyTap, onViewportChange: onViewportChange)
+        let coordinator = Coordinator(onPick: onPick, onEmptyTap: onEmptyTap, onViewportChange: onViewportChange)
+        runFill.sink = coordinator
+        return coordinator
     }
 
     func makeUIView(context: Context) -> SkikaartMLNMapView {
@@ -159,9 +165,10 @@ struct SkiMapView: UIViewRepresentable {
         coordinator.isDarkMode = isDarkMode
         coordinator.pendingSources = sources
         coordinator.pendingSelectedKey = selectedKey
-        coordinator.pendingColorFilterHex = colorFilterHex
+        coordinator.pendingRunEmphasis = runEmphasis
         coordinator.pendingCameraCommand = cameraCommand
         coordinator.sheetBottomInset = sheetBottomInset
+        coordinator.cameraTopInset = cameraTopInset
 
         mapView.onLayoutReady = { [weak mapView, weak coordinator] in
             guard let mapView, let coordinator, coordinator.hasRealStyle else { return }
@@ -191,12 +198,15 @@ struct SkiMapView: UIViewRepresentable {
 
     func updateUIView(_ mapView: SkikaartMLNMapView, context: Context) {
         let c = context.coordinator
+        runFill.sink = c
         c.onPick = onPick
         c.onEmptyTap = onEmptyTap
         c.onViewportChange = onViewportChange
         c.isPickingRoutePoint = isPickingRoutePoint
         c.isDarkMode = isDarkMode
         c.sheetBottomInset = sheetBottomInset
+        c.cameraTopInset = cameraTopInset
+        c.setAnchor(anchor, coordinate: anchorCoordinate, mapView: mapView)
 
         if mapView.showsUserLocation != showUserLocation {
             mapView.showsUserLocation = showUserLocation
@@ -223,7 +233,7 @@ struct SkiMapView: UIViewRepresentable {
             c.appliedCursorRev = -1
             c.pendingSources = sources
             c.pendingSelectedKey = selectedKey
-            c.pendingColorFilterHex = colorFilterHex
+            c.pendingRunEmphasis = runEmphasis
             c.pendingCameraCommand = cameraCommand
             if let styleURL = Self.writeStyleFile(styleJSON, revision: styleRevision) {
                 mapView.styleURL = styleURL
@@ -235,7 +245,7 @@ struct SkiMapView: UIViewRepresentable {
 
         c.pendingSources = sources
         c.pendingSelectedKey = selectedKey
-        c.pendingColorFilterHex = colorFilterHex
+        c.pendingRunEmphasis = runEmphasis
         if let cmd = cameraCommand, cmd.id != c.appliedCameraCommandId {
             c.pendingCameraCommand = cmd
         }
@@ -248,13 +258,13 @@ struct SkiMapView: UIViewRepresentable {
         if c.styleReady, let style = mapView.style {
             c.syncSources(style: style)
             c.applySelectionIfNeeded(style: style)
-            c.applyColorFilterIfNeeded(style: style)
+            c.applyRunEmphasisIfNeeded(style: style)
             c.applyPendingCamera(mapView: mapView)
         }
     }
 
     @MainActor
-    final class Coordinator: NSObject, MLNMapViewDelegate, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject, MLNMapViewDelegate, UIGestureRecognizerDelegate, RunFillSink {
         var onPick: (MapPick) -> Void
         var onEmptyTap: (Double, Double) -> Void
         var onViewportChange: (MapViewport) -> Void
@@ -265,6 +275,7 @@ struct SkiMapView: UIViewRepresentable {
         var loadedStyleRevision = -1
         var styleReady = false
         var sheetBottomInset: CGFloat = 170
+        var cameraTopInset: CGFloat = 68
 
         var pendingSources = MapSourcesSnapshot()
         var appliedWorldRev = -1
@@ -279,11 +290,52 @@ struct SkiMapView: UIViewRepresentable {
         var pendingSelectedKey: String?
         var appliedSelectedKey: String? = "__uninitialized__"
 
-        var pendingColorFilterHex: String?
-        var appliedColorFilterHex: String? = "__uninitialized__"
+        var pendingRunEmphasis = RunEmphasis()
+        var appliedRunEmphasis: RunEmphasis? = nil
 
         var pendingCameraCommand: CameraCommand?
         var appliedCameraCommandId = -1
+
+        /// Laatste vulling-JSON, opnieuw gezet na een stijlherlaad (de bron is dan weer leeg).
+        private var lastRunFillJSON = RunFillGeometry.emptyGeoJSON
+        weak var runFillMapView: MLNMapView?
+
+        private var anchor: RunPickerAnchor?
+        private var anchorCoordinate: [Double]?
+
+        func setAnchor(_ anchor: RunPickerAnchor, coordinate: [Double]?, mapView: MLNMapView) {
+            guard self.anchor !== anchor || anchorCoordinate != coordinate else { return }
+            self.anchor = anchor
+            self.anchorCoordinate = coordinate
+            // Niet binnen de lopende SwiftUI-update schrijven (deze functie komt uit `updateUIView`).
+            Task { @MainActor [weak self, weak mapView] in
+                guard let mapView else { return }
+                self?.projectAnchor(mapView)
+            }
+        }
+
+        /// Projecteert de startcoördinaat naar een schermpunt; schrijft alleen bij een echte wijziging.
+        func projectAnchor(_ mapView: MLNMapView) {
+            guard let anchor else { return }
+            var point: CGPoint?
+            if let c = anchorCoordinate, c.count >= 2 {
+                point = mapView.convert(CLLocationCoordinate2D(latitude: c[1], longitude: c[0]), toPointTo: mapView)
+            }
+            if anchor.startPoint != point { anchor.startPoint = point }
+        }
+
+        @objc(mapViewRegionIsChanging:)
+        nonisolated func mapViewRegionIsChanging(_ mapView: MLNMapView) {
+            MainActor.assumeIsolated {
+                self.projectAnchor(mapView)
+            }
+        }
+
+        func showRunFill(geoJSON: String) {
+            lastRunFillJSON = geoJSON
+            guard styleReady, let style = runFillMapView?.style else { return }
+            setShape(geoJSON, on: "run-fill", in: style)
+        }
 
         init(
             onPick: @escaping (MapPick) -> Void,
@@ -299,6 +351,7 @@ struct SkiMapView: UIViewRepresentable {
         nonisolated func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
             MainActor.assumeIsolated {
                 self.reportViewport(mapView)
+                self.projectAnchor(mapView)
             }
         }
 
@@ -355,10 +408,12 @@ struct SkiMapView: UIViewRepresentable {
             self.appliedFamilyRev = -1
             self.appliedCursorRev = -1
             self.appliedSelectedKey = "__uninitialized__"
-            self.appliedColorFilterHex = "__uninitialized__"
+            self.appliedRunEmphasis = nil
             self.syncSources(style: style)
             self.applySelectionIfNeeded(style: style)
-            self.applyColorFilterIfNeeded(style: style)
+            self.applyRunEmphasisIfNeeded(style: style)
+            self.runFillMapView = mapView
+            self.setShape(self.lastRunFillJSON, on: "run-fill", in: style)
             self.applyPendingCamera(mapView: mapView)
             self.reportViewport(mapView)
         }
@@ -410,26 +465,27 @@ struct SkiMapView: UIViewRepresentable {
             (style.layer(withIdentifier: "lift-selected-glow") as? MLNVectorStyleLayer)?.predicate = pred
         }
 
-        func applyColorFilterIfNeeded(style: MLNStyle) {
-            guard appliedColorFilterHex != pendingColorFilterHex else { return }
-            appliedColorFilterHex = pendingColorFilterHex
+        func applyRunEmphasisIfNeeded(style: MLNStyle) {
+            guard appliedRunEmphasis != pendingRunEmphasis else { return }
+            appliedRunEmphasis = pendingRunEmphasis
 
-            let layers: [(id: String, active: Double, dim: Double, normal: Double)] = [
-                ("run-lines", 1.0, 0.16, 1.0),
-                ("run-lines-dashed", 1.0, 0.16, 1.0),
-                ("run-lines-tour", 0.95, 0.12, 0.7),
-                ("run-areas", 0.2, 0.04, 0.13),
-                ("run-casing", 0.95, 0.25, 0.9),
-                ("run-labels", 1.0, 0.18, 1.0),
+            let layers: [(id: String, active: Double, dim: Double, focusDim: Double, normal: Double)] = [
+                ("run-lines", 1.0, 0.16, 0.3, 1.0),
+                ("run-lines-dashed", 1.0, 0.16, 0.3, 1.0),
+                ("run-lines-tour", 0.95, 0.12, 0.25, 0.7),
+                ("run-areas", 0.2, 0.04, 0.05, 0.13),
+                ("run-casing", 0.95, 0.25, 0.3, 0.9),
+                ("run-labels", 1.0, 0.18, 0.35, 1.0),
             ]
             for item in layers {
+                let value = pendingRunEmphasis.opacityExpression(
+                    active: item.active, dim: item.dim, focusDim: item.focusDim, normal: item.normal
+                )
                 let expr: NSExpression
-                if let hex = pendingColorFilterHex {
-                    let eqExpr: [Any] = ["==", ["get", "color"], hex]
-                    let caseExpr: [Any] = ["case", eqExpr, item.active, item.dim]
-                    expr = NSExpression(mglJSONObject: caseExpr)
+                if let number = value as? Double {
+                    expr = NSExpression(forConstantValue: number)
                 } else {
-                    expr = NSExpression(forConstantValue: item.normal)
+                    expr = NSExpression(mglJSONObject: value)
                 }
                 if let line = style.layer(withIdentifier: item.id) as? MLNLineStyleLayer {
                     line.lineOpacity = expr
@@ -447,7 +503,7 @@ struct SkiMapView: UIViewRepresentable {
             guard mapView.bounds.width > 50, mapView.bounds.height > 50 else { return }
 
             appliedCameraCommandId = cmd.id
-            let topPad: CGFloat = 68
+            let topPad = cameraTopInset
             let maxBottomPad = max(40, mapView.bounds.height - topPad - 120)
             let bottomPad = min(max(sheetBottomInset + 16, 40), maxBottomPad)
             let padding = UIEdgeInsets(top: topPad, left: 28, bottom: bottomPad, right: 28)

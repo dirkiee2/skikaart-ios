@@ -75,6 +75,14 @@ set -e
 stop_video
 trap - EXIT
 
+# Bewaar crashrapporten van de app (ook uit submappen als Retired) zodat ze in het CI-artifact belanden.
+mkdir -p "$OUT_ABS/crashes"
+if [ -d "$HOME/Library/Logs/DiagnosticReports" ]; then
+  find "$HOME/Library/Logs/DiagnosticReports" -type f -name 'Skikaart*' -exec cp {} "$OUT_ABS/crashes/" \; 2>/dev/null || true
+fi
+echo "Gekopieerde crashrapporten:"
+ls -la "$OUT_ABS/crashes" || true
+
 # Exporteer testoverzicht en alle PNG-schermafdrukken netjes op naam uit de .xcresult-bundel.
 if [ -d "$RESULT_BUNDLE" ]; then
   xcrun xcresulttool get test-results summary --path "$RESULT_BUNDLE" > "$OUT_ABS/summary.json" 2>/dev/null || true
