@@ -11,9 +11,9 @@ final class SkikaartUITests: XCTestCase {
     // MARK: - Helpers
 
     @MainActor
-    private func launchApp(start: String = "") -> XCUIApplication {
+    private func launchApp(start: String = "", extraArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments += ["-skikaartStart", start]
+        app.launchArguments += ["-skikaartStart", start] + extraArguments
         app.launch()
         dismissSystemAlertsIfNeeded()
         return app
@@ -211,7 +211,8 @@ final class SkikaartUITests: XCTestCase {
 
     @MainActor
     func test02_openPisteProfileCheckOffAnd3D() {
-        let app = launchApp(start: "gebied/7c2f2690d339")
+        // Lichte 3D-pagina: het echte WebGL-terrein overbelastte de CI-simulator, waarna de start in test03 vastliep.
+        let app = launchApp(start: "gebied/7c2f2690d339", extraArguments: ["-skikaart3DTestPage", "YES"])
         XCTAssertTrue(app.buttons["area.routeButton"].waitForExistence(timeout: 25), "Ischgl laadde niet")
 
         // Open zoeken via het vergrootglas in de gebiedskop -> iOS 26 Zoeken-tab -> zoek piste 26.

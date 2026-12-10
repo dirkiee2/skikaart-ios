@@ -3,6 +3,8 @@ import SwiftUI
 public enum AppConstants {
     public static let webBase = URL(string: "https://ski-app.skikaart.workers.dev/")!
     public static let startArgumentKey = "skikaartStart"
+    /// Alleen voor UI-tests (Debug): laad een lege pagina in de 3D-weergave in plaats van het WebGL-terrein.
+    public static let lightweight3DArgumentKey = "skikaart3DTestPage"
     public static let privacyURL = webBase.appendingPathComponent("privacy")
     public static let supportURL = webBase.appendingPathComponent("support")
     public static let supportEmail = "dirkvanduijvenbode48@gmail.com"

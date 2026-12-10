@@ -95,4 +95,5 @@ jobs:
             ui-test-results/summary.json
             ui-test-results/crashes
             ui-test-results/xcodebuild-uitest.log
+            ui-test-results/simulator-log.txt.gz
           retention-days: 14

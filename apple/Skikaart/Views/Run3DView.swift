@@ -32,11 +32,22 @@ struct Run3DView: View {
     @State private var crashed = false
     @State private var reloadTrigger = 0
 
+    /// UI-tests kunnen met `-skikaart3DTestPage YES` een lege pagina laden: de CI-simulator heeft geen grafische
+    /// chip en raakte overbelast door het echte WebGL-terrein, waardoor de volgende app-start vastliep.
+    private static func pageURL(for presentation: Run3DPresentation) -> URL {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: AppConstants.lightweight3DArgumentKey) {
+            return URL(string: "about:blank")!
+        }
+        #endif
+        return presentation.embedURL
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
                 Run3DWebView(
-                    url: presentation.embedURL,
+                    url: Self.pageURL(for: presentation),
                     reloadTrigger: reloadTrigger,
                     onLoadFinished: {
                         isLoading = false
@@ -167,6 +178,11 @@ private struct Run3DWebView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        // Stop het laden en tekenen meteen: anders werkt de WebGL-pagina door tot de webweergave is opgeruimd.
+        // Eerst de delegate los, zodat een beëindigd webproces niet automatisch opnieuw laadt.
+        webView.navigationDelegate = nil
+        webView.stopLoading()
+        webView.loadHTMLString("", baseURL: nil)
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "skikaartLog")
     }
 

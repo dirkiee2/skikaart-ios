@@ -67,6 +67,7 @@ if [ -n "$FILTER" ]; then
   TEST_ARGS+=("-only-testing:$FILTER")
 fi
 
+LOG_START="$(date '+%Y-%m-%d %H:%M:%S')"
 set +e
 xcodebuild "${TEST_ARGS[@]}" 2>&1 | tee "$OUT_ABS/xcodebuild-uitest.log" | tail -n 120
 TEST_STATUS=${PIPESTATUS[0]}
@@ -82,6 +83,13 @@ if [ -d "$HOME/Library/Logs/DiagnosticReports" ]; then
 fi
 echo "Gekopieerde crashrapporten:"
 ls -la "$OUT_ABS/crashes" || true
+
+# Systeemlog van de simulator tijdens de tests: waarom iOS de app stopte (watchdog, geheugen) en wat WebKit deed.
+xcrun simctl spawn "$DEVICE" log show --style compact --start "$LOG_START" \
+  --predicate 'process == "Skikaart" OR eventMessage CONTAINS[c] "nl.skikaart.app" OR eventMessage CONTAINS[c] "watchdog"' \
+  > "$OUT_ABS/simulator-log.txt" 2>&1 || true
+gzip -f "$OUT_ABS/simulator-log.txt" || true
+ls -lh "$OUT_ABS/simulator-log.txt.gz" 2>/dev/null || true
 
 # Exporteer testoverzicht en alle PNG-schermafdrukken netjes op naam uit de .xcresult-bundel.
 if [ -d "$RESULT_BUNDLE" ]; then
