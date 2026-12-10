@@ -463,4 +463,36 @@ final class SkikaartUITests: XCTestCase {
         let goneExpectation = XCTNSPredicateExpectation(predicate: gone, object: carousel)
         XCTAssertEqual(XCTWaiter().wait(for: [goneExpectation], timeout: 5), .completed, "Pistekiezer sloot niet met de sluitknop")
     }
+
+    // MARK: - 14. Pistekiezer: opnieuw openen begint bij de aangetikte piste
+
+    @MainActor
+    func test14_pistekiezerOpnieuwOpenenToontNieuwePiste() {
+        let app = launchApp(start: "gebied/7c2f2690d339/pistekiezer/26")
+        let carousel = app.descendants(matching: .any).matching(identifier: "picker.carousel").firstMatch
+        XCTAssertTrue(carousel.waitForExistence(timeout: 25), "Pistekiezer verscheen niet")
+        let first = carousel.value as? String ?? ""
+        XCTAssertFalse(first.isEmpty, "Carrousel heeft geen gekozen piste")
+
+        // Veeg naar een andere piste en sluit de kiezer daar.
+        carousel.swipeLeft()
+        let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", first), object: carousel)
+        XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 10), .completed, "Veeg wisselde de gekozen piste niet")
+        let previous = carousel.value as? String ?? ""
+        app.buttons["picker.closeButton"].tap()
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: carousel)
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "Pistekiezer sloot niet met de sluitknop")
+
+        // Open piste 26 opnieuw: de kiezer moet op 26 staan, niet op de piste van de vorige keer.
+        app.open(URL(string: "skikaart://gebied/7c2f2690d339/pistekiezer/26")!)
+        XCTAssertTrue(carousel.waitForExistence(timeout: 25), "Pistekiezer verscheen niet opnieuw")
+        let reopened = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", first), object: carousel)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [reopened], timeout: 10), .completed,
+            "Kiezer opende op \(carousel.value as? String ?? "?") in plaats van \(first) (vorige keer: \(previous))")
+        // En hij blijft daar: geen sprong terug naar de vorige piste.
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(carousel.value as? String ?? "", first, "Kiezer sprong terug naar de vorige piste")
+        capture("14-pistekiezer-opnieuw", app: app)
+    }
 }
