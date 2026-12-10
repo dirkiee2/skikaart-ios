@@ -1,26 +1,46 @@
 import Foundation
 
-/// Toestand van de pistekiezer: de kaartjes in volgorde van de Pistes-tab,
-/// aangevuld met de aangetikte piste als die buiten het actieve filter valt.
+/// Toestand van de pistekiezer: de aangetikte piste in het midden, de pistes ten westen links en ten oosten
+/// rechts, elk oplopend op afstand. Zo zijn de kaartjes ernaast de dichtstbijzijnde pistes en gaat vegen
+/// dezelfde kant op als de kaart.
 public struct RunPickerState: Equatable, Sendable {
     public private(set) var keys: [String]
     public private(set) var selectedKey: String
     public let filterNotice: String?
 
-    public static func make(tapped: String, filtered: [String], all: [String], filterNotice: String?) -> RunPickerState {
-        if filtered.contains(tapped) {
-            return RunPickerState(keys: filtered, selectedKey: tapped, filterNotice: nil)
+    /// - Parameters:
+    ///   - filtered: pistes binnen het actieve filter, in de volgorde van de Pistes-tab (beslist bij gelijke afstand).
+    ///   - positions: (lengte, breedte) per piste; pistes zonder positie komen achteraan.
+    ///   - filterNotice: alleen getoond als de aangetikte piste buiten het filter valt.
+    public static func make(tapped: String, filtered: [String], positions: [String: [Double]], filterNotice: String?) -> RunPickerState {
+        let notice = filtered.contains(tapped) ? nil : filterNotice
+        let others = filtered.filter { $0 != tapped }
+        guard let origin = positions[tapped], origin.count >= 2 else {
+            return RunPickerState(keys: [tapped] + others, selectedKey: tapped, filterNotice: notice)
         }
-        guard let tappedPos = all.firstIndex(of: tapped) else {
-            return RunPickerState(keys: [tapped], selectedKey: tapped, filterNotice: filterNotice)
+        // Platte benadering: binnen één skigebied ruim nauwkeurig genoeg om op afstand te sorteren.
+        let lonScale = cos(origin[1] * .pi / 180)
+        var west: [(key: String, distance: Double, order: Int)] = []
+        var east: [(key: String, distance: Double, order: Int)] = []
+        var unplaced: [String] = []
+        for (order, key) in others.enumerated() {
+            guard let point = positions[key], point.count >= 2 else {
+                unplaced.append(key)
+                continue
+            }
+            let dx = (point[0] - origin[0]) * lonScale
+            let dy = point[1] - origin[1]
+            let entry = (key: key, distance: dx * dx + dy * dy, order: order)
+            if dx < 0 { west.append(entry) } else { east.append(entry) }
         }
-        // Invoegen vóór de eerste gefilterde piste die in `all` na `tapped` komt.
-        let position: [String: Int] = Dictionary(
-            all.enumerated().map { pair in (pair.element, pair.offset) }, uniquingKeysWith: { first, _ in first })
-        let insertAt = filtered.firstIndex { (position[$0] ?? -1) > tappedPos } ?? filtered.count
-        var keys = filtered
-        keys.insert(tapped, at: insertAt)
-        return RunPickerState(keys: keys, selectedKey: tapped, filterNotice: filterNotice)
+        let nearestFirst = { (lhs: (key: String, distance: Double, order: Int), rhs: (key: String, distance: Double, order: Int)) in
+            lhs.distance != rhs.distance ? lhs.distance < rhs.distance : lhs.order < rhs.order
+        }
+        let keys = west.sorted(by: nearestFirst).reversed().map(\.key)
+            + [tapped]
+            + east.sorted(by: nearestFirst).map(\.key)
+            + unplaced
+        return RunPickerState(keys: keys, selectedKey: tapped, filterNotice: notice)
     }
 
     /// Kiest een andere piste; `false` (en niets verandert) als de sleutel ontbreekt.

@@ -119,6 +119,18 @@ final class SkikaartUITests: XCTestCase {
         XCTFail("Tabblad \(names.joined(separator: " / ")) niet gevonden", file: file, line: line)
     }
 
+    /// Veegt de pistekiezer naar een andere piste. Links eerst; ligt de gekozen piste het verst naar het oosten
+    /// (geen kaartje rechts), dan de andere kant op.
+    @MainActor
+    private func swipeToOtherRun(_ carousel: XCUIElement, from current: String, file: StaticString = #filePath, line: UInt = #line) {
+        for towardsEast in [true, false] {
+            if towardsEast { carousel.swipeLeft() } else { carousel.swipeRight() }
+            let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", current), object: carousel)
+            if XCTWaiter().wait(for: [moved], timeout: 6) == .completed { return }
+        }
+        XCTFail("Veeg wisselde de gekozen piste niet", file: file, line: line)
+    }
+
     @MainActor
     private func typeInSystemSearch(_ query: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let searchField = app.searchFields.firstMatch
@@ -440,9 +452,7 @@ final class SkikaartUITests: XCTestCase {
         // Geen drift: de carrousel opent op de gekozen piste en blijft daar even staan.
         Thread.sleep(forTimeInterval: 1.5)
         XCTAssertEqual(carousel.value as? String ?? "", before, "Gekozen piste verschoof na het openen")
-        carousel.swipeLeft()
-        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before), object: carousel)
-        XCTAssertEqual(XCTWaiter().wait(for: [expectation], timeout: 10), .completed, "Veeg wisselde de gekozen piste niet")
+        swipeToOtherRun(carousel, from: before)
 
         // Tik op het middelste kaartje: pistedetails.
         carousel.tap()
@@ -475,9 +485,7 @@ final class SkikaartUITests: XCTestCase {
         XCTAssertFalse(first.isEmpty, "Carrousel heeft geen gekozen piste")
 
         // Veeg naar een andere piste en sluit de kiezer daar.
-        carousel.swipeLeft()
-        let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", first), object: carousel)
-        XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 10), .completed, "Veeg wisselde de gekozen piste niet")
+        swipeToOtherRun(carousel, from: first)
         let previous = carousel.value as? String ?? ""
         app.buttons["picker.closeButton"].tap()
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: carousel)
@@ -507,9 +515,7 @@ final class SkikaartUITests: XCTestCase {
         XCTAssertFalse(piste26.isEmpty, "Carrousel heeft geen gekozen piste")
 
         // Veeg naar een andere piste en sluit de kiezer daar.
-        carousel.swipeLeft()
-        let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", piste26), object: carousel)
-        XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 10), .completed, "Veeg wisselde de gekozen piste niet")
+        swipeToOtherRun(carousel, from: piste26)
         let previous = carousel.value as? String ?? ""
         app.buttons["picker.closeButton"].tap()
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: carousel)
