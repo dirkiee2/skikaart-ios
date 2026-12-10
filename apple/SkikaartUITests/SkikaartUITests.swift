@@ -448,10 +448,14 @@ final class SkikaartUITests: XCTestCase {
         carousel.tap()
         XCTAssertTrue(app.buttons["run.routeButton"].waitForExistence(timeout: 15), "Tik op de carrousel opende geen pistedetails")
 
-        // Veeg de sheet omlaag via zijn navigatiebalk (de titel zit daarin); de lijst eronder zou meescrollen.
+        // Sleep de sheet omlaag via zijn navigatiebalk (de titel zit daarin); de lijst eronder zou meescrollen.
+        // Vastpakken en naar de onderrand trekken zoals een vinger: een korte `swipeDown()` liet de sheet
+        // in CI soms onbewogen op halve hoogte staan.
         let sheetBar = app.navigationBars.firstMatch
         XCTAssertTrue(sheetBar.waitForExistence(timeout: 5), "Navigatiebalk van de details ontbreekt")
-        sheetBar.swipeDown()
+        let grab = sheetBar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97))
+        grab.press(forDuration: 0.1, thenDragTo: bottom, withVelocity: .default, thenHoldForDuration: 0)
         XCTAssertTrue(carousel.waitForExistence(timeout: 10), "Carrousel kwam niet terug na het wegvegen van de details")
 
         app.buttons["picker.closeButton"].tap()
