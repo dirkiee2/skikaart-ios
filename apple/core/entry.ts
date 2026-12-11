@@ -22,7 +22,8 @@ import {
   type AreaTest,
   type RunGroup,
 } from "../../shared/data/groups";
-import { areasInView, mergeAreaData, nearbyAreas } from "../../shared/data/multiArea";
+import { mergeAreaData, nearbyAreas } from "../../shared/data/multiArea";
+import { browseAreasInView } from "./browseAreas";
 import { offlineBbox, tileRange } from "../../shared/data/offline";
 import { POI_KINDS, annotatePois, dedupePois, poiDistanceMeters, poisFromTile, searchPois, type Poi } from "../../shared/data/pois";
 import {
@@ -1298,7 +1299,7 @@ export const SkiCore = {
 
   areasInView(bboxJson: string, limit = 10, excludeId: string | null = null): string {
     const bbox = JSON.parse(bboxJson) as [number, number, number, number];
-    return JSON.stringify(areasInView(areas, bbox, limit, excludeId ?? undefined));
+    return JSON.stringify(browseAreasInView(areas, bbox, limit, excludeId ?? undefined));
   },
 
   pointInShape(shapeJson: string, lon: number, lat: number): boolean {

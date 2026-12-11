@@ -217,6 +217,8 @@ public final class AppModel {
     public let runProfiles = RunProfileCache()
     public private(set) var runFillFocusSelKey: String?
     public private(set) var runFillStart: [Double]?
+    /// De piste waarvoor focus, startpunt en label klaarstaan: met vulling (lijn) of zonder (vlak).
+    public private(set) var runHighlightKey: String?
     public let runPickerAnchor = RunPickerAnchor()
     private var runFillRequestKey: String?
 
@@ -1433,21 +1435,38 @@ public final class AppModel {
     public func playRunFill(for run: RunSummary, animated: Bool) async {
         runFillRequestKey = run.key
         // Nieuwe keuze: de oude vulling stopt meteen en de nieuwe piste wordt al benadrukt terwijl het profiel laadt.
-        if runFill.currentKey != run.key {
+        if runHighlightKey != run.key {
             runFill.clear()
             runFillStart = nil
+            runHighlightKey = nil
         }
         runFillFocusSelKey = run.props.selKey ?? activeArea.map { "\($0.id)|\(run.key)" } ?? run.key
         let stats = await loadRunProfile(run)
         guard runFillRequestKey == run.key else { return }
-        guard let stats, !run.props.isArea,
-              RunFillGeometry.frame(series: stats.series, progress: 1) != nil
-        else {
+        guard let stats else {
+            clearRunFill()
+            return
+        }
+        if run.props.isArea {
+            // Een vlak heeft geen lijn om langs te vullen (het profiel loopt rond de omtrek). Wel dimmen
+            // en het label bij het hoogste punt, net als bij de andere pistes.
+            guard let top = RunFillGeometry.highestPoint(series: stats.series) else {
+                clearRunFill()
+                return
+            }
+            runFill.clear()
+            runFillFocusSelKey = run.props.selKey ?? activeArea.map { "\($0.id)|\(run.key)" } ?? run.key
+            runFillStart = top
+            runHighlightKey = run.key
+            return
+        }
+        guard RunFillGeometry.frame(series: stats.series, progress: 1) != nil else {
             clearRunFill()
             return
         }
         runFillFocusSelKey = run.props.selKey ?? activeArea.map { "\($0.id)|\(run.key)" } ?? run.key
         runFillStart = stats.series.points.first
+        runHighlightKey = run.key
         runFill.play(key: run.key, series: stats.series, colorHex: run.colorHex, animated: animated)
     }
 
@@ -1455,6 +1474,7 @@ public final class AppModel {
         runFillRequestKey = nil
         runFillFocusSelKey = nil
         runFillStart = nil
+        runHighlightKey = nil
         runFill.clear()
     }
 

@@ -30,3 +30,11 @@ Drie volgordes overwogen:
 
 Eigen keuzes (bij te sturen): de platte afstandsbenadering, oost bij gelijke lengtegraad, en opnieuw opbouwen
 bij een kaarttik terwijl de kiezer open is.
+
+## Aanvulling: pistes als vlak
+
+Van de pistes staat een deel in de kaartgegevens als vlak (omtrek) in plaats van als lijn; in de Zillertal Arena
+19 van de 105. Die kregen alleen een gloed: geen dimmen van de rest, geen label. Nu krijgen ze dezelfde
+behandeling als lijnen, zonder de volkleurende lijn (die zou rond de omtrek lopen): de andere pistes dimmen
+en het label met lijntje staat bij het hoogste punt van de omtrek. Kaartjes, label en details tonen bij een
+vlak dat hoogste punt als starthoogte; het eerste punt van de omtrek is willekeurig.

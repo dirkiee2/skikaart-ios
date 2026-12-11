@@ -11,9 +11,9 @@ final class SkikaartUITests: XCTestCase {
     // MARK: - Helpers
 
     @MainActor
-    private func launchApp(start: String = "") -> XCUIApplication {
+    private func launchApp(start: String = "", extraArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments += ["-skikaartStart", start]
+        app.launchArguments += ["-skikaartStart", start] + extraArguments
         app.launch()
         dismissSystemAlertsIfNeeded()
         return app
@@ -211,7 +211,8 @@ final class SkikaartUITests: XCTestCase {
 
     @MainActor
     func test02_openPisteProfileCheckOffAnd3D() {
-        let app = launchApp(start: "gebied/7c2f2690d339")
+        // Lichte 3D-pagina: het echte WebGL-terrein overbelastte de CI-simulator, waarna de start in test03 vastliep.
+        let app = launchApp(start: "gebied/7c2f2690d339", extraArguments: ["-skikaart3DTestPage", "YES"])
         XCTAssertTrue(app.buttons["area.routeButton"].waitForExistence(timeout: 25), "Ischgl laadde niet")
 
         // Open zoeken via het vergrootglas in de gebiedskop -> iOS 26 Zoeken-tab -> zoek piste 26.
@@ -304,6 +305,19 @@ final class SkikaartUITests: XCTestCase {
         // Stop de opname direct vanuit de live accessory.
         accessoryStop.tap()
         XCTAssertFalse(accessoryStop.waitForExistence(timeout: 3), "Live opname-accessory verdween niet na stoppen")
+
+        // Na het stoppen staat de dagspoor-pil op de kaart. Een tik net naast het kruisje-symbool,
+        // binnen de pil, hoort de pil te sluiten en niet door te vallen naar de kaart erachter.
+        let closeDayTrack = app.buttons["map.closeDayTrackButton"]
+        XCTAssertTrue(closeDayTrack.waitForExistence(timeout: 10), "Dagspoor-pil verscheen niet na stoppen")
+        capture("08c-kaart-dagspoor-pil", app: app)
+        closeDayTrack.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .withOffset(CGVector(dx: 0, dy: 12))
+            .tap()
+        XCTAssertTrue(
+            closeDayTrack.waitForNonExistence(timeout: 5),
+            "Tik net naast het kruisje sloot de dagspoor-pil niet"
+        )
 
         // Ga naar het Familie-tabblad en vul naam + groepscode in.
         tapTab(["Familie"], in: app)

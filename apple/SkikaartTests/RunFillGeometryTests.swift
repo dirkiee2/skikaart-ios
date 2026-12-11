@@ -114,4 +114,33 @@ struct RunFillGeometryTests {
         #expect(RunFillGeometry.easeInOut(1) == 1)
         #expect(RunFillGeometry.easeInOut(0.25) == 0.125)
     }
+
+    @Test("Hoogste punt: label-anker voor een piste als vlak")
+    func highestPoint() {
+        let ring = ProfileSeries(
+            points: [[0, 0], [1, 0], [1, 1], [0, 1]],
+            distances: [0, 100, 200, 300],
+            heights: [1800, 1950, 2010, 1900],
+            gradients: [0, 0, 0, 0],
+            breaks: []
+        )
+        #expect(RunFillGeometry.highestPoint(series: ring) == [1, 1])
+        #expect(RunFillGeometry.highestPoint(series: seriesA) == [0, 0])
+        let empty = ProfileSeries(points: [], distances: [], heights: [], gradients: [], breaks: [])
+        #expect(RunFillGeometry.highestPoint(series: empty) == nil)
+    }
+
+    @Test("Starthoogte: begin van een lijn, hoogste punt van een vlak")
+    func startAltitude() {
+        let ring = ProfileSeries(
+            points: [[0, 0], [1, 0], [1, 1], [0, 1]],
+            distances: [0, 100, 200, 300],
+            heights: [1800, 1950, 2010, 1900],
+            gradients: [0, 0, 0, 0],
+            breaks: []
+        )
+        #expect(RunFillGeometry.startAltitude(series: ring, isArea: true) == 2010)
+        #expect(RunFillGeometry.startAltitude(series: ring, isArea: false) == 1800)
+        #expect(RunFillGeometry.startAltitude(series: seriesA, isArea: false) == 2000)
+    }
 }
