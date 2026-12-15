@@ -293,3 +293,15 @@ struct FamilyLeaveTests {
         #expect(body.contains("m9"))
     }
 }
+
+extension FamilyLeaveTests {
+    @Test func explicitPositionDoesNotEnableLiveSharing() async throws {
+        let model = try await memberModel(["POST share": .json(200, "{}")])
+        #expect(!model.shareLocation)
+        #expect(FamilyStubRegistry.shared.count("POST share") == 0)
+        let result = WhereAmIResult(text: "Hier", shareURL: "", lon: 12, lat: 47)
+        #expect(await model.shareOnce(result, areaId: nil))
+        #expect(FamilyStubRegistry.shared.count("POST share") == 1)
+        #expect(!model.shareLocation)
+    }
+}

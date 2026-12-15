@@ -631,6 +631,11 @@ public final class AppModel {
 
         let previousId = activeArea?.id
         activeArea = area
+        whereAmIResult = nil
+        clearRouteOverlay()
+        routeDraft.from = nil
+        routeDraft.to = nil
+        routeDraft.outcome = nil
         colorFilterHex = nil
         skiedRunFilter = .all
         placeFilter = nil
@@ -673,8 +678,9 @@ public final class AppModel {
                 let mergeNeighbors = nearAll.filter { $0.km >= 3 }.prefix(4)
 
                 // Hoofdgebied laden (cache-first bij offline)
-                let primaryLoaded = try await self.areaStore.loadAreaData(areaId: area.id)
-                let shapeJSON = await self.areaStore.loadAreaShapeJSON(areaId: area.id)
+                let saved = self.offline.record(for: area.id) != nil
+                let primaryLoaded = try await self.areaStore.loadAreaData(areaId: area.id, preferCache: saved)
+                let shapeJSON = await self.areaStore.loadAreaShapeJSON(areaId: area.id, localOnly: primaryLoaded.fromCache)
 
                 if Task.isCancelled { return }
 
@@ -685,7 +691,7 @@ public final class AppModel {
                     entries.append(primaryEntry)
                 }
                 for nb in mergeNeighbors {
-                    if let nbEntry = await self.loadEntry(nb) {
+                    if let nbEntry = await self.loadEntry(nb, localOnly: primaryLoaded.fromCache) {
                         entries.append(nbEntry)
                     }
                 }
@@ -710,7 +716,7 @@ public final class AppModel {
                 self.nearbyAreas = nearAll
                 self.runs = loadedRuns
                 self.lifts = loadedLifts
-                self.statusBanner = primaryLoaded.fromCache ? "Geen verbinding: dit zijn de bewaarde gegevens op je toestel." : nil
+                self.statusBanner = primaryLoaded.fromCache ? "Je bekijkt de pistes en liften op je toestel." : nil
                 self.isLoadingArea = false
 
                 self.activeEntries = entries
@@ -970,11 +976,11 @@ public final class AppModel {
         }
     }
 
-    private func loadEntry(_ area: SkiArea) async -> AreaEntry? {
+    private func loadEntry(_ area: SkiArea, localOnly: Bool = false) async -> AreaEntry? {
         if let cached = areaDataCache[area.id] {
             return AreaEntry(area: area, dataJSON: cached)
         }
-        guard let loaded = try? await areaStore.loadAreaData(areaId: area.id, preferCache: true) else { return nil }
+        guard let loaded = try? await areaStore.loadAreaData(areaId: area.id, preferCache: true, localOnly: localOnly) else { return nil }
         rememberAreaData(area.id, loaded.dataJSON)
         return AreaEntry(area: area, dataJSON: loaded.dataJSON)
     }
@@ -1097,7 +1103,7 @@ public final class AppModel {
     }
 
     public func isSavedOffline(_ areaId: String) -> Bool {
-        offline.records[areaId] != nil
+        offline.records[areaId]?.isFull == true
     }
 
     // MARK: - 3D-kaart
@@ -1622,6 +1628,10 @@ public final class AppModel {
         }
 
         let maxDiff = routeDraft.max
+        routeDraft.outcome = nil
+        mapSources.routeLinesJSON = MapSourcesSnapshot.emptyGeoJSON
+        mapSources.routePointsJSON = MapSourcesSnapshot.emptyGeoJSON
+        mapSources.routeRev += 1
         routeDraft.isCalculating = true
         routeDraft.errorMessage = nil
         routeDraft.activeLegIndex = nil
@@ -1684,8 +1694,10 @@ public final class AppModel {
 
     private static func routeErrorMessage(_ code: String?) -> String {
         switch code {
-        case "too-far-from": return "Het beginpunt ligt te ver van de pistes en liften."
-        case "too-far-to": return "De bestemming ligt te ver van de pistes en liften."
+        case "missing-elevation": return "Hoogtes ontbreken. Vul de offline kaart aan en probeer opnieuw."
+        case "difficulty": return "Geen route gevonden binnen dit niveau. Kies een ander begin- of eindpunt."
+        case "start-far", "too-far-from": return "Het beginpunt ligt te ver van de pistes en liften."
+        case "end-far", "too-far-to": return "De bestemming ligt te ver van de pistes en liften."
         case "same-spot": return "Beginpunt en bestemming liggen op dezelfde plek."
         default: return "Geen route gevonden tussen deze twee punten."
         }
@@ -1704,6 +1716,8 @@ public final class AppModel {
     // MARK: - "Waar ben ik?"
 
     public func runWhereAmI() async {
+        whereAmIResult = nil
+        let requestedArea = activeArea?.id
         isLocatingWhereAmI = true
         whereAmIError = nil
         defer { isLocatingWhereAmI = false }
@@ -1722,7 +1736,7 @@ public final class AppModel {
                 let elev = dem.syncElevationProvider()
                 desc = try? await core.describeNearCurrentArea(lon: coord.longitude, lat: coord.latitude, elevation: elev)
             }
-            let whereText = desc ?? (activeArea.map { "in \($0.n)" } ?? "hier")
+            let whereText = desc ?? String(format: "op %.5f, %.5f", coord.latitude, coord.longitude)
             let eleText: String
             if let ele {
                 let formatted = (try? await core.formatMeters(ele)) ?? "\(Int(ele.rounded())) m"
@@ -1748,10 +1762,8 @@ public final class AppModel {
             )
             let url = (try? await core.sharedLink(base: AppConstants.webBase.absoluteString, payload: payload))
                 ?? AppConstants.webBase.absoluteString
+            guard requestedArea == activeArea?.id else { return }
             whereAmIResult = WhereAmIResult(text: sentence, shareURL: url, lon: coord.longitude, lat: coord.latitude)
-            if family.creds != nil {
-                await family.shareLocationText(sentence, lon: coord.longitude, lat: coord.latitude, areaId: activeArea?.id)
-            }
         }
     }
 

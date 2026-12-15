@@ -299,3 +299,39 @@ describe("SkiCore (kale JavaScriptCore-sandbox & gouden uitkomsten)", () => {
     }
   });
 });
+
+describe("Routes met harde grenzen", () => {
+  function oneRun(difficulty: string, pisteType = "downhill") {
+    const core = loadBareCore();
+    const { areas, areaData } = JSON.parse(readFileSync(fixturePath, "utf8"));
+    const run = areaData.runs.features[0];
+    Object.assign(run.properties, { difficulty, pisteType });
+    areaData.runs.features = [run];
+    areaData.lifts.features = [];
+    core.loadAreas(JSON.stringify(areas));
+    core.loadArea(areas[0].id, JSON.stringify(areaData), null, "e");
+    const top = { lon: 10.295, lat: 47.012 };
+    const bottom = { lon: 10.29, lat: 47 };
+    return (mode: string, uphill = false, elev = syntheticElevation) =>
+      new Promise<{ ok: boolean; error?: string }>((resolve, reject) => {
+        const points = uphill ? [bottom, top] : [top, bottom];
+        core.callAsync("planRoute", JSON.stringify([...points, mode]), elev,
+          (json) => resolve(JSON.parse(json)), (err) => reject(new Error(err)));
+      });
+  }
+  it.each(["intermediate", "advanced", "unknown", "freeride", "extreme"])("sluit %s uit bij alleen blauw", async (difficulty) => {
+    expect((await oneRun(difficulty)("easy-strict")).ok).toBe(false);
+  });
+  it("verbergt geen moeilijke verbinding en laat geen freeride toe bij Snelste", async () => {
+    expect((await oneRun("advanced", "connection")("easy-strict")).ok).toBe(false);
+    expect((await oneRun("advanced")("intermediate")).ok).toBe(false);
+    expect((await oneRun("freeride")("all")).ok).toBe(false);
+  });
+  it("herberekent bij ontbrekende en herstelde hoogtes", async () => {
+    const plan = oneRun("easy");
+    expect((await plan("easy-strict", true, () => 0)).error).toBe("missing-elevation");
+    expect((await plan("easy-strict", true)).ok).toBe(false);
+    expect((await plan("easy-strict")).ok).toBe(true);
+    expect((await plan("easy-strict", false, () => 0)).ok).toBe(false);
+  });
+});

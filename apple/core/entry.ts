@@ -36,7 +36,6 @@ import {
   summarizeRoute,
   type EndHeights,
   type Endpoint,
-  type Graph,
   type MaxDifficulty,
   type RouteError,
   type RouteLeg,
@@ -86,7 +85,7 @@ export interface LiftSummary {
 
 export interface RoutePlanOutcome {
   ok: boolean;
-  error?: RouteError;
+  error?: RouteError | "missing-elevation" | "difficulty";
   result?: RouteResult;
   legs?: RouteLeg[];
 }
@@ -103,7 +102,6 @@ let currentGroups = new Map<string, RunGroup>();
 let currentRuns: RunGroup[] = [];
 let currentLifts: LiftFeature[] = [];
 let currentEndHeights: EndHeights | null = null;
-let currentGraphs = new Map<MaxDifficulty, Graph>();
 let currentLandmarks: Landmark[] | null = null;
 
 function toRunSummary(g: RunGroup, rc: RunConvention): RunSummary {
@@ -142,7 +140,6 @@ function setLoadedArea(areaId: string, data: AreaData, shape: AreaShape | null, 
   currentRuns = listedRuns(currentGroups, inArea);
   currentLifts = listedLifts(listData, inArea);
   currentEndHeights = null;
-  currentGraphs = new Map();
   currentLandmarks = null;
   return {
     areaId,
@@ -1255,16 +1252,38 @@ const asyncMethods: Record<string, (args: unknown[], elev: SyncElevation) => Pro
   async planRoute(args, elev): Promise<RoutePlanOutcome> {
     const [from, to, max = "all"] = args as [Endpoint, Endpoint, MaxDifficulty?];
     if (!currentData) return { ok: false, error: "no-route" };
-    if (!currentEndHeights) {
-      currentEndHeights = await sampleEndHeights(currentData, async (lon, lat) => elev(lon, lat));
-    }
-    let graph = currentGraphs.get(max);
-    if (!graph) {
-      graph = buildGraph(currentData, currentEndHeights, max);
-      currentGraphs.set(max, graph);
-    }
+    // Filter vóór het koppelen van knooppunten, ook voor gedeelde routes en Vraag de berg.
+    // Hoogtes kunnen intussen zijn aangevuld. Hergebruik geen graaf met ontbrekende tegels.
+    let missing = false;
+    const heights = new Map<Position[], { start: number; end: number }>();
+    const measured = (coords: Position[]) => {
+      if (coords.length < 2) return false;
+      const a = coords[0], b = coords[coords.length - 1];
+      const start = elev(a[0], a[1]), end = elev(b[0], b[1]);
+      // DEMStore geeft momenteel 0 terug als een tegel ontbreekt.
+      if (![start, end].every(h => Number.isFinite(h) && h !== 0)) {
+        missing = true;
+        return false;
+      }
+      heights.set(coords, { start, end });
+      return true;
+    };
+    const runs = currentData.runs.features.filter(({ properties: p, geometry: g }) => {
+      if (p.outside || g.type !== "LineString" || !["downhill", "connection"].includes(p.pisteType)) return false;
+      if (["freeride", "extreme"].includes(p.difficulty)) return false;
+      if (max === "easy-strict" && !["novice", "easy"].includes(p.difficulty)) return false;
+      if (max === "intermediate" && !["novice", "easy", "intermediate"].includes(p.difficulty)) return false;
+      return measured(g.coordinates);
+    });
+    const lifts = currentData.lifts.features.filter(f => !f.properties.outside && measured(f.geometry.coordinates));
+    const data = { ...currentData, runs: { ...currentData.runs, features: runs }, lifts: { ...currentData.lifts, features: lifts } };
+    const graph = buildGraph(data, coords => heights.get(coords)!, max);
     const found = findRoute(graph, from, to);
-    if (typeof found === "string") return { ok: false, error: found };
+    if (typeof found === "string") {
+      if (missing) return { ok: false, error: "missing-elevation" };
+      if (max === "easy-strict" || max === "intermediate") return { ok: false, error: "difficulty" };
+      return { ok: false, error: found };
+    }
     return { ok: true, result: found, legs: summarizeRoute(found.steps) };
   },
 
@@ -1436,7 +1455,6 @@ export const SkiCore = {
     currentRuns = [];
     currentLifts = [];
     currentEndHeights = null;
-    currentGraphs = new Map();
     currentLandmarks = null;
   },
 

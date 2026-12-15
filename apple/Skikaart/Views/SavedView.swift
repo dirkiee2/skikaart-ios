@@ -61,7 +61,7 @@ struct SavedView: View {
 
             Section {
                 if offlineRecordsSorted.isEmpty {
-                    Label("Nog geen gebieden offline bewaard. Open een gebied en tik op \"Bewaar\".", systemImage: "arrow.down.circle")
+                    Label("Nog geen gebieden offline bewaard. Open een gebied en tik op \"Download\".", systemImage: "arrow.down.circle")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 } else {

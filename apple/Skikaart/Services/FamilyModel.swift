@@ -242,9 +242,14 @@ public final class FamilyModel {
         }
     }
 
-    public func shareLocationText(_ text: String, lon: Double, lat: Double, areaId: String?) async {
-        guard let creds else { return }
-        try? await client.shareLocation(creds: creds, text: text, lon: lon, lat: lat, area: areaId)
+    public func shareOnce(_ result: WhereAmIResult, areaId: String?) async -> Bool {
+        guard let creds, !isLeaving else { return false }
+        do {
+            try await client.shareLocation(creds: creds, text: result.text, lon: result.lon, lat: result.lat, area: areaId)
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// Wordt aangeroepen tijdens skidag-opname (ook op de achtergrond) om positie te delen en groepsmeldingen op te halen.

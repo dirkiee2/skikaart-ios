@@ -61,7 +61,7 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Met "Altijd" neemt de Skikaart je skidag op en deelt hij je plek met je familie, ook als je telefoon in je zak zit.</string>
+	<string>Met "Altijd" neemt de Skikaart je skidag ook op als je telefoon in je zak zit. Alleen als je dat zelf kiest, deelt de app je locatie met je familie.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>De Skikaart toont waar je bent op de kaart en zoekt skigebieden in de buurt.</string>
 	<key>NSSupportsLiveActivities</key>

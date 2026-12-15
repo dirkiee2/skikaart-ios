@@ -4,6 +4,7 @@ import UIKit
 /// Routeplanner: Van/Naar (met zoeken, eigen locatie en "Kies op de kaart"), moeilijkheidsvoorkeur en routestukken.
 struct RouteView: View {
     @Bindable var model: AppModel
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var pickerQuery = ""
     @State private var pickerMatchedPlaces: [Poi] = []
     @State private var shareText: String?
@@ -34,9 +35,9 @@ struct RouteView: View {
             easyLabel = "groen"; interLabel = "rood"; easyHex = "#1f9a4b"; interHex = "#d8283a"
         }
         return [
-            PrefOption(max: .all, label: "Snelste", note: "Alle geprepareerde pistes", dotColor: .primary),
-            PrefOption(max: .intermediate, label: "Tot \(interLabel)", note: "Zoveel mogelijk \(interLabel) of makkelijker", dotColor: Color(hex: interHex)),
-            PrefOption(max: .easy, label: "Liever \(easyLabel)", note: "Zwaarder alleen als het moet", dotColor: Color(hex: easyHex)),
+            PrefOption(max: .all, label: "Snelste", note: "Ook moeilijke pistes. Geen freeride.", dotColor: .primary),
+            PrefOption(max: .intermediate, label: "Tot \(interLabel)", note: "Alleen \(interLabel) of makkelijker", dotColor: Color(hex: interHex)),
+            PrefOption(max: .easy, label: "Liever \(easyLabel)", note: "Let op, ook moeilijkere pistes zijn mogelijk.", dotColor: Color(hex: easyHex)),
             PrefOption(max: .easyStrict, label: "Alleen \(easyLabel)", note: "Desnoods een lift omlaag", dotColor: Color(hex: easyHex)),
         ]
     }
@@ -87,7 +88,8 @@ struct RouteView: View {
     }
 
     private var shareTriggerKey: String {
-        "\(model.routeDraft.from?.label ?? "")|\(model.routeDraft.to?.label ?? "")|\(model.routeDraft.max.rawValue)"
+        let points = [model.routeDraft.from, model.routeDraft.to].compactMap { $0 }.map { "\($0.lon),\($0.lat)" }.joined(separator: "|")
+        return points + "|\(model.routeDraft.from?.label ?? "")|\(model.routeDraft.to?.label ?? "")|\(model.routeDraft.max.rawValue)"
     }
 
     private var endpointsSection: some View {
@@ -255,17 +257,11 @@ struct RouteView: View {
 
     private var preferencesSection: some View {
         Section {
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(prefOptions) { opt in
-                        prefButton(opt)
-                    }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: textSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
+                ForEach(prefOptions) { opt in
+                    prefButton(opt)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 2)
             }
-            .scrollIndicators(.hidden)
-            .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 2, trailing: 0))
             .listRowBackground(Color.clear)
 
             if let note = prefOptions.first(where: { $0.max == model.routeDraft.max })?.note {
@@ -277,35 +273,26 @@ struct RouteView: View {
         }
     }
 
-    @ViewBuilder
     private func prefButton(_ opt: PrefOption) -> some View {
         let active = model.routeDraft.max == opt.max
-        if active {
-            Button {
-                model.setRouteMax(opt.max)
-            } label: {
-                HStack(spacing: 6) {
-                    Circle().fill(.white).frame(width: 8, height: 8)
-                    Text(opt.label).font(.caption.weight(.semibold))
+        return Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            model.setRouteMax(opt.max)
+        } label: {
+            HStack(spacing: 6) {
+                if active {
+                    Image(systemName: "checkmark")
+                } else {
+                    Circle().fill(opt.dotColor).frame(width: 9, height: 9)
                 }
+                Text(opt.label).font(.subheadline.weight(.semibold))
             }
-            .buttonStyle(.glassProminent)
-            .controlSize(.small)
-            .accessibilityAddTraits(.isSelected)
-        } else {
-            Button {
-                UISelectionFeedbackGenerator().selectionChanged()
-                model.setRouteMax(opt.max)
-            } label: {
-                HStack(spacing: 6) {
-                    Circle().fill(opt.dotColor).frame(width: 8, height: 8)
-                    Text(opt.label).font(.caption.weight(.medium))
-                }
-            }
-            .buttonStyle(.glass)
-            .tint(.primary)
-            .controlSize(.small)
+            .frame(maxWidth: .infinity, minHeight: 36)
         }
+        .buttonStyle(.glass)
+        .tint(active ? Color.accentColor : Color.primary)
+        .accessibilityLabel(opt.label)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     @ViewBuilder
@@ -370,7 +357,7 @@ struct RouteView: View {
             }
 
             Section {
-                Text("Tijden zijn een schatting: skiën in een rustig tempo, liften inclusief wachten.")
+                Text("Geschatte reistijd. Geen actuele sluitingen of laatste lifttijden. Controleer de borden op de piste.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

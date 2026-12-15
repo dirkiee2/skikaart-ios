@@ -7,6 +7,9 @@ struct AreaView: View {
     let area: SkiArea
     @Environment(\.colorScheme) private var colorScheme
 
+    @State private var sendingPosition = false
+    @State private var shareFeedback: String?
+
     var body: some View {
         List {
             if let banner = model.statusBanner {
@@ -22,6 +25,7 @@ struct AreaView: View {
                     Label(err, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                         .foregroundStyle(SkikaartColor.danger)
+                    Button("Probeer opnieuw") { model.openArea(area) }
                 }
             }
 
@@ -65,6 +69,26 @@ struct AreaView: View {
                         }
                         .padding(10)
                         .background(.secondary.opacity(0.10), in: .rect(cornerRadius: 12))
+                        if model.family.creds != nil {
+                            Button {
+                                sendingPosition = true
+                                shareFeedback = nil
+                                Task {
+                                    let sent = await model.family.shareOnce(whereRes, areaId: area.id)
+                                    sendingPosition = false
+                                    if model.whereAmIResult == whereRes {
+                                        shareFeedback = sent ? "Gedeeld met je familie." : "Niet verzonden. Controleer je verbinding."
+                                    }
+                                }
+                            } label: {
+                                Label(sendingPosition ? "Versturen…" : "Deel één keer met familie", systemImage: "person.2")
+                                    .frame(maxWidth: .infinity, minHeight: 34)
+                            }
+                            .buttonStyle(.glass)
+                            .disabled(sendingPosition)
+                            .accessibilityIdentifier("area.shareOnce")
+                            if let shareFeedback { Text(shareFeedback).font(.footnote) }
+                        }
                     }
                 }
                 .padding(.vertical, 2)
@@ -189,7 +213,7 @@ struct AreaView: View {
                     } else if offRec?.isPartial == true {
                         ActionTileLabel(title: "Deels offline", systemImage: "exclamationmark.triangle.fill", iconColor: SkikaartColor.warn)
                     } else {
-                        ActionTileLabel(title: "Bewaar", systemImage: "arrow.down.circle")
+                        ActionTileLabel(title: "Download", systemImage: "arrow.down.circle")
                     }
                 }
                 .foregroundStyle(.primary)
@@ -200,6 +224,7 @@ struct AreaView: View {
             .accessibilityIdentifier("area.offlineButton")
 
             Button {
+                shareFeedback = nil
                 Task { await model.runWhereAmI() }
             } label: {
                 ActionTileLabel(
