@@ -4,7 +4,7 @@
 
 1. Zoek Zillertal Arena. Open een piste en een lift. Download de kaart op wifi en controleer de status. Sluit de app, zet de vliegtuigstand aan en open opnieuw. Controleer pistes, kaart en hoogteprofiel.
 2. Tik in een testgroep met live delen uit op ‘Waar ben ik?’. Een ander lid mag geen nieuwe positie krijgen. Tik daarna bewust op ‘Deel één keer met familie’. Controleer of live delen uit blijft.
-3. Plan een route met ‘Alleen blauw’ en probeer dezelfde route met ‘Snelste’. Bij de strenge instelling moeten alle ski-segmenten blauw of eenvoudiger zijn, of de planner geeft aan dat er geen route is.
+3. Plan van de blauwe 52 (zonder Hochalmkar) naar de blauwe 85 met ‘Alleen blauw’ en probeer dezelfde route met ‘Snelste’. Bij de strenge instelling moeten alle ski-segmenten blauw of eenvoudiger zijn, of de planner geeft aan dat er geen route is.
 4. Houd op de berg de officiële borden aan. Deze planner kent geen actuele sluitingen of laatste lifttijden.
 
 De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit de export van 14 december 2026. Bron © OpenStreetMap-bijdragers (ODbL), verwerkt door OpenSkiMap.org met Ski-app/scripts/build-area-data.mjs. De ondergrond, hoogtegegevens en plekken moet je vooraf downloaden.
@@ -12,7 +12,7 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 ## 2.9.0 · Samen op de berg
 
 1. Open op telefoon A onder Familie de QR-code. Scan die met de camera van telefoon B. De groepscode moet worden ingevuld, deelname vereist een naam en een tik. Handmatig invoeren blijft mogelijk.
-2. Kies een hut in Zillertal Arena en maak een afspraak later vandaag. Controleer op B de tijd, ‘Toon op kaart’ en ‘Route hierheen’. Zonder bruikbare GPS kun je het vertrekpunt zelf kiezen.
+2. Kies Filzsteinalm in Zillertal Arena en maak een afspraak later vandaag. Controleer op B de tijd, ‘Toon op kaart’ en ‘Route hierheen’. Kies thuis als beginpunt de blauwe 85.
 3. Start op A een skidag met delen aan. Wacht buiten op een bevestigde positie. Verbreek de verbinding en controleer op B het tijdlabel en na drie minuten de vervaagde stip.
 4. Sluit en heropen de app. Je kunt op de kaart direct verder in het laatste gebied en ziet de offline status.
 

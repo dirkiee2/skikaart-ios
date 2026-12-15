@@ -1,6 +1,6 @@
-// Alleen de verwerkingsstatus van Skikaart opvragen. Geen testernamen of uitnodigingen.
+// Lees de status en vul desgewenst lege testinstructies voor één build in. Geen testernamen of uitnodigingen.
 import { sign } from 'node:crypto';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 const now = Math.floor(Date.now() / 1000);
@@ -13,30 +13,31 @@ const signature = sign('sha256', Buffer.from(message), {
   key: process.env.ASC_KEY_P8, dsaEncoding: 'ieee-p1363',
 }).toString('base64url');
 
-async function get(resource, params) {
+async function request(resource, params, method = 'GET', data) {
   const url = new URL(resource, 'https://api.appstoreconnect.apple.com/v1/');
   url.search = new URLSearchParams(params);
   const response = await fetch(url, {
-    headers: { Authorization: 'Bearer ' + message + '.' + signature },
+    method, body: data ? JSON.stringify({ data }) : undefined,
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + message + '.' + signature },
     redirect: 'error', signal: AbortSignal.timeout(20000),
   });
   if (!response.ok) throw new Error('App Store Connect ' + resource + ' HTTP ' + response.status);
-  return response.json();
+  return response.status === 204 ? null : response.json();
 }
 
-const { data: apps } = await get('apps', { 'filter[bundleId]': 'nl.skikaart.app' });
+const { data: apps } = await request('apps', { 'filter[bundleId]': 'nl.skikaart.app' });
 if (apps.length !== 1) throw new Error('Skikaart niet eenduidig gevonden in App Store Connect');
-const { data: internal } = await get('betaGroups', {
+const { data: internal } = await request('betaGroups', {
   'filter[app]': apps[0].id, 'filter[isInternalGroup]': 'true',
   'fields[betaGroups]': 'isInternalGroup,hasAccessToAllBuilds',
 });
 for (const group of internal) {
   // Vraag alleen om het totale aantal interne testers, zonder hun profielgegevens.
-  const members = await get('betaGroups/' + group.id + '/relationships/betaTesters', { limit: 1 });
+  const members = await request('betaGroups/' + group.id + '/relationships/betaTesters', { limit: 1 });
   console.log('Interne groep · testers', members.meta?.paging?.total ?? 'onbekend',
     '· automatisch alle builds', group.attributes.hasAccessToAllBuilds);
 }
-const { data, included = [] } = await get('builds', {
+const { data, included = [] } = await request('builds', {
   'filter[app]': apps[0].id, limit: 6, sort: '-uploadedDate',
   include: 'preReleaseVersion,buildBetaDetail,betaGroups',
   'fields[builds]': 'version,processingState,preReleaseVersion,buildBetaDetail,betaGroups',
@@ -63,3 +64,39 @@ for (const build of data) {
 const summary = lines.join('\n') + '\n';
 console.log(summary);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+
+const buildNumber = process.env.NOTES_FOR_BUILD;
+if (buildNumber) {
+  const matches = data.filter(b => b.attributes.version === buildNumber && b.attributes.processingState === 'VALID');
+  if (matches.length !== 1) throw new Error('Geen unieke, verwerkte build in de laatste zes uploads');
+  const build = matches[0];
+  const version = attributes(build.relationships.preReleaseVersion.data).version;
+  const section = readFileSync('docs/testflight-winter.md', 'utf8').split(/^## /m)
+    .find(text => text.startsWith(version + ' · '));
+  const whatsNew = section?.split('\n').filter(line => /^\d+\. /.test(line)).join('\n\n');
+  if (!whatsNew || whatsNew.length > 4000) throw new Error('Controleer de instructies voor ' + version);
+  const locale = 'nl-NL';
+  const type = 'betaBuildLocalizations';
+  const findNotes = async () => {
+    const result = await request('builds/' + build.id + '/' + type, { limit: 50 });
+    return result.data.find(item => item.attributes.locale === locale);
+  };
+  const existing = await findNotes();
+  if (existing?.attributes.whatsNew?.trim()) {
+    console.log('Bestaande instructies behouden voor', version, buildNumber);
+  } else {
+    if (existing) {
+      await request(type + '/' + existing.id, {}, 'PATCH', {
+        type, id: existing.id, attributes: { whatsNew },
+      });
+    } else {
+      await request(type, {}, 'POST', {
+        type, attributes: { locale, whatsNew },
+        relationships: { build: { data: { type: 'builds', id: build.id } } },
+      });
+    }
+    const saved = await findNotes();
+    if (saved?.attributes.whatsNew !== whatsNew) throw new Error('Testinstructies niet bevestigd');
+    console.log('Nederlandse instructies bevestigd voor', version, buildNumber);
+  }
+}
