@@ -27,6 +27,20 @@ async function request(resource, params, method = 'GET', data) {
 
 const { data: apps } = await request('apps', { 'filter[bundleId]': 'nl.skikaart.app' });
 if (apps.length !== 1) throw new Error('Skikaart niet eenduidig gevonden in App Store Connect');
+// Een upload in verwerking staat soms nog niet in de lijst met builds.
+try {
+  const uploads = await request('apps/' + apps[0].id + '/buildUploads', {
+    sort: '-uploadedDate', limit: 3,
+    'fields[buildUploads]': 'cfBundleShortVersionString,cfBundleVersion,state',
+  });
+  for (const { attributes: upload } of uploads.data) {
+    console.log('Upload', upload.cfBundleShortVersionString, upload.cfBundleVersion,
+      upload.state?.state, (upload.state?.errors ?? []).map(error => error.code).join(', '));
+  }
+} catch (error) {
+  console.warn('Geen uploadstatus beschikbaar.', error.message);
+}
+
 const { data: internal } = await request('betaGroups', {
   'filter[app]': apps[0].id, 'filter[isInternalGroup]': 'true',
   'fields[betaGroups]': 'isInternalGroup,hasAccessToAllBuilds',
