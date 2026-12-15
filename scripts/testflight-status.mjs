@@ -26,6 +26,16 @@ async function get(resource, params) {
 
 const { data: apps } = await get('apps', { 'filter[bundleId]': 'nl.skikaart.app' });
 if (apps.length !== 1) throw new Error('Skikaart niet eenduidig gevonden in App Store Connect');
+const { data: internal } = await get('betaGroups', {
+  'filter[app]': apps[0].id, 'filter[isInternalGroup]': 'true',
+  'fields[betaGroups]': 'isInternalGroup,hasAccessToAllBuilds',
+});
+for (const group of internal) {
+  // Vraag alleen om het totale aantal interne testers, zonder hun profielgegevens.
+  const members = await get('betaGroups/' + group.id + '/relationships/betaTesters', { limit: 1 });
+  console.log('Interne groep · testers', members.meta?.paging?.total ?? 'onbekend',
+    '· automatisch alle builds', group.attributes.hasAccessToAllBuilds);
+}
 const { data, included = [] } = await get('builds', {
   'filter[app]': apps[0].id, limit: 6, sort: '-uploadedDate',
   include: 'preReleaseVersion,buildBetaDetail,betaGroups',
