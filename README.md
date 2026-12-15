@@ -1,7 +1,7 @@
 # Skikaart voor iPhone
 
 Native SwiftUI-app van de Skikaart voor **iOS 26+** met echt Liquid Glass, MapLibre Native iOS, MapKit-routepreviews, Swift Charts-hoogteprofielen, Live Activities en widgets.
-Pistes, liften en hoogteprofielen van ±4.000 skigebieden wereldwijd — ook offline voor eerder geopende gebieden.
+Pistes, liften en hoogteprofielen van ongeveer 4.000 skigebieden wereldwijd. Download een gebied vooraf om het offline te gebruiken.
 
 Zie ook [het testplan per TestFlight-build](docs/testflight-winter.md).
 
@@ -28,7 +28,11 @@ De app wordt rechtstreeks vanuit GitHub Actions gebouwd, ondertekend en geüploa
    - `ASC_KEY_P8` (volledige inhoud van `AuthKey_<ID>.p8`)
    - `APPLE_TEAM_ID` (10-tekens Apple Developer Team ID)
 2. Start **Actions › Native SwiftUI naar TestFlight › Run workflow** (`.github/workflows/native-testflight.yml`).
-3. Na ±5 minuten buildtijd en ±5–15 minuten verwerking door Apple verschijnt de nieuwe build automatisch in de **TestFlight**-app op je iPhone.
+3. Laat voor een nieuwe upload beide opties op de standaardwaarde staan. Reken na het bouwen op enkele minuten verwerking door Apple.
+
+Kies voor controle van een eerdere upload in dezelfde workflow **Alleen de laatste TestFlight-builds controleren**. De samenvatting toont de laatste zes builds. Bij `IN_BETA_TESTING` en een gekoppelde interne groep kan die groep de build testen. Externe tests vereisen een aparte stap bij Apple.
+
+Om de Nederlandse teststappen in TestFlight te plaatsen, vul je alleen het buildnummer in bij **Vul alleen lege Nederlandse testinstructies in**. De workflow leest de genummerde regels bij de juiste versie uit [het testplan](docs/testflight-winter.md). Bestaande instructies blijven behouden. De controle en de instructies starten geen upload. Iedere workflowrun telt wel mee voor het volgende buildnummer.
 
 ## CI & lokaal ontwikkelen
 

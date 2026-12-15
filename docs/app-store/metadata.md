@@ -1,7 +1,7 @@
 # App Store-metadata Skikaart 2.10.0
 
 Bronnen: `docs/app-store/gegevensinventaris.md` (Task 0), de URL's uit Task 2 en het wisgedrag uit Task 3.
-Vóór gebruik controleren: alle velden met **[IN TE VULLEN]** of **Te beslissen**.
+Controleer de contactgegevens, privacyverklaring en leeftijdsclassificatie vóór indiening in App Store Connect.
 
 ## App-informatie
 
@@ -105,7 +105,7 @@ Dit is ook van toepassing op de schermafbeeldingen, omdat daar kaartinhoud op st
 ## Reviewnotities (Engels)
 
 ```
-Skikaart is a ski map app. The interface is in Dutch; Dutch button names are given in quotes. No account is needed.
+Skikaart is a ski map app. The Dutch button names are in quotes. No account is needed.
 
 LOCATION DURING RECORDING
 The app requests When In Use location access. Starting a ski day creates a background activity session to keep recording with the screen locked. Stop recording in Skidag. Location sharing with the family is optional and separate.
@@ -114,15 +114,17 @@ HOW TO TEST
 1. Map: tab "Zoeken" (Search), search "Ischgl", open the ski area and tap a slope to see its elevation profile.
 2. Ski day: tab "Skidag" > "Start skidag". Recording also works outside a ski area (walking is enough). Lock the phone to see the Live Activity. Stop to see the day summary.
 3. Import: tab "Skidag" > "Importeer" accepts a .gpx or .slopes file.
-4. Family group: tab "Familie" > enter the code [IN TE VULLEN: code van de testgroep "App Review"] and any name > join.
+4. Open "Familie", enter a fictional name (e.g. Alex) and tap "Nieuwe groep maken". This creates a private test group without an account or a pre-existing code.
+   - To try a meeting point, search for "Zillertal Arena", open "Plekken", choose Filzsteinalm, tap "Ontmoetingspunt", choose a later time today and tap "Zet voor de familie". Return to "Familie" to view the meeting point.
+   - Optional second device: tap "Toon QR-code" on the first phone. Scan the code on the second phone with Skikaart installed. Enter a different fictional name and tap "Doe mee".
    - Location sharing is OFF by default: "Deel mijn locatie met de familie" (Share my location) in the same screen.
    - "Groep verlaten" (Leave group) deletes the member's name, position, meeting points, plan items and messages from the server.
    - Swipe left on another member (or long-press) to "Meld" (report by e-mail to support, answered within 24 hours) or "Verwijder" (remove the member and all their content from the group).
-   The test group only contains fictional test data. To share once, open an area, tap "Waar ben ik?" and then tap "Deel één keer met familie".
+   To share once, open an area, tap "Waar ben ik?" and then tap "Deel één keer met familie".
 5. "Vraag de berg" (Ask the mountain) in "Zoeken" runs on-device with Apple Foundation Models on Apple Intelligence devices, and falls back to on-device keyword search on other devices.
 
 PRIVACY
 Privacy policy and support: tab "Bewaard" (Saved) > "Over de Skikaart" (About). No tracking, no ads, no analytics.
 ```
 
-Controleer vóór indienen de stappen 1–5 op de TestFlight-build van Task 6. Gebruik voor stap 5 ook een toestel zonder Apple Intelligence (`MountainLocalPlanner`).
+Controleer vóór indienen de stappen 1–5 op de definitieve TestFlight-build. Gebruik voor stap 5 ook een toestel zonder Apple Intelligence (`MountainLocalPlanner`).
