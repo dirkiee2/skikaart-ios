@@ -30,7 +30,7 @@ if (apps.length !== 1) throw new Error('Skikaart niet eenduidig gevonden in App 
 // Een upload in verwerking staat soms nog niet in de lijst met builds.
 try {
   const uploads = await request('apps/' + apps[0].id + '/buildUploads', {
-    sort: '-uploadedDate', limit: 3,
+    'filter[state]': 'PROCESSING,FAILED,COMPLETE', sort: '-uploadedDate', limit: 3,
     'fields[buildUploads]': 'cfBundleShortVersionString,cfBundleVersion,state',
   });
   for (const { attributes: upload } of uploads.data) {
