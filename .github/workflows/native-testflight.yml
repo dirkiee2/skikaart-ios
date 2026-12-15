@@ -8,13 +8,38 @@ name: Native SwiftUI naar TestFlight
 #   - APPLE_TEAM_ID    (10-tekens Apple Developer Team ID)
 on:
   workflow_dispatch:
+    inputs:
+      status_only:
+        description: Alleen de laatste TestFlight-builds controleren, zonder upload
+        type: boolean
+        default: false
+
+run-name: ${{ inputs.status_only && 'TestFlight-status controleren' || 'Native SwiftUI naar TestFlight' }}
 
 concurrency:
   group: native-testflight
   cancel-in-progress: false
 
 jobs:
+  status:
+    if: inputs.status_only
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Controleer verwerking en teststatus bij Apple
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: node scripts/testflight-status.mjs
+
   upload:
+    if: ${{ !inputs.status_only }}
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
