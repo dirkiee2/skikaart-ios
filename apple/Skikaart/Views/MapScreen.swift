@@ -71,6 +71,26 @@ struct MapScreen: View {
             .overlay(alignment: .topLeading) {
                 GlassEffectContainer(spacing: 4) {
                     VStack(alignment: .leading, spacing: 8) {
+                        if !model.isMapSheetPresented, !model.isRunPickerVisible, model.viewingTrackDate == nil {
+                            if model.activeArea == nil {
+                                startButton
+                            }
+                            if let meet = model.family.state?.meet, meet.isToday {
+                                Button {
+                                    model.focusMapPoint(lon: meet.lon, lat: meet.lat, zoom: 15)
+                                } label: {
+                                    Label("\(meet.time) · \(meet.name)", systemImage: "person.2.fill")
+                                        .lineLimit(1)
+                                        .font(.subheadline.weight(.semibold))
+                                        .frame(minHeight: 44)
+                                        .padding(.horizontal, 12)
+                                }
+                                .buttonStyle(.plain)
+                                .glassEffect(.regular.interactive(), in: .capsule)
+                                .accessibilityIdentifier("map.meeting")
+                            }
+                        }
+
                         // Gebieds- en weerpil: naast elkaar, anders onder elkaar.
                         if !model.isMapSheetPresented, model.activeArea != nil || model.activeWeather != nil {
                             ViewThatFits(in: .horizontal) {
@@ -225,7 +245,36 @@ struct MapScreen: View {
         }
     }
 
-    /// Zwevende glazen pil linksboven om het geminimaliseerde gebiedsoverzicht met 1 tik terug te halen.
+    /// Snel verder in het laatst geopende gebied of zoeken vanaf de eerste start.
+    private var startButton: some View {
+        let recent = model.recentAreas.first
+        return Button {
+            if let recent { model.openArea(recent) } else { model.openSearch() }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: recent == nil ? "magnifyingglass" : "mountain.2.fill")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(recent?.n ?? "Zoek je skigebied")
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                    if let recent {
+                        let record = model.offline.record(for: recent.id)
+                        Text(record?.isFull == true ? "Verder · Offline beschikbaar" : (record?.isPartial == true ? "Verder · Deels offline" : "Verder in dit gebied"))
+                            .font(.caption)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 48)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .accessibilityIdentifier("map.quickStart")
+    }
+
+
     @ViewBuilder
     private var areaPill: some View {
         if let area = model.activeArea {

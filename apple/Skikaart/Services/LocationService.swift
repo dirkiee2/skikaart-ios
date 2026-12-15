@@ -7,7 +7,15 @@ import Observation
 @Observable
 public final class LocationService: NSObject {
     public private(set) var authorizationStatus: CLAuthorizationStatus
-    public private(set) var lastCoordinate: CLLocationCoordinate2D?
+    private var lastFix: CLLocation?
+    public var lastCoordinate: CLLocationCoordinate2D? {
+        guard showsUserLocation, let lastFix, Self.usable(lastFix) else { return nil }
+        return lastFix.coordinate
+    }
+
+    nonisolated static func usable(_ fix: CLLocation) -> Bool {
+        fix.horizontalAccuracy >= 0 && fix.horizontalAccuracy <= 100 && abs(fix.timestamp.timeIntervalSinceNow) < 30
+    }
     public var showsUserLocation: Bool {
         authorizationStatus == .authorizedWhenInUse || authorizationStatus == .authorizedAlways
     }
@@ -28,12 +36,8 @@ public final class LocationService: NSObject {
         if status == .denied || status == .restricted {
             return nil
         }
-        if status == .notDetermined {
-            manager.requestWhenInUseAuthorization()
-            // Wacht kort op gebruikerskeuze; locatie-update of statuswijziging volgt via delegate.
-        }
-        if let loc = manager.location, abs(loc.timestamp.timeIntervalSinceNow) < 30 {
-            lastCoordinate = loc.coordinate
+        if showsUserLocation, let loc = manager.location, Self.usable(loc) {
+            lastFix = loc
             return loc.coordinate
         }
         return await withCheckedContinuation { continuation in
@@ -41,17 +45,19 @@ public final class LocationService: NSObject {
                 old.resume(returning: nil)
             }
             pendingContinuation = continuation
-            manager.requestLocation()
+            if status == .notDetermined {
+                manager.requestWhenInUseAuthorization()
+            } else {
+                manager.requestLocation()
+            }
         }
     }
 
-    private func finishPending(with coordinate: CLLocationCoordinate2D?) {
-        if let coordinate {
-            lastCoordinate = coordinate
-        }
+    private func finishPending(with fix: CLLocation?) {
+        lastFix = fix
         if let cont = pendingContinuation {
             pendingContinuation = nil
-            cont.resume(returning: coordinate)
+            cont.resume(returning: lastCoordinate)
         }
     }
 }
@@ -72,7 +78,7 @@ extension LocationService: CLLocationManagerDelegate {
     }
 
     nonisolated public func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        let coord = locations.last?.coordinate
+        let coord = locations.last(where: Self.usable)
         Task { @MainActor in
             self.finishPending(with: coord)
         }
@@ -80,7 +86,7 @@ extension LocationService: CLLocationManagerDelegate {
 
     nonisolated public func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor in
-            self.finishPending(with: self.lastCoordinate)
+            self.finishPending(with: nil)
         }
     }
 }

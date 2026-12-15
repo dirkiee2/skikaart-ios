@@ -17,6 +17,28 @@ public final class FamilyModel {
     /// Locatie delen is opt-in per lidmaatschap.
     public private(set) var shareLocation = false
     public var pendingInviteCode: String?
+    public private(set) var lastRefresh: Date?
+    public private(set) var lastDelivery: Date?
+    public private(set) var deliveryFailed = false
+    private var sendTask: Task<Void, Never>?
+    private var pendingPlanChanges: Set<String> = []
+    private var positionSession = UUID()
+
+    public static func visiblePosition(_ position: FamilyPosition?, now: Date = Date()) -> FamilyPosition? {
+        guard let position else { return nil }
+        let age = now.timeIntervalSince1970 - position.ts / 1000
+        return age >= -60 && age < 12 * 3600 ? position : nil
+    }
+
+    public func endPositionSession() {
+        positionSession = UUID()
+        sendTask?.cancel()
+        sendTask = nil
+        lastSentPos = nil
+        lastDelivery = nil
+        deliveryFailed = false
+    }
+
 
     public private(set) var familyGeoJSON: String = MapSourcesSnapshot.emptyGeoJSON
     public private(set) var activeMapMemberCount = 0
@@ -72,13 +94,15 @@ public final class FamilyModel {
             let fresh = try await client.getState(creds: creds)
             // Een laat antwoord voor een inmiddels vertrokken lid mag de cache niet herstellen.
             guard self.creds == creds, !isLeaving else { return }
+            lastRefresh = Date()
             state = fresh
             errorMessage = nil
             isLoading = false
             rebuildMapOverlay()
             try? await files.writeJSON(fresh, to: "family-state.json")
         } catch {
-            guard self.creds == creds, !isLeaving else { return }
+            guard self.creds == creds, !isLeaving, !Task.isCancelled else { return }
+            rebuildMapOverlay()
             handleError(error)
         }
     }
@@ -117,6 +141,7 @@ public final class FamilyModel {
     @discardableResult
     public func leaveGroup() async -> Bool {
         guard let leaving = creds, !isLeaving else { return false }
+        endPositionSession()
         isLeaving = true
         leaveErrorMessage = nil
         pollTask?.cancel()
@@ -176,6 +201,7 @@ public final class FamilyModel {
     }
 
     public func setShareLocation(_ enabled: Bool) {
+        endPositionSession()
         shareLocation = enabled
         let memberId = creds?.memberId
         Task { [files] in
@@ -221,6 +247,8 @@ public final class FamilyModel {
 
     public func togglePlan(id: String) async {
         guard let creds, var current = state, let idx = current.plan.firstIndex(where: { $0.id == id }) else { return }
+        guard pendingPlanChanges.insert(id).inserted else { return }
+        defer { pendingPlanChanges.remove(id) }
         let nextDone = !current.plan[idx].done
         current.plan[idx].done = nextDone
         state = current
@@ -228,6 +256,10 @@ public final class FamilyModel {
             try await client.setPlanDone(creds: creds, id: id, done: nextDone)
             await refresh()
         } catch {
+            guard self.creds == creds else { return }
+            if let index = state?.plan.firstIndex(where: { $0.id == id }) {
+                state?.plan[index].done = !nextDone
+            }
             handleError(error)
         }
     }
@@ -256,7 +288,7 @@ public final class FamilyModel {
     public func handleTrackedPoint(_ point: TrackPoint) {
         guard let creds, !isLeaving else { return }
         let now = Date().timeIntervalSince1970 * 1000.0
-        if shareLocation {
+        if shareLocation, sendTask == nil {
             let moved: Double
             if let last = lastSentPos {
                 moved = CLLocation(latitude: last.lat, longitude: last.lon)
@@ -266,10 +298,22 @@ public final class FamilyModel {
             }
             let elapsed = lastSentPos.map { now - $0.ts } ?? .infinity
             if lastSentPos == nil || elapsed > 60_000 || (moved > 40 && elapsed > 15_000) {
-                lastSentPos = (now, point.lon, point.lat)
                 let acc = point.acc.map { Int($0.rounded()) }
-                Task { [client] in
-                    try? await client.sendPosition(creds: creds, lon: point.lon, lat: point.lat, acc: acc)
+                let session = positionSession
+                sendTask = Task { [weak self, client] in
+                    guard !Task.isCancelled else { return }
+                    do {
+                        try await client.sendPosition(creds: creds, lon: point.lon, lat: point.lat, acc: acc)
+                        guard let self, self.positionSession == session, self.creds == creds else { return }
+                        self.lastSentPos = (now, point.lon, point.lat)
+                        self.lastDelivery = Date()
+                        self.deliveryFailed = false
+                        self.sendTask = nil
+                    } catch {
+                        guard let self, self.positionSession == session else { return }
+                        self.deliveryFailed = true
+                        self.sendTask = nil
+                    }
                 }
             }
         }
@@ -292,7 +336,8 @@ public final class FamilyModel {
         self.pendingInviteCode = nil
         // Nieuw lidmaatschap: locatie delen staat uit tot de gebruiker het zelf aanzet.
         shareLocation = false
-        lastSentPos = nil
+        endPositionSession()
+        lastRefresh = nil
         try? await files.writeJSON(creds, to: "family.json")
         try? await files.writeJSON(FamilyPrefs(share: false, memberId: creds.memberId), to: "family-prefs.json")
         await refresh()
@@ -303,6 +348,7 @@ public final class FamilyModel {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
+                self?.rebuildMapOverlay()
                 await self?.refresh()
                 try? await Task.sleep(for: .seconds(20))
             }
@@ -343,7 +389,8 @@ public final class FamilyModel {
         creds = nil
         state = nil
         shareLocation = false
-        lastSentPos = nil
+        endPositionSession()
+        lastRefresh = nil
         leaveErrorMessage = nil
         rebuildMapOverlay()
         await files.delete("family.json")
@@ -362,16 +409,16 @@ public final class FamilyModel {
         var activeCount = 0
 
         for m in st.members where m.id != st.you {
-            guard let pos = m.pos else { continue }
-            let stale = (now - pos.ts) > 15 * 60_000
+            guard let pos = Self.visiblePosition(m.pos) else { continue }
+            let stale = (now - pos.ts) >= 3 * 60_000
             if !stale { activeCount += 1 }
             features.append([
                 "type": "Feature",
                 "geometry": ["type": "Point", "coordinates": [pos.lon, pos.lat]],
-                "properties": ["name": m.name, "color": m.color, "stale": stale],
+                "properties": ["name": "\(m.name) · \(FamilyClient.ago(tsMs: pos.ts, nowMs: now))", "color": m.color, "stale": stale],
             ])
         }
-        if let meet = st.meet {
+        if let meet = st.meet, meet.isToday {
             features.append([
                 "type": "Feature",
                 "geometry": ["type": "Point", "coordinates": [meet.lon, meet.lat]],

@@ -7,9 +7,12 @@ struct FamilyView: View {
     @Bindable var model: AppModel
     let initialInviteCode: String?
 
+    @State private var showInvitation = false
     @State private var memberName = ""
     @State private var joinCode = ""
     @State private var missingNameAlert = false
+    @State private var confirmClearMeet = false
+    @State private var preparingRoute = false
     @State private var confirmLeave = false
     @State private var memberToRemove: FamilyMember?
     @Environment(\.openURL) private var openURL
@@ -39,6 +42,10 @@ struct FamilyView: View {
                 leaveSection
             }
         }
+        .sheet(isPresented: $showInvitation) {
+            if let code = fam.creds?.code { FamilyInviteView(code: code) }
+        }
+        .refreshable { await fam.refresh() }
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
         .scrollDismissesKeyboard(.interactively)
@@ -133,7 +140,7 @@ struct FamilyView: View {
         }
 
         Section {
-            Text("De groep bewaart je naam en wat je deelt: ontmoetingspunten, planning en berichten. Je positie alleen als je Locatie delen aanzet; die zien de anderen hooguit 12 uur. Groep verlaten wist jouw gegevens. Na 30 dagen zonder gebruik wordt de hele groep gewist.")
+            Text("De groep bewaart je naam en wat je deelt: ontmoetingspunten, planning en berichten. Je positie alleen als je die zelf één keer deelt of live delen aanzet. Die zien de anderen hooguit 12 uur. Groep verlaten wist jouw gegevens. Na 30 dagen zonder gebruik wordt de hele groep gewist.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -149,51 +156,48 @@ struct FamilyView: View {
             }
         }
 
-        Section {
-            LabeledContent("Groepscode", value: st.group.code)
-                .font(.body.monospaced())
-            LabeledContent("Leden", value: "\(st.members.count)")
-            if let shareText = fam.inviteShareText {
-                ShareLink(item: shareText) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "square.and.arrow.up")
-                        Text("Nodig familie uit")
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.glassProminent)
-            }
-        }
-
         Section("Ontmoetingspunt") {
             if let meet = st.meet {
                 let setter = st.members.first(where: { $0.id == meet.by })?.name ?? "iemand"
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Verzamelen om \(meet.time)")
+                    if !meet.isToday {
+                        Label("Oud ontmoetingspunt · \(meet.createdAt.formatted(date: .abbreviated, time: .omitted))", systemImage: "calendar.badge.exclamationmark")
+                            .font(.subheadline)
+                            .foregroundStyle(SkikaartColor.warn)
+                    }
+                    Text(meet.isToday ? "Verzamelen om \(meet.time)" : "Afgesproken om \(meet.time)")
                         .font(.headline)
                         .monospacedDigit()
                     Text("\(meet.name) · gezet door \(setter)")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                    HStack(spacing: 10) {
+                    if meet.isToday {
                         Button {
-                            model.openRoute(to: RouteEndpoint(label: meet.name, lon: meet.lon, lat: meet.lat))
+                            model.focusMapPoint(lon: meet.lon, lat: meet.lat, zoom: 15)
                         } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "arrow.turn.up.right")
-                                Text("Route hierheen")
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.glassProminent)
-                        .disabled(model.activeArea == nil)
-
-                        Button("Verwijder") {
-                            Task { await fam.clearMeet() }
+                            Label("Toon op kaart", systemImage: "map").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.glass)
-                        .tint(.primary)
+                        Button {
+                            preparingRoute = true
+                            Task {
+                                await model.routeToMeeting(meet)
+                                preparingRoute = false
+                            }
+                        } label: {
+                            Label(preparingRoute ? "Route voorbereiden…" : "Route hierheen", systemImage: "arrow.turn.up.right")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .disabled(preparingRoute)
+                        .accessibilityIdentifier("family.meetRoute")
                     }
+                    Button("Verwijder afspraak", role: .destructive) { confirmClearMeet = true }
+                        .buttonStyle(.borderless)
+                        .confirmationDialog("Afspraak voor iedereen verwijderen?", isPresented: $confirmClearMeet, titleVisibility: .visible) {
+                            Button("Verwijder", role: .destructive) { Task { await fam.clearMeet() } }
+                            Button("Annuleer", role: .cancel) {}
+                        }
                 }
                 .padding(.vertical, 4)
             } else {
@@ -204,10 +208,38 @@ struct FamilyView: View {
         }
 
         Section {
+            Toggle(
+                "Deel mijn locatie met de familie",
+                isOn: Binding(
+                    get: { fam.shareLocation },
+                    set: { fam.setShareLocation($0) }
+                )
+            )
+            .accessibilityIdentifier("family.shareLocationToggle")
+            if fam.shareLocation && !model.track.isRecording {
+                Button("Naar mijn skidag") { model.openTrack() }
+            }
+        } header: {
+            Text("Mijn locatie")
+        } footer: {
+            if !fam.shareLocation {
+                Text("Live delen staat uit. Eerder gedeelde posities blijven tot 12 uur zichtbaar.")
+            } else if !model.track.isRecording {
+                Text("Delen staat klaar. Start een skidag om je positie door te geven.")
+            } else if fam.deliveryFailed {
+                Text("Verzenden mislukt. Bij een nieuwe GPS-meting proberen we het opnieuw.")
+            } else if let last = fam.lastDelivery {
+                Text("Laatste positie verzonden om \(last, style: .time).")
+            } else {
+                Text("Wachten op de eerste bevestigde positie…")
+            }
+        }
+
+        Section {
             ForEach(st.members) { m in
                 let isYou = (m.id == st.you)
                 Button {
-                    guard let pos = m.pos else { return }
+                    guard let pos = FamilyModel.visiblePosition(m.pos) else { return }
                     model.focusMapPoint(lon: pos.lon, lat: pos.lat, zoom: 15.0)
                 } label: {
                     HStack(spacing: 12) {
@@ -215,7 +247,7 @@ struct FamilyView: View {
                             .font(.subheadline.bold())
                             .foregroundStyle(.white)
                             .frame(width: 34, height: 34)
-                            .background(Color(hex: m.color).opacity(m.pos != nil ? 1.0 : 0.45), in: .circle)
+                            .background(Color(hex: m.color).opacity(FamilyModel.visiblePosition(m.pos) != nil ? 1.0 : 0.45), in: .circle)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(m.name)\(isYou ? " (jij)" : "")")
@@ -226,7 +258,7 @@ struct FamilyView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        if m.pos != nil {
+                        if FamilyModel.visiblePosition(m.pos) != nil {
                             Image(systemName: "chevron.right")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.tertiary)
@@ -283,6 +315,11 @@ struct FamilyView: View {
         } header: {
             Text("Wie is waar")
         } footer: {
+            if let last = fam.lastRefresh {
+                Text("Groep bijgewerkt om \(last, style: .time).")
+            } else {
+                Text("Opgeslagen gegevens. Wacht op verbinding om te verversen.")
+            }
             Text("Veeg een lid naar links om ongewenst gedrag te melden of iemand uit de groep te verwijderen.")
         }
 
@@ -337,18 +374,25 @@ struct FamilyView: View {
         }
 
         Section {
-            Toggle(
-                "Deel mijn locatie met de familie",
-                isOn: Binding(
-                    get: { fam.shareLocation },
-                    set: { fam.setShareLocation($0) }
-                )
-            )
-            .accessibilityIdentifier("family.shareLocationToggle")
-        } header: {
-            Text("Instellingen")
-        } footer: {
-            Text("Staat uit tot je het zelf aanzet. Aan: tijdens een skidag zien de anderen waar je bent.")
+            LabeledContent("Groepscode", value: st.group.code)
+                .font(.body.monospaced())
+            LabeledContent("Leden", value: "\(st.members.count)")
+            Button {
+                showInvitation = true
+            } label: {
+                Label("Toon QR-code", systemImage: "qrcode")
+            }
+            .accessibilityIdentifier("family.qrCode")
+            if let shareText = fam.inviteShareText {
+                ShareLink(item: shareText) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.and.arrow.up")
+                        Text("Nodig familie uit")
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+            }
         }
 
         leaveSection
@@ -401,7 +445,7 @@ struct FamilyView: View {
     }
 
     private func memberSubtitle(_ m: FamilyMember, isYou: Bool) -> String {
-        guard let pos = m.pos else { return "Locatie nog niet gedeeld" }
+        guard let pos = FamilyModel.visiblePosition(m.pos) else { return "Locatie nog niet gedeeld" }
         var parts: [String] = []
         if !isYou, let user = model.location.lastCoordinate {
             let d = CLLocation(latitude: user.latitude, longitude: user.longitude)

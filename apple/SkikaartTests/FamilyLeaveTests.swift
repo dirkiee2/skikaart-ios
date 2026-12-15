@@ -305,3 +305,24 @@ extension FamilyLeaveTests {
         #expect(!model.shareLocation)
     }
 }
+
+extension FamilyLeaveTests {
+    @Test func positionExpiresLocallyWithoutServer() {
+        let start = Date(timeIntervalSince1970: 100000)
+        let position = FamilyPosition(lon: 12, lat: 47, acc: 10, ts: start.timeIntervalSince1970 * 1000)
+        #expect(FamilyModel.visiblePosition(position, now: start) == position)
+        #expect(FamilyModel.visiblePosition(position, now: start.addingTimeInterval(43200)) == nil)
+    }
+
+    @Test func failedPositionIsNotMarkedAsDelivered() async throws {
+        let model = try await memberModel(["POST position": .failure(.notConnectedToInternet)])
+        model.setShareLocation(true)
+        let point = TrackPoint(t: Date().timeIntervalSince1970 * 1000, lon: 12, lat: 47, alt: nil, speed: nil, acc: 8)
+        model.handleTrackedPoint(point)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(model.deliveryFailed)
+        #expect(model.lastDelivery == nil)
+        model.setShareLocation(false)
+        #expect(!model.deliveryFailed)
+    }
+}

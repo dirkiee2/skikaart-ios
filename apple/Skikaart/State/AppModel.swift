@@ -1541,6 +1541,27 @@ public final class AppModel {
 
     // MARK: - Routeplanner
 
+    public func routeToMeeting(_ meet: FamilyMeet) async {
+        let target = meet.area.flatMap { areasById[$0] }
+            ?? areas.first { Self.bbox($0.b, contains: meet.lon, meet.lat) }
+        guard let target else {
+            family.errorMessage = "Geen skigebied gevonden. Bekijk de afspraak op de kaart."
+            return
+        }
+        if activeArea?.id != target.id || errorMessage != nil {
+            openArea(target)
+        } else {
+            selectedTab = .map
+        }
+        await activeLoadTask?.value
+        guard selectedTab == .map, activeArea?.id == target.id, errorMessage == nil else { return }
+        let coordinate = await location.requestCurrentLocation()
+        guard selectedTab == .map, activeArea?.id == target.id else { return }
+        routeDraft.from = nil
+        let start = coordinate.map { RouteEndpoint(label: "Mijn locatie", lon: $0.longitude, lat: $0.latitude) }
+        openRoute(to: RouteEndpoint(label: meet.name, lon: meet.lon, lat: meet.lat), from: start)
+    }
+
     public func openRoute(to: RouteEndpoint? = nil, from: RouteEndpoint? = nil) {
         if runPicker != nil { closeRunPicker() }
         isSearchActive = false
@@ -1723,7 +1744,7 @@ public final class AppModel {
         defer { isLocatingWhereAmI = false }
 
         guard let coord = await location.requestCurrentLocation() else {
-            whereAmIError = "Zet locatie aan voor de Skikaart in Instellingen."
+            whereAmIError = "Geen nauwkeurige GPS-positie. Ga naar buiten en controleer je locatietoestemming."
             return
         }
         issueCamera(.flyTo(lon: coord.longitude, lat: coord.latitude, zoom: 15.0, animated: true))
@@ -1869,6 +1890,7 @@ public final class AppModel {
         let areaName = activeArea?.n ?? resolvedTrackAreaName()
         let date = TrackAnalyzer.todayDateString()
         let duration = Int(track.liveStats.effectiveDurationSeconds.rounded())
+        family.endPositionSession()
         track.stop()
         liveActivity.stop(areaName: areaName, finalState: finalState, date: date, durationSeconds: duration)
     }

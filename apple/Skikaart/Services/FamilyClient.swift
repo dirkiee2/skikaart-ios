@@ -23,6 +23,9 @@ public struct FamilyMember: Codable, Sendable, Equatable, Identifiable {
 }
 
 public struct FamilyMeet: Codable, Sendable, Equatable {
+    public var createdAt: Date { Date(timeIntervalSince1970: ts / 1000) }
+    public var isToday: Bool { Calendar.current.isDateInToday(createdAt) }
+
     public let name: String
     public let lon: Double
     public let lat: Double

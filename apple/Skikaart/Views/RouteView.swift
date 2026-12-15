@@ -5,6 +5,8 @@ import UIKit
 struct RouteView: View {
     @Bindable var model: AppModel
     @Environment(\.dynamicTypeSize) private var textSize
+    @State private var missingLocation = false
+    @State private var locating = false
     @State private var pickerQuery = ""
     @State private var pickerMatchedPlaces: [Poi] = []
     @State private var shareText: String?
@@ -172,19 +174,24 @@ struct RouteView: View {
             }
 
             HStack(spacing: 10) {
-                if let coord = model.location.lastCoordinate {
-                    Button {
-                        model.setRouteEndpoint(
-                            RouteEndpoint(label: "Mijn locatie", lon: coord.longitude, lat: coord.latitude),
-                            for: field
-                        )
-                    } label: {
-                        Label("Mijn locatie", systemImage: "location.fill")
-                            .frame(maxWidth: .infinity)
+                Button {
+                    locating = true
+                    missingLocation = false
+                    Task {
+                        defer { locating = false }
+                        guard let coord = await model.location.requestCurrentLocation() else {
+                            missingLocation = true
+                            return
+                        }
+                        guard model.routeDraft.picking == field, !model.routeDraft.mapPickActive else { return }
+                        model.setRouteEndpoint(RouteEndpoint(label: "Mijn locatie", lon: coord.longitude, lat: coord.latitude), for: field)
                     }
-                    .buttonStyle(.glass)
-                    .tint(.primary)
+                } label: {
+                    Label(locating ? "Zoeken…" : "Mijn locatie", systemImage: "location.fill")
+                        .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.glass)
+                .disabled(locating)
 
                 Button {
                     model.startRouteMapPick(for: field)
@@ -196,6 +203,10 @@ struct RouteView: View {
                 .tint(.primary)
             }
 
+            if missingLocation {
+                Text("Geen nauwkeurige positie. Kies een punt op de kaart of zoek een piste.")
+                    .font(.footnote)
+            }
             if model.routeDraft.mapPickActive {
                 Label("Tik op de kaart op het punt dat je wilt.", systemImage: "hand.tap")
                     .font(.subheadline)

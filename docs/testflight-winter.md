@@ -8,3 +8,10 @@
 4. Houd op de berg de officiële borden aan. Deze planner kent geen actuele sluitingen of laatste lifttijden.
 
 De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit de export van 14 december 2026. Bron © OpenStreetMap-bijdragers (ODbL), verwerkt door OpenSkiMap.org met Ski-app/scripts/build-area-data.mjs. De ondergrond, hoogtegegevens en plekken moet je vooraf downloaden.
+
+## 2.9.0 · Samen op de berg
+
+1. Open op telefoon A onder Familie de QR-code. Scan die met de camera van telefoon B. De groepscode moet worden ingevuld, deelname vereist een naam en een tik. Handmatig invoeren blijft mogelijk.
+2. Kies een hut in Zillertal Arena en maak een afspraak later vandaag. Controleer op B de tijd, ‘Toon op kaart’ en ‘Route hierheen’. Zonder bruikbare GPS kun je het vertrekpunt zelf kiezen.
+3. Start op A een skidag met delen aan. Wacht buiten op een bevestigde positie. Verbreek de verbinding en controleer op B het tijdlabel en na drie minuten de vervaagde stip.
+4. Sluit en heropen de app. Je kunt op de kaart direct verder in het laatste gebied en ziet de offline status.
