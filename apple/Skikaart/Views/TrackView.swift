@@ -5,8 +5,7 @@ import UIKit
 /// Slopes/GPX-import en klikbare geschiedenis gegroepeerd per skiseizoen.
 struct TrackView: View {
     @Bindable var model: AppModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var pulseOpacity = 1.0
+    @Environment(\.openURL) private var openURL
     @State private var showFileImporter = false
 
     private var recorder: TrackRecorder { model.track }
@@ -15,6 +14,94 @@ struct TrackView: View {
     private var recordedDays: [String] { recorder.recordedDays }
     private var seasons: [SkiSeasonSummary] {
         TrackAnalyzer.groupBySeason(dates: recordedDays, summaries: recorder.daySummaries)
+    }
+
+    private var startLabel: String {
+        if recorder.isStarting { return "Locatie controleren…" }
+        if recorder.interruptedSession != nil { return "Hervat opname" }
+        return recorder.livePoints.isEmpty ? "Start skidag" : "Ga verder met vandaag"
+    }
+
+    private var recordingControls: some View {
+        Section {
+            if recorder.isRecording {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let fix = recorder.latestFix {
+                        Label("Opname actief", systemImage: "record.circle.fill")
+                            .foregroundStyle(SkikaartColor.danger)
+                        Text("Laatste GPS-meting om \(fix.formatted(date: .omitted, time: .standard))")
+                            .font(.subheadline)
+                            .monospacedDigit()
+                    } else {
+                        Label("Wacht op GPS", systemImage: "location.magnifyingglass")
+                        Text("Ga naar buiten en controleer of ‘Exacte locatie’ aanstaat.")
+                            .font(.subheadline)
+                    }
+                    if let start = recorder.startedAt {
+                        Text("Duur · \(start, style: .timer)").monospacedDigit()
+                    }
+                    if model.family.creds != nil {
+                        Label(model.family.shareLocation ? "Live delen ingeschakeld" : "Live delen uit", systemImage: "person.2")
+                            .font(.subheadline)
+                    }
+                }
+                .font(.headline)
+                Button(role: .destructive) {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    model.stopSkiDay()
+                } label: {
+                    Label("Stop met opnemen", systemImage: "stop.circle.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .tint(SkikaartColor.danger)
+                .controlSize(.large)
+                .accessibilityIdentifier("track.stopButton")
+            } else {
+                if recorder.interruptedSession != nil {
+                    Label("Opname onderbroken", systemImage: "pause.circle")
+                        .font(.headline)
+                    if let point = recorder.livePoints.last {
+                        Text("Laatste opgeslagen punt om \(Date(timeIntervalSince1970: point.t / 1000), style: .time).")
+                            .font(.subheadline)
+                    }
+                }
+                Button {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    Task { _ = await model.startSkiDay() }
+                } label: {
+                    Label(startLabel, systemImage: "record.circle")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+                .disabled(recorder.isStarting)
+                .accessibilityIdentifier("track.startButton")
+                .alert(
+                    "Locatie voor Mijn skidag",
+                    isPresented: Binding(
+                        get: { recorder.startAlertMessage != nil },
+                        set: { if !$0 { recorder.clearAlert() } }
+                    )
+                ) {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        Button("Instellingen") { openURL(url) }
+                    }
+                    Button("Sluit", role: .cancel) {}
+                } message: {
+                    Text(recorder.startAlertMessage ?? "")
+                }
+                if recorder.interruptedSession != nil {
+                    Button("Afronden zonder hervatten") { recorder.discardInterruption() }
+                        .disabled(recorder.isStarting)
+                }
+            }
+            if let warning = recorder.storageWarning {
+                Label(warning, systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(SkikaartColor.warn)
+            }
+        }
     }
 
     var body: some View {
@@ -43,88 +130,7 @@ struct TrackView: View {
                 }
             }
 
-            // 1. Start / Stop opname
-            Section {
-                if recorder.isRecording {
-                    Button(role: .destructive) {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        model.stopSkiDay()
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "stop.circle.fill")
-                            Text("Stop met opnemen")
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.glass)
-                    .tint(SkikaartColor.danger)
-                    .controlSize(.large)
-                    .accessibilityIdentifier("track.stopButton")
-                } else {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        Task {
-                            _ = await model.startSkiDay(askNotifications: true)
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "record.circle")
-                            Text("Start skidag")
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.large)
-                    .accessibilityIdentifier("track.startButton")
-                    .alert(
-                        "Locatie voor Mijn skidag",
-                        isPresented: Binding(
-                            get: { recorder.startAlertMessage != nil },
-                            set: { if !$0 { recorder.clearAlert() } }
-                        )
-                    ) {
-                        Button("OK", role: .cancel) {}
-                    } message: {
-                        Text(recorder.startAlertMessage ?? "")
-                    }
-                }
-
-                if recorder.isRecording {
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(SkikaartColor.danger)
-                            .frame(width: 9, height: 9)
-                            .opacity(reduceMotion ? 1.0 : pulseOpacity)
-                            .onAppear {
-                                guard !reduceMotion else { return }
-                                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
-                                    pulseOpacity = 0.3
-                                }
-                            }
-                        if let started = recorder.startedAt {
-                            HStack(spacing: 4) {
-                                Text("Bezig ·")
-                                    .foregroundStyle(SkikaartColor.danger)
-                                Text(started, style: .timer)
-                                    .foregroundStyle(SkikaartColor.danger)
-                            }
-                            .font(.subheadline.weight(.semibold))
-                            .monospacedDigit()
-                        } else {
-                            Text("Bezig met opnemen…")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(SkikaartColor.danger)
-                        }
-                        Spacer(minLength: 4)
-                        if liveStats.currentSpeed >= 0.4 {
-                            Text(TrackAnalyzer.formatKmh(liveStats.currentSpeed))
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        }
-                    }
-                }
-            }
+            recordingControls
 
             // 2. Vandaag — live cijfers + direct naar kaart of volledig dagoverzicht
             Section {
@@ -213,7 +219,7 @@ struct TrackView: View {
             }
 
             Section {
-                Text("De app gebruikt GPS zolang je opneemt; dat kost batterij. Met \"Altijd\" als locatietoestemming gaat het door met je telefoon in je zak, zie je live je voortgang op het toegangsscherm en krijg je meldingen van de familie.")
+                Text("De app gebruikt GPS tijdens je skidag, ook bij een vergrendeld scherm. Dat kost batterij. Deel je locatie alleen als je dat wilt via Familie.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

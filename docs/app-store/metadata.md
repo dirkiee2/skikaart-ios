@@ -1,4 +1,4 @@
-# App Store-metadata Skikaart 2.6.0 (Task 5)
+# App Store-metadata Skikaart 2.10.0
 
 Bronnen: `docs/app-store/gegevensinventaris.md` (Task 0), de URL's uit Task 2 en het wisgedrag uit Task 3.
 Vóór gebruik controleren: alle velden met **[IN TE VULLEN]** of **Te beslissen**.
@@ -35,10 +35,10 @@ ZOEKEN EN BEKIJKEN
 
 ROUTE PLANNEN
 • Plan een route over pistes en liften, met je voorkeur voor moeilijkheid.
-• Een waarschuwing als de laatste lift dreigt te sluiten.
+• Kies bijvoorbeeld Alleen blauw. Controleer actuele openingstijden en afsluitingen op de borden in het gebied.
 
 OFFLINE OP DE BERG
-• Bewaar de kaart, pistes, plekken en hoogtes van een heel gebied. Zo werkt alles ook zonder bereik.
+• Bewaar de kaart, pistes, plekken en hoogtes van een heel gebied. Voor actuele groepsposities, nieuw weer en de 3D-kaart heb je internet nodig.
 
 MIJN SKIDAG
 • Neem je skidag op met GPS, ook als je telefoon in je zak zit.
@@ -48,7 +48,7 @@ MIJN SKIDAG
 
 FAMILIEGROEP
 • Maak een besloten groep en nodig je familie uit met een code.
-• Zie elkaar op de kaart als je dat wilt: locatie delen staat uit tot je het zelf aanzet.
+• Deel je positie één keer of zet live delen aan tijdens je opname. Live delen staat standaard uit.
 • Spreek een ontmoetingspunt af en maak samen een dagplanning.
 • Met Groep verlaten wis je je gegevens van de server.
 
@@ -107,8 +107,8 @@ Dit is ook van toepassing op de schermafbeeldingen, omdat daar kaartinhoud op st
 ```
 Skikaart is a ski map app. The interface is in Dutch; Dutch button names are given in quotes. No account is needed.
 
-LOCATION "ALWAYS"
-"Always" location is only used while the user records a ski day, so recording continues with the phone in a pocket and the Live Activity stays up to date. Without "Always" the app works with "While Using".
+LOCATION DURING RECORDING
+The app requests When In Use location access. Starting a ski day creates a background activity session to keep recording with the screen locked. Stop recording in Skidag. Location sharing with the family is optional and separate.
 
 HOW TO TEST
 1. Map: tab "Zoeken" (Search), search "Ischgl", open the ski area and tap a slope to see its elevation profile.
@@ -118,7 +118,7 @@ HOW TO TEST
    - Location sharing is OFF by default: "Deel mijn locatie met de familie" (Share my location) in the same screen.
    - "Groep verlaten" (Leave group) deletes the member's name, position, meeting points, plan items and messages from the server.
    - Swipe left on another member (or long-press) to "Meld" (report by e-mail to support, answered within 24 hours) or "Verwijder" (remove the member and all their content from the group).
-   The test group only contains fictional test data.
+   The test group only contains fictional test data. To share once, open an area, tap "Waar ben ik?" and then tap "Deel één keer met familie".
 5. "Vraag de berg" (Ask the mountain) in "Zoeken" runs on-device with Apple Foundation Models on Apple Intelligence devices, and falls back to on-device keyword search on other devices.
 
 PRIVACY

@@ -5,7 +5,7 @@ import UserNotifications
 
 public enum TrackStartOutcome: Sendable, Equatable {
     case started
-    case foregroundOnly
+    case alreadyStarting
     case noPermission
 }
 
@@ -15,6 +15,13 @@ public enum TrackStartOutcome: Sendable, Equatable {
 public final class TrackRecorder: NSObject {
     public private(set) var isRecording = false
     public private(set) var startedAt: Date?
+    public private(set) var isStarting = false
+    public private(set) var latestFix: Date?
+    public private(set) var interruptedSession: TrackingStateFile?
+    public private(set) var storageWarning: String?
+    public var onForcedStop: (() -> Void)?
+    private var permissionRequest: CheckedContinuation<Bool, Never>?
+
     public var selectedDate: String = TrackAnalyzer.todayDateString()
     public private(set) var selectedDayAreaId: String?
     public private(set) var selectedDayLocationName: String?
@@ -46,7 +53,7 @@ public final class TrackRecorder: NSObject {
         self.files = files
         super.init()
         manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+        manager.desiredAccuracy = kCLLocationAccuracyBest
         manager.distanceFilter = 8
         manager.activityType = .fitness
         manager.pausesLocationUpdatesAutomatically = false
@@ -57,6 +64,14 @@ public final class TrackRecorder: NSObject {
         days = index
 
         let today = TrackAnalyzer.todayDateString()
+        if let saved = await files.readJSON("tracking.json", as: TrackingStateFile.self) {
+            let start = Date(timeIntervalSince1970: saved.startedAt / 1000)
+            if Calendar.current.isDateInToday(start) {
+                interruptedSession = saved
+            } else {
+                await files.delete("tracking.json")
+            }
+        }
         selectedDate = today
         await loadDay(today)
         livePoints = points
@@ -369,32 +384,50 @@ public final class TrackRecorder: NSObject {
 
     @discardableResult
     public func start(areaId: String?, askNotifications: Bool = true) async -> TrackStartOutcome {
-        let status = manager.authorizationStatus
-        if status == .denied || status == .restricted {
-            startAlertMessage = "Zet locatie aan voor de Skikaart in Instellingen › Privacy › Locatievoorzieningen."
-            return .noPermission
-        }
-        if status == .notDetermined {
-            manager.requestWhenInUseAuthorization()
-        } else if status == .authorizedWhenInUse {
-            manager.requestAlwaysAuthorization()
+        guard !isStarting, !isRecording else { return .alreadyStarting }
+        isStarting = true
+        defer { isStarting = false }
+        startAlertMessage = nil
+        if manager.authorizationStatus == .notDetermined {
+            let granted = await withCheckedContinuation { continuation in
+                permissionRequest = continuation
+                manager.requestWhenInUseAuthorization()
+            }
+            if !granted {
+                startAlertMessage = Self.permissionMessage
+                return .noPermission
+            }
         }
 
-        let now = Date()
-        startedAt = now
-        recordingAreaId = areaId
-        let state = TrackingStateFile(areaId: areaId, startedAt: now.timeIntervalSince1970 * 1000.0)
-        try? await files.writeJSON(state, to: "tracking.json")
-
+        await saveQueue?.value
         let today = TrackAnalyzer.todayDateString()
         selectedDate = today
         await loadDay(today)
-        if selectedDayAreaId == nil {
-            selectedDayAreaId = areaId
+        guard canRecord else {
+            startAlertMessage = Self.permissionMessage
+            return .noPermission
         }
-        if liveAreaId == nil {
-            liveAreaId = areaId
+
+        let now = Date()
+        let id = interruptedSession?.areaId ?? areaId
+        let state = TrackingStateFile(areaId: id, startedAt: now.timeIntervalSince1970 * 1000)
+        storageWarning = nil
+        do {
+            try await files.writeJSON(state, to: "tracking.json")
+        } catch {
+            storageWarning = "Onderbrekingen kunnen niet worden hersteld. Controleer de vrije opslagruimte."
         }
+        guard canRecord else {
+            startAlertMessage = Self.permissionMessage
+            await files.delete("tracking.json")
+            return .noPermission
+        }
+        startedAt = now
+        latestFix = nil
+        interruptedSession = nil
+        recordingAreaId = id
+        if selectedDayAreaId == nil { selectedDayAreaId = id }
+        if liveAreaId == nil { liveAreaId = id }
 
         manager.allowsBackgroundLocationUpdates = true
         manager.showsBackgroundLocationIndicator = true
@@ -409,11 +442,28 @@ public final class TrackRecorder: NSObject {
             }
         }
 
-        if manager.authorizationStatus == .authorizedWhenInUse {
-            startAlertMessage = "Kies in Instellingen › Skikaart › Locatie voor \"Altijd\", dan gaat het opnemen door als je telefoon in je zak zit."
-            return .foregroundOnly
-        }
         return .started
+    }
+
+    private static let permissionMessage = "Geen opname. Geef Skikaart toegang tot je locatie in Instellingen."
+
+    private var canRecord: Bool {
+        manager.authorizationStatus == .authorizedAlways || manager.authorizationStatus == .authorizedWhenInUse
+    }
+
+    public func discardInterruption() {
+        interruptedSession = nil
+        let previous = saveQueue
+        saveQueue = Task { [files] in
+            await previous?.value
+            await files.delete("tracking.json")
+        }
+    }
+
+    private func permissionLost() {
+        guard isRecording else { return }
+        startAlertMessage = "De opname is gestopt omdat locatietoegang is ingetrokken."
+        if let onForcedStop { onForcedStop() } else { stop() }
     }
 
     public func stop() {
@@ -424,9 +474,8 @@ public final class TrackRecorder: NSObject {
         backgroundSession = nil
         isRecording = false
         startedAt = nil
-        Task { [files = self.files] in
-            await files.delete("tracking.json")
-        }
+        latestFix = nil
+        discardInterruption()
     }
 
     public func clearAlert() {
@@ -494,10 +543,19 @@ extension TrackRecorder: CLLocationManagerDelegate {
                 loc.horizontalAccuracy >= 0 ? loc.horizontalAccuracy : nil
             )
         }
-        let newPoints = extracted.map { TrackPoint(t: $0.t, lon: $0.lon, lat: $0.lat, alt: $0.alt, speed: $0.spd, acc: $0.acc) }
+        let samples = extracted.map { TrackPoint(t: $0.t, lon: $0.lon, lat: $0.lat, alt: $0.alt, speed: $0.spd, acc: $0.acc) }
         Task { @MainActor [weak self] in
-            guard let self, self.isRecording, !newPoints.isEmpty else { return }
+            guard let self, self.isRecording, let startedAt = self.startedAt else { return }
+            guard Calendar.current.isDateInToday(startedAt) else {
+                self.startAlertMessage = "De skidag is afgelopen. Start een nieuwe opname voor vandaag."
+                self.onForcedStop?()
+                return
+            }
+            let now = Date()
+            let newPoints = Self.acceptedSamples(samples, since: startedAt, after: self.livePoints.last, now: now)
+            guard let newest = newPoints.last else { return }
             let today = TrackAnalyzer.todayDateString()
+            self.latestFix = Date(timeIntervalSince1970: newest.t / 1000)
             self.livePoints.append(contentsOf: newPoints)
             self.liveStats = TrackAnalyzer.analyzeDay(self.livePoints)
             self.daySummaries[today] = TrackDaySummary(
@@ -516,24 +574,38 @@ extension TrackRecorder: CLLocationManagerDelegate {
                 self.trackGeoJSON = TrackAnalyzer.geoJSON(for: self.stats.points)
             }
             self.onStatsChanged?()
-            if let last = newPoints.last {
-                self.onRecordedPoint?(last)
+            if now.timeIntervalSince1970 - newest.t / 1000 < 30 {
+                self.onRecordedPoint?(newest)
             }
             let areaId = self.recordingAreaId ?? self.liveAreaId
             let prev = self.saveQueue
             self.saveQueue = Task { [files = self.files] in
                 await prev?.value
                 let relPath = "days/\(today).json"
-                var day = (await files.readJSON(relPath, as: DayFile.self)) ?? DayFile(date: today, areaId: areaId, points: [])
+                let existing = await files.readJSON(relPath, as: DayFile.self)
+                if existing == nil, await files.exists(relPath) {
+                    self.storageWarning = "Kon het eerdere spoor niet lezen. Je bestaande bestand is behouden."
+                    return
+                }
+                var day = existing ?? DayFile(date: today, areaId: areaId, points: [])
                 if day.areaId == nil, let areaId {
                     day.areaId = areaId
                 }
                 day.points.append(contentsOf: newPoints)
-                try? await files.writeJSON(day, to: relPath)
+                do {
+                    try await files.writeJSON(day, to: relPath)
+                } catch {
+                    self.storageWarning = "Je spoor is niet volledig opgeslagen. Controleer de vrije opslagruimte."
+                    return
+                }
                 var index = (await files.readJSON("days-index.json", as: [String].self)) ?? []
                 if !index.contains(today) {
                     index.append(today)
-                    try? await files.writeJSON(index, to: "days-index.json")
+                    do {
+                        try await files.writeJSON(index, to: "days-index.json")
+                    } catch {
+                        self.storageWarning = "Deze skidag ontbreekt mogelijk in je geschiedenis."
+                    }
                     let sorted = index.sorted(by: >)
                     await MainActor.run { [weak self] in
                         self?.days = sorted
@@ -543,13 +615,34 @@ extension TrackRecorder: CLLocationManagerDelegate {
         }
     }
 
-    nonisolated public func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        let status = manager.authorizationStatus
-        Task { @MainActor [weak self] in
-            guard let self, self.isRecording else { return }
-            if status == .authorizedWhenInUse || status == .authorizedAlways {
-                self.manager.startUpdatingLocation()
+    nonisolated static func acceptedSamples(_ samples: [TrackPoint], since start: Date, after last: TrackPoint?, now: Date) -> [TrackPoint] {
+        var previous = last
+        let earliest = start.timeIntervalSince1970 * 1000 - 1000
+        let latest = now.timeIntervalSince1970 * 1000 + 1000
+        return samples.filter { point in
+            guard point.t >= earliest, point.t <= latest,
+                  let accuracy = point.acc, (0...65).contains(accuracy) else { return false }
+            if let prev = previous {
+                let elapsed = (point.t - prev.t) / 1000
+                guard elapsed > 0, TrackAnalyzer.meters(prev, point) <= 54 * elapsed else { return false }
             }
+            previous = point
+            return true
         }
+    }
+
+    nonisolated public func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        Task { @MainActor [weak self] in
+            guard let self, self.manager.authorizationStatus != .notDetermined else { return }
+            let granted = self.canRecord
+            self.permissionRequest?.resume(returning: granted)
+            self.permissionRequest = nil
+            if !granted { self.permissionLost() }
+        }
+    }
+
+    nonisolated public func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        guard (error as? CLError)?.code == .denied else { return }
+        Task { @MainActor [weak self] in self?.permissionLost() }
     }
 }

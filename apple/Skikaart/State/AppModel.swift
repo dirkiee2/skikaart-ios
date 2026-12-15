@@ -425,6 +425,7 @@ public final class AppModel {
             self.mapStyleJSON = try await skiCore.fullNativeMapStyleJSON(convention: .europe, dark: effectiveDark)
             self.mapStyleRevision += 1
 
+            track.onForcedStop = { [weak self] in self?.stopSkiDay() }
             track.onRecordedPoint = { [weak self] point in
                 self?.family.handleTrackedPoint(point)
             }
@@ -1869,8 +1870,8 @@ public final class AppModel {
 
     @discardableResult
     public func startSkiDay(askNotifications: Bool = true) async -> TrackStartOutcome {
-        let outcome = await track.start(areaId: activeArea?.id, askNotifications: askNotifications)
-        if outcome != .noPermission {
+        let outcome = await track.start(areaId: activeArea?.id, askNotifications: askNotifications && family.creds != nil)
+        if outcome == .started {
             showTrackOnMap = true
             viewingTrackDate = TrackAnalyzer.todayDateString()
             syncTrackOverlay()
@@ -2249,7 +2250,7 @@ public final class AppModel {
             topSpeedKmh: Int((s.effectiveTopSpeed * 3.6).rounded()),
             currentSpeedKmh: isRecording ? Int((s.currentSpeed * 3.6).rounded()) : 0,
             currentAltitude: track.livePoints.last?.alt.map { Int($0.rounded()) },
-            lastActivityLabel: latestTrackActivityLabel()
+            lastActivityLabel: isRecording && track.latestFix == nil ? "Wacht op GPS" : latestTrackActivityLabel()
         )
     }
 
@@ -2548,9 +2549,10 @@ public final class AppModel {
                 openMap3D()
             }
         case "skidag":
-            if parts.count >= 2, parts[1] == "start" {
-                _ = await startSkiDay(askNotifications: false)
-            }
+            // Een externe link mag nooit een opname en daarmee live delen starten.
+            #if targetEnvironment(simulator)
+            if raw == "skidag/start" { _ = await startSkiDay(askNotifications: false) }
+            #endif
             openTrack()
         case "familie":
             let code = parts.count >= 2 ? parts[1].uppercased() : nil

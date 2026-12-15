@@ -24,15 +24,14 @@ Deze gegevens blijven op je iPhone en sturen wij nergens naartoe:
 - offline bewaarde kaartgebieden;
 - de vragen die je stelt aan *Vraag de berg*. Die worden op je iPhone verwerkt door Apple Intelligence.
 
-Je locatie gebruikt de app om je plek op de kaart te tonen en je skidag op te nemen. Met de toestemming *Altijd* gaat de opname door
-als je telefoon in je zak zit. Deel je zelf iets via het deelmenu, bijvoorbeeld een link naar een plek, dan bepaal jij met wie.
+Je locatie gebruikt de app om je plek op de kaart te tonen en je skidag op te nemen. Na het starten van je skidag blijft de opname ook met een vergrendeld scherm actief. Deel je zelf iets via het deelmenu, bijvoorbeeld een link naar een plek, dan bepaal jij met wie.
 
 ## Familiegroep
 
 De familiegroep is optioneel. Doe je mee, dan bewaart onze server (op Cloudflare) per groep:
 
 - de naam die je opgeeft, je lid-ID en een onomkeerbare hash van je toegangscode (de code zelf staat alleen op je iPhone);
-- **alleen als je *Locatie delen* aanzet:** je laatste positie tijdens een skidag. De andere leden zien die positie hooguit 12 uur;
+- je laatste positie wanneer je die één keer deelt of tijdens een skidag live delen aanzet. De andere leden zien die positie hooguit 12 uur;
   daarna wordt hij binnen enkele uren gewist;
 - wat je zelf deelt: een ontmoetingspunt, planningsitems, een gedeelde plek met een kort bericht, en de meldingen daarover aan de andere leden.
 

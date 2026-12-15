@@ -108,7 +108,7 @@ private struct LiveTrackAccessoryModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(iOS 26.1, *) {
-            content.tabViewBottomAccessory(isEnabled: model.track.isRecording) {
+            content.tabViewBottomAccessory(isEnabled: model.track.isRecording && model.selectedTab != .track) {
                 LiveTrackAccessoryBar(model: model)
             }
         } else {
@@ -181,7 +181,7 @@ private struct LiveTrackAccessoryBar: View {
                     } else {
                         VStack(alignment: .leading, spacing: 1) {
                             HStack(spacing: 6) {
-                                Text("Skidag actief")
+                                Text(model.track.latestFix == nil ? "Wacht op GPS" : "Skidag actief")
                                     .font(.subheadline.weight(.semibold))
                                 Text(startDate, style: .timer)
                                     .font(.subheadline.weight(.semibold))
@@ -200,7 +200,7 @@ private struct LiveTrackAccessoryBar: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Skidag actief, \(statsSummary). Tik om te openen.")
+            .accessibilityLabel(model.track.latestFix == nil ? "Wacht op GPS" : "Skidag actief, \(statsSummary). Tik om te openen.")
             .accessibilityIdentifier("accessory.trackOpenButton")
 
             Button(role: .destructive) {
@@ -210,6 +210,8 @@ private struct LiveTrackAccessoryBar: View {
                 Image(systemName: "stop.circle.fill")
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(SkikaartColor.danger)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .labelStyle(.iconOnly)

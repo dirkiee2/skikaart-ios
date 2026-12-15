@@ -15,3 +15,10 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 2. Kies een hut in Zillertal Arena en maak een afspraak later vandaag. Controleer op B de tijd, ‘Toon op kaart’ en ‘Route hierheen’. Zonder bruikbare GPS kun je het vertrekpunt zelf kiezen.
 3. Start op A een skidag met delen aan. Wacht buiten op een bevestigde positie. Verbreek de verbinding en controleer op B het tijdlabel en na drie minuten de vervaagde stip.
 4. Sluit en heropen de app. Je kunt op de kaart direct verder in het laatste gebied en ziet de offline status.
+
+## 2.10.0 · Je skidag opnemen
+
+1. Weiger eerst locatietoegang en tik op Start skidag. Er mag geen actieve opname of Live Activity starten. Geef daarna bij Instellingen toegang bij gebruik en schakel exacte locatie in.
+2. Start buiten, wacht op de eerste meting en loop tien minuten met vergrendeld scherm. Controleer na ontgrendelen het spoor, het tijdstip van de laatste meting en het toegangsscherm.
+3. Stop en ga verder op dezelfde dag. De eerder opgenomen punten blijven behouden. Beëindig daarna tijdens een korte proef de app en open opnieuw. Kies op Skidag expliciet voor hervatten of afronden. Tijdens de onderbreking worden geen punten opgenomen.
+4. Controleer op een tweede telefoon dat live delen stopt na stoppen of bij ingetrokken toegang. Een oude positie kan nog maximaal 12 uur zichtbaar zijn.

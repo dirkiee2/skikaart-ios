@@ -331,7 +331,9 @@ struct MapScreen: View {
                         Text(temperature)
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
-                        if let subtitle {
+                        if weather.isStale {
+                            Text("Ouder weer").font(.caption)
+                        } else if let subtitle {
                             Text(subtitle)
                                 .font(.caption)
                                 .foregroundStyle(.primary)
