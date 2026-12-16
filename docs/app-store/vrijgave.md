@@ -15,6 +15,13 @@ Stand van de [controle in App Store Connect](https://github.com/dirkiee2/skikaar
 
 De [supportpagina](https://ski-app.skikaart.workers.dev/support) en het [privacybeleid](https://ski-app.skikaart.workers.dev/privacy) waren op 16 december bereikbaar. Beide bevatten een contactlink.
 
+## Controles voor Apple Watch en Garmin
+
+- [Versie 2.15.0 (50)](https://github.com/dirkiee2/skikaart-ios/actions/runs/49868982323) bevat de gekoppelde Watch-app. Alle [115 Swift-tests](https://github.com/dirkiee2/skikaart-ios/actions/runs/49866968453) slaagden, inclusief de controles op een vertraagde opdracht en een gewijzigde keuze voor live delen.
+- [Versie 2.16.0 (54)](https://github.com/dirkiee2/skikaart-ios/actions/runs/49872394325) bevat ook FIT-import. Alle [118 Swift-tests](https://github.com/dirkiee2/skikaart-ios/actions/runs/49870574467) slaagden. Het [oefenbestand](../../apple/TestData/Skikaart-proefdag-2018-03-14.zip) bevat een fictief spoor van 14 maart 2018. Alleen gebruiken als die datum nog leeg is. Na tweemaal importeren en heropenen verwachten we één dag met 201 meetpunten, twee afdalingen en twee liftritten.
+- Test op een echte Series 8 met watchOS 26, inclusief een vergrendelde iPhone, wegvallende verbinding en een afspraak die ondertussen op de iPhone wordt aangepast. Vergelijk ook een echte GPS-opname van Garmin Connect met het geïmporteerde spoor. De afstand en afdalingen worden door Skikaart berekend.
+- Controleer voor indiening de vereiste Watch-schermafbeeldingen en werk het openbare privacybeleid bij met de nieuwe [concepttekst](privacybeleid.md).
+
 ## Controle van 2.14.0 (47)
 
 - [Swift-tests](https://github.com/dirkiee2/skikaart-ios/actions/runs/49804776732) · 113 geslaagd. Bij een gesimuleerde skidag van acht uur bleven alle 28.801 punten na heropenen behouden. De test leverde de punten in groepen van 30 aan. Er waren 240 volledige blokken van 120 punten plus één los punt. Voor de statistieken gaf de planning bij één meting per seconde 1.441 updates op de achtergrond en 5.761 op de voorgrond.
