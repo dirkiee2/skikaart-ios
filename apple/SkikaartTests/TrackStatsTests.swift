@@ -1,3 +1,4 @@
+import UIKit
 import Foundation
 import Testing
 @testable import Skikaart
@@ -197,5 +198,33 @@ struct RecordingLifecycleTests {
         await next.loadInitialState()
         #expect(next.interruptedSession == nil)
         #expect(await files.exists("tracking.json") == false)
+    }
+}
+
+extension TrackStatsTests {
+    @MainActor
+    @Test("Deelkaart gebruikt alleen ski-afstand en rendert op 1080 × 1350")
+    func shareImage() throws {
+        let stats = TrackAnalyzer.analyzeDay(sampleDay())
+        let card = DayPostcard(date: "Dinsdag 10 februari", stats: stats)
+        #expect(card.distance == TrackAnalyzer.formatDistance(stats.skiMeters).replacingOccurrences(of: ".", with: ","))
+        #expect(card.count == "2")
+        #expect(!card.description.contains("46.96"))
+        let image = try #require(PostcardArt(card: card).render())
+        #expect(image.cgImage?.width == 1080)
+        #expect(image.cgImage?.height == 1350)
+        #if targetEnvironment(simulator)
+        let png = try #require(image.pngData())
+        try png.write(to: FileManager.default.temporaryDirectory.appendingPathComponent("skikaart-voorbeeld.png"))
+        #endif
+    }
+
+    @Test("Wandeling wordt niet als ski-afstand gedeeld")
+    func walkSummary() {
+        let points = leg(t0: 1_770_714_000_000, from: (10,47,800), to: (10,47.002,800), secs: 180)
+        let card = DayPostcard(date: "Vrijdag", stats: TrackAnalyzer.analyzeDay(points))
+        #expect(card.distanceLabel == "afgelegd")
+        #expect(card.durationLabel == "Duur")
+        #expect(!card.hasRuns)
     }
 }

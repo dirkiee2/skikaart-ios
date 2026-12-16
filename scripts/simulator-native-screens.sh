@@ -65,6 +65,7 @@ shot() {
 if [ "${ZILLERTAL:-}" = true ]; then
   AREA="gebied/bbbfaa27816f"
   xcrun simctl location "$DEVICE" set 47.2281,12.1443
+  shot 00-start light "" 12
   shot 01-gebied light "$AREA" 22
   shot 02-pistekiezer light "$AREA/pistekiezer/85" 22
   shot 03-piste light "$AREA/piste/85" 24

@@ -289,6 +289,24 @@ final class SkikaartUITests: XCTestCase {
         capture("16-zillertal-download", app: app)
     }
 
+    @MainActor
+    func test10_resumeFavoriteOnMap() {
+        let app = launchApp(start: "gebied/bbbfaa27816f")
+        let favorite = app.buttons["area.favoriteButton"]
+        XCTAssertTrue(favorite.waitForExistence(timeout: 25))
+        let wasFavorite = favorite.label == "Verwijder uit favorieten"
+        if !wasFavorite { favorite.tap() }
+        tapWhenReady(app.buttons["area.closeButton"], in: app)
+        let resume = app.buttons["map.quickStart"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        XCTAssertTrue(resume.label.contains("Zillertal Arena"))
+        capture("17-zillertal-verder", app: app)
+        resume.tap()
+        XCTAssertTrue(favorite.waitForExistence(timeout: 15))
+        XCTAssertEqual(favorite.label, "Verwijder uit favorieten")
+        if !wasFavorite { favorite.tap() }
+    }
+
     // MARK: - 4. Skidag-tab, live tabViewBottomAccessory op kaart & Familie-tab
 
     @MainActor

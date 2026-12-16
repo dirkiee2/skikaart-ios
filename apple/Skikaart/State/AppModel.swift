@@ -1093,6 +1093,14 @@ public final class AppModel {
         return out
     }
 
+    /// De snelkoppeling op de kaart blijft ook werken na favoriet maken of downloaden.
+    public var resumeArea: SkiArea? {
+        for id in recentAreaIds {
+            if let area = areasById[id] { return area }
+        }
+        return myAreas.first
+    }
+
     /// Recent geopende gebieden die niet al bij "Mijn skigebieden" staan.
     public var recentAreas: [SkiArea] {
         let mine = Set(myAreas.map(\.id))

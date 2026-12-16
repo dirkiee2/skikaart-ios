@@ -21,9 +21,9 @@ struct MapControlsView: View {
 
                 Button(action: on3D) {
                     Text("3D")
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
                         .foregroundStyle(.primary)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 50, height: 50)
                         .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
@@ -37,9 +37,9 @@ struct MapControlsView: View {
                 if hasActiveArea {
                     Button(action: onRecenterArea) {
                         Image(systemName: "scope")
-                            .font(.system(size: 18, weight: .medium))
+                            .font(.system(size: 20, weight: .medium))
                             .foregroundStyle(.primary)
-                            .frame(width: 44, height: 44)
+                            .frame(width: 50, height: 50)
                             .contentShape(.circle)
                     }
                     .buttonStyle(.plain)
@@ -58,9 +58,9 @@ struct MapControlsView: View {
         Button(action: onLayers) {
             ZStack(alignment: .topTrailing) {
                 Image(systemName: "square.3.layers.3d.top.filled")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(.primary)
-                    .frame(width: 44, height: 44)
+                    .frame(width: 50, height: 50)
                 if hasCustomLayers {
                     Circle()
                         .fill(Color.accentColor)
@@ -68,7 +68,7 @@ struct MapControlsView: View {
                         .offset(x: -7, y: 7)
                 }
             }
-            .frame(width: 44, height: 44)
+            .frame(width: 50, height: 50)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -83,9 +83,9 @@ struct MapControlsView: View {
     private var locateButton: some View {
         Button(action: onLocate) {
             Image(systemName: "location.fill")
-                .font(.system(size: 17, weight: .medium))
+                .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(.primary)
-                .frame(width: 44, height: 44)
+                .frame(width: 50, height: 50)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)

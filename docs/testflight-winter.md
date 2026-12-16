@@ -42,3 +42,9 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 2. Laat locatie delen uit. Stuur ‘Boven aan de lift’ en daarna ‘Tijd voor lunch’. Op de andere iPhone vervangt het tweede bericht het eerste zonder nieuwe positie. Wis je bericht of wacht 30 minuten.
 3. Deel eenmalig een testpositie. Bekijk na drie minuten de oude positie op de kaart en de tijd bij ‘Wie is waar’.
 4. Laat de beheerder de code vernieuwen. Beide leden blijven ingelogd. Verwijder daarna B uit de testgroep. De eerdere uitnodiging mag niet meer werken. Scan de nieuwe QR-code om opnieuw mee te doen.
+
+## 2.13.0 · Sneller naar de piste en je skidag delen
+
+1. Open Zillertal Arena, maak het gebied favoriet en download de kaart. Sluit het gebied. Je ziet nu op de kaart de snelkoppeling naar Zillertal Arena met de offline status. Tik erop om verder te gaan.
+2. Probeer de grotere kaartknoppen en pistefilters buiten. Controleer het gebiedsoverzicht in lichte en donkere modus. Vergroot de tekst in iOS en controleer of Route, Download en Waar ben ik? bereikbaar blijven.
+3. Open onder Skidag een opgenomen dag met meerdere GPS-punten. Tik op de deelknop. Controleer de datum, afstand en duur in het voorbeeld. De afbeelding bevat geen plaatsnaam, GPS-spoor of familiegegevens. Sluit het deelmenu zonder te verzenden.

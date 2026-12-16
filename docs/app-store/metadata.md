@@ -1,4 +1,4 @@
-# App Store-metadata Skikaart 2.12.0
+# App Store-metadata Skikaart 2.13.0
 
 Zie de [gegevensinventaris](gegevensinventaris.md) en het [privacybeleid](privacybeleid.md).
 Controleer de contactgegevens, privacyverklaring en leeftijdsclassificatie vóór indiening in App Store Connect.
@@ -44,6 +44,7 @@ MIJN SKIDAG
 • Neem je skidag op met GPS, ook als je telefoon in je zak zit.
 • Live statistieken op je toegangsscherm en in het Dynamic Island.
 • Na afloop een dagoverzicht met kaart, gereden pistes en liften, en een tijdlijn.
+• Deel een afbeelding met je dagcijfers, zonder je GPS-spoor of locatie.
 • Importeer eerdere dagen uit Slopes (.slopes) of een GPX-bestand.
 
 FAMILIEGROEP

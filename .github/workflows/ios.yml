@@ -74,6 +74,17 @@ jobs:
           xcodebuild test -project apple/Skikaart.xcodeproj -scheme Skikaart \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -derivedDataPath build-native | tail -n 120
+          APP_DATA=$(xcrun simctl get_app_container "$SIM_UDID" nl.skikaart.app data 2>/dev/null || true)
+          if [ -n "$APP_DATA" ] && [ -f "$APP_DATA/tmp/skikaart-voorbeeld.png" ]; then
+            cp "$APP_DATA/tmp/skikaart-voorbeeld.png" skikaart-voorbeeld.png
+          fi
+      - name: Voorbeeld van de deelkaart uit de synthetische skidag
+        uses: actions/upload-artifact@v4
+        with:
+          name: Voorbeeld-skidag
+          path: skikaart-voorbeeld.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: SwiftUI-app bouwen voor simulator
         if: ${{ !inputs.swift_only }}
         run: |

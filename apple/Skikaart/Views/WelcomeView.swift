@@ -5,6 +5,9 @@ struct WelcomeView: View {
 
     var body: some View {
         List {
+            if model.resumeArea == nil && !model.isBootstrapping {
+                Section { AreaWelcome(model: model) }
+            }
             if let err = model.errorMessage {
                 Section {
                     Label(err, systemImage: "exclamationmark.triangle.fill")
@@ -127,7 +130,7 @@ struct AreaSummaryRow: View {
                     Text(area.n)
                         .font(.body.weight(.medium))
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                     if isFavorite {
                         Image(systemName: "star.fill")
                             .font(.caption)
@@ -145,7 +148,7 @@ struct AreaSummaryRow: View {
                     Text(subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                 }
             }
             Spacer(minLength: 8)
@@ -159,7 +162,7 @@ struct AreaSummaryRow: View {
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
         }
-        .padding(.vertical, 1)
+        .frame(minHeight: 50)
         .accessibilityElement(children: .combine)
     }
 }

@@ -7,6 +7,7 @@ import UIKit
 struct SkiDayDetailView: View {
     @Bindable var model: AppModel
     let date: String
+    @State private var postcard: DayPostcard?
 
     @Environment(\.dismiss) private var dismiss
     @State private var dayData: TrackDayData?
@@ -94,7 +95,18 @@ struct SkiDayDetailView: View {
         .listSectionSpacing(.compact)
         .navigationTitle(SkiDayDateFormatter.longDate(date))
         .navigationBarTitleDisplayMode(.large)
+        .sheet(item: $postcard) { card in DayPostcardSheet(card: card) }
         .toolbar {
+            if let data = effectiveData, data.stats.points.count >= 2 {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        postcard = DayPostcard(date: SkiDayDateFormatter.longDate(date), stats: data.stats)
+                    } label: {
+                        Label("Deel je skidag", systemImage: "square.and.arrow.up")
+                    }
+                    .accessibilityIdentifier("dayDetail.share")
+                }
+            }
             if !isRecordingThisDay && effectiveData != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(role: .destructive) {
@@ -222,7 +234,7 @@ struct SkiDayDetailView: View {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(.primary)
-                            .frame(width: 32, height: 32)
+                            .frame(width: 48, height: 48)
                             .contentShape(.circle)
                     }
                     .buttonStyle(.plain)
@@ -277,7 +289,7 @@ struct SkiDayDetailView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "map.fill")
-                            Text("Bekijk op Skikaart-pistekaart")
+                            Text("Bekijk op de pistekaart")
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -514,7 +526,7 @@ struct SkiDayDetailView: View {
                             Image(systemName: "play.circle.fill")
                                 .font(.title3)
                                 .foregroundStyle(Color.accentColor)
-                                .frame(width: 32, height: 32)
+                                .frame(width: 48, height: 48)
                                 .contentShape(.circle)
                         }
                         .buttonStyle(.plain)

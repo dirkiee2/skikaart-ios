@@ -3,9 +3,10 @@ import SwiftUI
 /// Kaarttab: schermvullende MapLibre-kaart, opgeruimde Liquid Glass-knoppen rechtsboven en contextuele gebiedssheet.
 struct MapScreen: View {
     @Bindable var model: AppModel
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Namespace private var mapBannerNamespace
     /// Hoogte van de dagspoor-pil; elke knop erin is zo hoog, zodat geen tik naar de kaart valt.
-    private static let dayTrackPillHeight: CGFloat = 36
+    private static let dayTrackPillHeight: CGFloat = 48
     /// Hoogte van de carrousel-overlay (kaartjes + ✕); 172 tot de eerste meting.
     @State private var pickerOverlayHeight: CGFloat = 172
     /// Frame van de kaartknoppen in schermcoördinaten, zodat het label bij de start ze ontwijkt.
@@ -152,7 +153,7 @@ struct MapScreen: View {
                                 Button {
                                     model.closeRecordedDayOnMap()
                                 } label: {
-                                    // Het symbool is klein: een vlak van 36 pt voorkomt dat een tik
+                                    // Het symbool is klein: een vlak van 48 pt voorkomt dat een tik
                                     // ernaast naar de kaart valt (en die bij twee tikken inzoomt).
                                     Image(systemName: "xmark.circle.fill")
                                         .font(.subheadline)
@@ -228,9 +229,9 @@ struct MapScreen: View {
                 case .area:
                     SheetRootView(model: model)
                         .presentationDetents(
-                            [.height(152), .medium, .large],
+                            typeSize.isAccessibilitySize ? [.large] : [.height(152), .medium, .large],
                             selection: Binding(
-                                get: { model.sheetDetent },
+                                get: { typeSize.isAccessibilitySize ? .large : model.sheetDetent },
                                 set: { model.userChangedSheetDetent($0) }
                             )
                         )
@@ -247,33 +248,45 @@ struct MapScreen: View {
 
     /// Snel verder in het laatst geopende gebied of zoeken vanaf de eerste start.
     private var startButton: some View {
-        let recent = model.recentAreas.first
+        let recent = model.resumeArea
         return Button {
             if let recent { model.openArea(recent) } else { model.openSearch() }
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: recent == nil ? "magnifyingglass" : "mountain.2.fill")
+            HStack(spacing: 10) {
+                if recent != nil {
+                    Image(systemName: "mountain.2.fill").foregroundStyle(Color.accentColor)
+                } else {
+                    AlpenpisteMark().frame(width: 40, height: 40)
+                }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(recent?.n ?? "Zoek je skigebied")
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
+                    Text(recent?.n ?? "Skikaart")
+                        .font(.headline)
+                        .lineLimit(2)
                     if let recent {
                         let record = model.offline.record(for: recent.id)
-                        Text(record?.isFull == true ? "Verder · Offline beschikbaar" : (record?.isPartial == true ? "Verder · Deels offline" : "Verder in dit gebied"))
-                            .font(.caption)
-                            .lineLimit(1)
+                        Label(record?.isFull == true ? "Offline beschikbaar" : (record?.isPartial == true ? "Deels offline" : "Verder in dit gebied"),
+                              systemImage: record?.isFull == true ? "checkmark.circle.fill" : (record?.isPartial == true ? "exclamationmark.triangle.fill" : "arrow.right"))
+                            .font(.footnote.weight(.medium))
+                            .lineLimit(2)
+                    } else {
+                        Text("Zoek je skigebied").font(.subheadline)
                     }
                 }
+                if recent == nil {
+                    Image(systemName: "magnifyingglass").font(.headline)
+                }
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 48)
-            .contentShape(.capsule)
+            .foregroundStyle(.primary)
+            .padding(.vertical, 9)
+            .padding(.leading, recent == nil ? 10 : 16)
+            .padding(.trailing, 16)
+            .frame(minHeight: 54)
+            .contentShape(.rect(cornerRadius: 22))
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
         .accessibilityIdentifier("map.quickStart")
     }
-
 
     @ViewBuilder
     private var areaPill: some View {

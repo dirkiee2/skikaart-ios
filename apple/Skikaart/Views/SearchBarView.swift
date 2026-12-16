@@ -44,6 +44,12 @@ struct SearchTabView: View {
 
             if trimmedQuery.isEmpty {
                 if model.genUICanvas == nil && !model.isAnsweringMountainQuestion {
+                    if model.activeArea == nil && model.resumeArea == nil && !model.isBootstrapping {
+                        Section {
+                            Label("Kies je gebied en tik op Download om ook zonder bereik te skiën.", systemImage: "arrow.down.circle")
+                                .font(.subheadline)
+                        }
+                    }
                     let chips = model.quickMountainChips
                     if !chips.isEmpty {
                         Section {
