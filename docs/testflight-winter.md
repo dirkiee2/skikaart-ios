@@ -22,3 +22,10 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 2. Start buiten, wacht op de eerste meting en loop tien minuten met vergrendeld scherm. Controleer na ontgrendelen het spoor, het tijdstip van de laatste meting en het toegangsscherm.
 3. Stop en ga verder op dezelfde dag. De eerder opgenomen punten blijven behouden. Beëindig daarna tijdens een korte proef de app en open opnieuw. Kies op Skidag expliciet voor hervatten of afronden. Tijdens de onderbreking worden geen punten opgenomen.
 4. Controleer op een tweede telefoon dat live delen stopt na stoppen of bij ingetrokken toegang. Een oude positie kan nog maximaal 12 uur zichtbaar zijn.
+
+## 2.11.0 · Offline op de berg en naamloze pistes
+
+1. Open Zillertal Arena op wifi. Kies ‘Download’ en ‘Download kaart’, of ‘Bijwerken’ als je al een kaart hebt. Wacht tot ‘Offline’ verschijnt.
+2. Sluit de app, zet vliegtuigstand aan en zet ook wifi uit. Open Zillertal Arena opnieuw. Zoek Filzsteinalm, bekijk het hoogteprofiel van de blauwe 85 en plan vanaf die piste een route naar de hut.
+3. Bij ‘Deels offline’ zie je welke gegevens ontbreken. Herstel de verbinding en kies ‘Vul ontbrekende delen aan’. Controleer na opnieuw openen of de melding weg is.
+4. Open Ischgl en kies het groene filter. Als er geen benoemde groene pistes zijn, zie je ‘Alleen op de kaart’. Probeer ‘Bekijk op de kaart’. Open het gebied opnieuw en wis het filter.

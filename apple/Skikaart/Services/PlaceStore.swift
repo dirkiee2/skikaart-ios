@@ -7,11 +7,13 @@ private struct TileJSONResponse: Decodable {
 private struct CachedAreaPlaces: Codable {
     let pois: [Poi]
     let truncated: Bool
+    let verified: Bool?
 }
 
 public struct PlacesLoadResult: Sendable, Equatable {
     public let pois: [Poi]
     public let truncated: Bool
+    public let saved: Bool
 }
 
 /// Haalt plekken (hutten, restaurants, uitzichtpunten, toppen, voorzieningen) uit OpenFreeMap-vectortegels (zoom 14).
@@ -32,33 +34,43 @@ public actor PlaceStore {
 
     /// Laadt alle plekken voor de pistes/liften van een skigebied (tot 160 tegels, vanuit het midden).
     /// Gebruikt `places-v2/` zodat verouderde onvolledige v1-caches automatisch ververst worden.
-    public func loadPlacesResult(area: SkiArea, core: SkiCore) async -> PlacesLoadResult {
+    public func loadPlacesResult(area: SkiArea, core: SkiCore, offlineAreaJSON: String? = nil) async -> PlacesLoadResult {
         let cachePath = "places-v2/\(area.id).json"
-        if let cached: CachedAreaPlaces = await files.readJSON(cachePath, as: CachedAreaPlaces.self) {
+        let cached = await files.readJSON(cachePath, as: CachedAreaPlaces.self)
+        // Bestaande downloads blijven leesbaar. Controleer oude, mogelijk onvolledige
+        // bestanden bij een expliciete download of reparatie.
+        if let cached, offlineAreaJSON == nil || cached.verified == true {
             let annotated = (try? await core.annotatePois(cached.pois, maxMeters: 150)) ?? cached.pois
-            return PlacesLoadResult(pois: annotated, truncated: cached.truncated)
+            return PlacesLoadResult(pois: annotated, truncated: cached.truncated, saved: cached.verified == true)
         }
 
         let centerLon = area.p.count >= 2 ? area.p[0] : ((area.b.count == 4) ? (area.b[0] + area.b[2]) / 2 : 0)
         let centerLat = area.p.count >= 2 ? area.p[1] : ((area.b.count == 4) ? (area.b[1] + area.b[3]) / 2 : 0)
 
         let plan: PoiTilePlan
-        if let computed = try? await core.areaPoiTiles(bbox: area.b, centerLon: centerLon, centerLat: centerLat, zoom: 14, maxTiles: 160),
+        if let computed = try? await core.areaPoiTiles(bbox: area.b, centerLon: centerLon, centerLat: centerLat, zoom: 14, maxTiles: 160, areaJSON: offlineAreaJSON ?? ""),
            !computed.tiles.isEmpty {
             plan = computed
         } else if let fallback = try? await core.tileRange(bbox: area.b, zoom: 14), !fallback.isEmpty {
             plan = PoiTilePlan(tiles: Array(fallback.prefix(160)), truncated: fallback.count > 160)
         } else {
-            return PlacesLoadResult(pois: [], truncated: false)
+            return PlacesLoadResult(pois: cached?.pois ?? [], truncated: false, saved: false)
         }
 
-        let rawPois = await fetchTiles(plan.tiles, core: core)
-        let deduped = (try? await core.dedupePois(rawPois)) ?? rawPois
-        if !deduped.isEmpty {
-            try? await files.writeJSON(CachedAreaPlaces(pois: deduped, truncated: plan.truncated), to: cachePath)
+        let batch = await fetchTiles(plan.tiles, core: core)
+        let deduped = (try? await core.dedupePois(batch.pois)) ?? batch.pois
+        var saved = false
+        if batch.complete {
+            do {
+                try await files.writeJSON(CachedAreaPlaces(pois: deduped, truncated: plan.truncated, verified: true), to: cachePath)
+                saved = true
+            } catch {
+                // Wel zichtbaar tijdens deze sessie, nog niet beschikbaar na herstart.
+            }
         }
-        let annotated = (try? await core.annotatePois(deduped, maxMeters: 150)) ?? deduped
-        return PlacesLoadResult(pois: annotated, truncated: plan.truncated)
+        let visible = batch.complete ? deduped : (cached?.pois ?? deduped)
+        let annotated = (try? await core.annotatePois(visible, maxMeters: 150)) ?? visible
+        return PlacesLoadResult(pois: annotated, truncated: plan.truncated || !batch.complete, saved: saved)
     }
 
     /// Laadt plekken voor het zichtbare kaartbeeld (voor vrij rondkijken of reusachtige gebieden zoals Dolomiti Superski).
@@ -80,15 +92,16 @@ public actor PlaceStore {
             Self.tileDistSq(a, lon: centerLon, lat: centerLat, cosLat: cosLat)
                 < Self.tileDistSq(b, lon: centerLon, lat: centerLat, cosLat: cosLat)
         }
-        let rawPois = await fetchTiles(Array(sorted.prefix(maxTiles)), core: core)
+        let rawPois = await fetchTiles(Array(sorted.prefix(maxTiles)), core: core).pois
         return (try? await core.dedupePois(rawPois)) ?? rawPois
     }
 
-    private func fetchTiles(_ tiles: [[Int]], core: SkiCore) async -> [Poi] {
+    private func fetchTiles(_ tiles: [[Int]], core: SkiCore) async -> (pois: [Poi], complete: Bool) {
+        var complete = !tiles.isEmpty
         var result: [Poi] = []
         var missing: [[Int]] = []
         for tile in tiles {
-            guard tile.count == 3 else { continue }
+            guard tile.count == 3 else { complete = false; continue }
             let key = "\(tile[0])/\(tile[1])/\(tile[2])"
             if let cached = tileCache[key] {
                 result.append(contentsOf: cached)
@@ -96,8 +109,8 @@ public actor PlaceStore {
                 missing.append(tile)
             }
         }
-        guard !missing.isEmpty else { return result }
-        guard let template = await resolveVectorTemplate() else { return result }
+        guard !missing.isEmpty else { return (result, complete) }
+        guard let template = await resolveVectorTemplate() else { return (result, false) }
 
         await withTaskGroup(of: (String, [Poi]?).self) { group in
             var active = 0
@@ -109,7 +122,7 @@ public actor PlaceStore {
                         if let batch {
                             tileCache[doneKey] = batch
                             result.append(contentsOf: batch)
-                        }
+                        } else { complete = false }
                     }
                     active -= 1
                 }
@@ -124,8 +137,9 @@ public actor PlaceStore {
                     req.timeoutInterval = 12
                     guard let (data, resp) = try? await session.data(for: req),
                           let http = resp as? HTTPURLResponse,
-                          (200...299).contains(http.statusCode) else { return (key, nil) }
-                    let parsed = (try? await core.poisFromTile(data: data, z: z, x: x, y: y)) ?? []
+                          http.statusCode == 200, !data.isEmpty,
+                          http.mimeType != "text/html" else { return (key, nil) }
+                    let parsed = try? await core.poisFromTile(data: data, z: z, x: x, y: y)
                     return (key, parsed)
                 }
             }
@@ -133,11 +147,12 @@ public actor PlaceStore {
                 if let batch {
                     tileCache[doneKey] = batch
                     result.append(contentsOf: batch)
-                }
+                } else { complete = false }
             }
         }
 
-        return result
+        if !complete { vectorTemplate = nil }
+        return (result, complete)
     }
 
     private static func tileDistSq(_ tile: [Int], lon: Double, lat: Double, cosLat: Double) -> Double {

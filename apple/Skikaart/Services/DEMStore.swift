@@ -101,25 +101,27 @@ public final class DEMStore: Sendable {
         if alreadyCached { return true }
 
         let relPath = "dem/\(key).png"
-        var pngData = await files.readData(relPath)
-        if pngData == nil {
-            let urlStr = Self.urlTemplate
-                .replacingOccurrences(of: "{z}", with: "\(Self.zoom)")
-                .replacingOccurrences(of: "{x}", with: "\(x)")
-                .replacingOccurrences(of: "{y}", with: "\(y)")
-            guard let url = URL(string: urlStr) else { return false }
-            var req = URLRequest(url: url)
-            req.timeoutInterval = 15
-            guard let (data, resp) = try? await session.data(for: req),
-                  let http = resp as? HTTPURLResponse,
-                  (200...299).contains(http.statusCode) else {
-                return false
-            }
-            pngData = data
-            try? await files.writeData(data, to: relPath)
+        if let pngData = await files.readData(relPath), let heights = Self.decodeTerrariumPNG(pngData) {
+            cache.withLock { $0[key] = heights }
+            return true
         }
 
-        guard let pngData, let heights = Self.decodeTerrariumPNG(pngData) else { return false }
+        // Probeer een beschadigd bestand opnieuw. Vervang het pas na een geldige decodering.
+        let urlStr = Self.urlTemplate
+            .replacingOccurrences(of: "{z}", with: String(Self.zoom))
+            .replacingOccurrences(of: "{x}", with: String(x))
+            .replacingOccurrences(of: "{y}", with: String(y))
+        guard let url = URL(string: urlStr) else { return false }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        req.timeoutInterval = 15
+        guard let (data, resp) = try? await session.data(for: req),
+              let http = resp as? HTTPURLResponse, http.statusCode == 200,
+              let heights = Self.decodeTerrariumPNG(data) else { return false }
+        do {
+            try await files.writeData(data, to: relPath)
+        } catch {
+            return false
+        }
         cache.withLock { $0[key] = heights }
         return true
     }
@@ -172,8 +174,11 @@ public final class DEMStore: Sendable {
 
     /// Decodeert een 256×256 Terrarium-PNG zonder premultiplicatie zodat R, G en B exact behouden blijven.
     private static func decodeTerrariumPNG(_ data: Data) -> [Float]? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+        guard data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetStatus(source) == .statusComplete,
+              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              cgImage.width == tileSize, cgImage.height == tileSize else {
             return nil
         }
         let w = tileSize

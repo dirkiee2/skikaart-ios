@@ -52,6 +52,7 @@ public final class OfflineStore: NSObject {
     public var errorByArea: [String: String] = [:]
 
     private let files: FileStore
+    private var isRemoving = false
     private var activePackId: String?
     private var activePackContinuation: CheckedContinuation<Int64, Error>?
 
@@ -109,9 +110,15 @@ public final class OfflineStore: NSObject {
         placeStore: PlaceStore,
         demStore: DEMStore
     ) async {
-        guard progress == nil else { return }
+        guard progress == nil, !isRemoving else {
+            errorByArea[area.id] = "Er loopt al een andere bewerking. Probeer het daarna opnieuw."
+            return
+        }
         errorByArea[area.id] = nil
         let existing = records[area.id]
+        progress = OfflineProgressState(areaId: area.id, mode: .full, phase: .data, percent: 0, bytes: 0)
+        defer { progress = nil }
+        let newPackId = UUID().uuidString
 
         // Ruim eventueel achtergebleven pakket van een eerder afgebroken verversing op.
         if let pending = existing?.pendingPackId, pending != existing?.packId {
@@ -131,33 +138,27 @@ public final class OfflineStore: NSObject {
                 demFailed: existing.demFailed,
                 pendingPackId: nil
             )
-            if existing.pendingPackId != nil, let validOld {
-                await persistRecord(validOld)
-            }
         } else if let existing, !existing.packId.isEmpty {
             await removeNativePack(packId: existing.packId)
         }
 
-        progress = OfflineProgressState(areaId: area.id, mode: .full, phase: .data, percent: 0, bytes: 0)
-
         do {
             // 1. Pistes/liften, plekken en zoom-12 hoogtetegels
-            _ = try await areaStore.loadAreaData(areaId: area.id)
-            let places = await placeStore.loadPlaces(area: area, core: core)
-            let placesOk = !places.isEmpty
+            let areaData = try await areaStore.loadAreaData(areaId: area.id)
+            let places = await placeStore.loadPlacesResult(area: area, core: core, offlineAreaJSON: areaData.dataJSON)
+            let placesOk = places.saved
 
             let padded = Self.paddedBounds(for: area)
             let areaId = area.id
             let (demTotal, demFailed) = await demStore.preloadTiles(for: padded, maxConcurrent: 6) { done, total in
                 let pct = Int((Double(done) / Double(max(1, total)) * 100.0).rounded())
                 Task { @MainActor [weak self] in
-                    guard let self, self.progress?.areaId == areaId else { return }
+                    guard let self, self.progress?.areaId == areaId, self.progress?.phase == .data else { return }
                     self.progress = OfflineProgressState(areaId: areaId, mode: .full, phase: .data, percent: pct, bytes: 0)
                 }
             }
 
             // 2. MapLibre offline kaartpakket (nieuw pakket naast het oude)
-            let newPackId = UUID().uuidString
             if let validOld {
                 let withPending = OfflineRecord(
                     areaId: validOld.areaId,
@@ -171,7 +172,7 @@ public final class OfflineStore: NSObject {
                     demFailed: validOld.demFailed,
                     pendingPackId: newPackId
                 )
-                await persistRecord(withPending)
+                try await persistRecord(withPending)
             }
 
             progress = OfflineProgressState(areaId: area.id, mode: .full, phase: .map, percent: 0, bytes: 0)
@@ -189,23 +190,20 @@ public final class OfflineStore: NSObject {
                 demFailed: demFailed,
                 pendingPackId: nil
             )
-            await persistRecord(completed)
+            try await persistRecord(completed)
 
             // Oude kaartpakket pas verwijderen nadat het nieuwe 100% bewaard is.
             if let oldId = validOld?.packId, oldId != newPackId {
                 await removeNativePack(packId: oldId)
             }
 
-            progress = nil
             UINotificationFeedbackGenerator().notificationOccurred(completed.isFull ? .success : .warning)
         } catch {
-            if let failedId = activePackId {
-                await removeNativePack(packId: failedId)
-            }
+            // De voltooiingscallback wist activePackId ook als het schrijven van de index nog kan mislukken.
+            await removeNativePack(packId: newPackId)
             activePackId = nil
-            progress = nil
             if let validOld {
-                await persistRecord(validOld)
+                try? await persistRecord(validOld)
                 errorByArea[area.id] = "Bijwerken is niet gelukt (\(error.localizedDescription)). Je eerder bewaarde versie blijft gewoon werken."
             } else {
                 errorByArea[area.id] = "Bewaren is niet helemaal gelukt (\(error.localizedDescription)). Probeer het opnieuw met een goede verbinding."
@@ -222,7 +220,10 @@ public final class OfflineStore: NSObject {
         placeStore: PlaceStore,
         demStore: DEMStore
     ) async {
-        guard progress == nil else { return }
+        guard progress == nil, !isRemoving else {
+            errorByArea[area.id] = "Er loopt al een andere bewerking. Probeer het daarna opnieuw."
+            return
+        }
         guard let existing = records[area.id], existing.complete, !existing.packId.isEmpty else {
             await saveArea(area, core: core, areaStore: areaStore, placeStore: placeStore, demStore: demStore)
             return
@@ -232,12 +233,9 @@ public final class OfflineStore: NSObject {
         progress = OfflineProgressState(areaId: area.id, mode: .missing, phase: .data, percent: 0, bytes: 0)
 
         do {
-            _ = try await areaStore.loadAreaData(areaId: area.id)
-            var placesOk = existing.placesOk ?? true
-            if !placesOk {
-                let places = await placeStore.loadPlaces(area: area, core: core)
-                placesOk = !places.isEmpty
-            }
+            let areaData = try await areaStore.loadAreaData(areaId: area.id, preferCache: true)
+            let places = await placeStore.loadPlacesResult(area: area, core: core, offlineAreaJSON: areaData.dataJSON)
+            let placesOk = places.saved
 
             var demTotal = existing.demTotal ?? 0
             var demFailed = existing.demFailed ?? 0
@@ -247,7 +245,7 @@ public final class OfflineStore: NSObject {
                 let res = await demStore.preloadTiles(for: padded, maxConcurrent: 6) { done, total in
                     let pct = Int((Double(done) / Double(max(1, total)) * 100.0).rounded())
                     Task { @MainActor [weak self] in
-                        guard let self, self.progress?.areaId == areaId else { return }
+                        guard let self, self.progress?.areaId == areaId, self.progress?.phase == .data else { return }
                         self.progress = OfflineProgressState(areaId: areaId, mode: .missing, phase: .data, percent: pct, bytes: 0)
                     }
                 }
@@ -267,7 +265,7 @@ public final class OfflineStore: NSObject {
                 demFailed: demFailed,
                 pendingPackId: nil
             )
-            await persistRecord(updated)
+            try await persistRecord(updated)
             progress = nil
             UINotificationFeedbackGenerator().notificationOccurred(updated.isFull ? .success : .warning)
         } catch {
@@ -278,6 +276,20 @@ public final class OfflineStore: NSObject {
     }
 
     public func removeArea(_ areaId: String) async {
+        guard progress == nil, !isRemoving else {
+            errorByArea[areaId] = "Wacht tot de lopende bewerking klaar is."
+            return
+        }
+        isRemoving = true
+        defer { isRemoving = false }
+        var next = records
+        next.removeValue(forKey: areaId)
+        do {
+            try await files.writeJSON(next, to: Self.recordsPath)
+        } catch {
+            errorByArea[areaId] = "Kan de offline lijst niet bijwerken. De kaart is behouden."
+            return
+        }
         if let rec = records[areaId] {
             if !rec.packId.isEmpty {
                 await removeNativePack(packId: rec.packId)
@@ -286,9 +298,8 @@ public final class OfflineStore: NSObject {
                 await removeNativePack(packId: pending)
             }
         }
-        records.removeValue(forKey: areaId)
+        records = next
         errorByArea.removeValue(forKey: areaId)
-        try? await files.writeJSON(records, to: Self.recordsPath)
     }
 
     // MARK: - MapLibre MLNOfflineStorage
@@ -344,9 +355,11 @@ public final class OfflineStore: NSObject {
         }
     }
 
-    private func persistRecord(_ rec: OfflineRecord) async {
-        records[rec.areaId] = rec
-        try? await files.writeJSON(records, to: Self.recordsPath)
+    private func persistRecord(_ rec: OfflineRecord) async throws {
+        var next = records
+        next[rec.areaId] = rec
+        try await files.writeJSON(next, to: Self.recordsPath)
+        records = next
     }
 
     private func finishActivePack(with result: Result<Int64, Error>) {

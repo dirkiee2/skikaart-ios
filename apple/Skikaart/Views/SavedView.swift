@@ -202,6 +202,11 @@ struct SavedView: View {
                             .font(.body.weight(.medium))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
+                        if rec.isPartial {
+                            Text("Deels offline · vul aan op wifi")
+                                .font(.subheadline)
+                                .foregroundStyle(SkikaartColor.warn)
+                        }
                         Text("\(formatDate(rec.savedAt)) · \(formatMB(rec.bytes))")
                             .font(.caption)
                             .foregroundStyle(.secondary)

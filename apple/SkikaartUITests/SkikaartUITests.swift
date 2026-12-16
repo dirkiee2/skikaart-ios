@@ -279,6 +279,16 @@ final class SkikaartUITests: XCTestCase {
         capture("07-route-geswapt", app: app)
     }
 
+    @MainActor
+    func test09_zillertalOfflineDownloadScreen() {
+        let app = launchApp(start: "gebied/bbbfaa27816f")
+        tapWhenReady(app.buttons["area.offlineButton"], in: app, timeout: 25)
+        let download = app.buttons["offline.saveButton"]
+        XCTAssertTrue(scrollUntilHittable(download, in: app, timeout: 12))
+        XCTAssertEqual(download.label, "Download kaart")
+        capture("16-zillertal-download", app: app)
+    }
+
     // MARK: - 4. Skidag-tab, live tabViewBottomAccessory op kaart & Familie-tab
 
     @MainActor

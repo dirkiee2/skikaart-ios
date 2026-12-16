@@ -335,3 +335,39 @@ describe("Routes met harde grenzen", () => {
     expect((await plan("easy-strict", false, () => 0)).ok).toBe(false);
   });
 });
+
+it("toont ook naamloze stukken op de kaart en beperkt de zoom tot het gekozen gebied", () => {
+  const core = loadBareCore();
+  const { areas, areaData } = JSON.parse(readFileSync(fixturePath, "utf8"));
+  const part = areaData.runs.features[0];
+  Object.assign(part.properties, { label: "", name: "", ref: "", difficulty: "novice" });
+  part.geometry = { type: "LineString", coordinates: [[10.29, 47.01], [10.3, 47]] };
+  const outside = structuredClone(part);
+  Object.assign(outside.properties, { id: "extra", outside: true });
+  outside.geometry.coordinates[0] = [11, 48];
+  areaData.runs.features = [part, outside];
+  core.loadAreas(JSON.stringify(areas));
+  core.loadArea(areas[0].id, JSON.stringify(areaData), null, "e");
+  const color = JSON.parse(core.difficultyStyle("novice", "e")).hex;
+  expect(JSON.parse(core.listedRuns())).toEqual([]);
+  expect(JSON.parse(core.colorBounds(areas[0].id, color))).toEqual([10.29, 47, 10.3, 47.01]);
+  expect(JSON.parse(core.colorBounds(areas[1].id, color))).toBeNull();
+  expect(JSON.parse(core.colorBounds(areas[0].id, "#000000"))).toBeNull();
+});
+
+it("kiest bij een offline download de tegels van het te bewaren gebied", () => {
+  const { areas, areaData } = JSON.parse(readFileSync(fixturePath, "utf8"));
+  const core = loadBareCore();
+  core.loadAreas(JSON.stringify(areas));
+  core.loadArea(areas[0].id, JSON.stringify(areaData), null, "e");
+  const plan = (data?: string) => JSON.parse(core.areaPoiTiles(JSON.stringify(areas[0].b), 10.295, 47.01, 14, 160, data));
+  const original = plan();
+  const smallerArea = structuredClone(areaData);
+  smallerArea.stations.features = [];
+  smallerArea.lifts.features = [];
+  smallerArea.runs.features = [areaData.runs.features[0]];
+  const download = plan(JSON.stringify(smallerArea));
+  expect(download.tiles.length).toBeGreaterThan(0);
+  expect(download.tiles.length).toBeLessThan(original.tiles.length);
+  expect(plan()).toEqual(original);
+});

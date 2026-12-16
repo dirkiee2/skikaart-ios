@@ -1,4 +1,4 @@
-# App Store-metadata Skikaart 2.10.0
+# App Store-metadata Skikaart 2.11.0
 
 Bronnen: `docs/app-store/gegevensinventaris.md` (Task 0), de URL's uit Task 2 en het wisgedrag uit Task 3.
 Controleer de contactgegevens, privacyverklaring en leeftijdsclassificatie vóór indiening in App Store Connect.

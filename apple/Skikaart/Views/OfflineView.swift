@@ -59,8 +59,14 @@ struct OfflineView: View {
                 Section("Wat wordt bewaard?") {
                     Label("Basiskaart en reliëf (zoom 10–15)", systemImage: "map")
                     Label("Alle pistes, liften en namen", systemImage: "figure.skiing.downhill")
-                    Label("Hutten, restaurants en plekken", systemImage: "fork.knife")
+                    Label("Hutten en restaurants rond pistes en liften", systemImage: "fork.knife")
                     Label("Hoogtetegels voor profielen en routeplanner", systemImage: "mountain.2")
+                }
+                .font(.subheadline)
+                Section("Voor vertrek") {
+                    Text("Test de kaart in vliegtuigstand. Open een piste, bekijk het hoogteprofiel en zoek je ontmoetingspunt.")
+                    Text("Voor nieuwe familieposities, weer en 3D heb je internet nodig. In grote gebieden bewaren we de plekken rond de pistes in het midden. Verder weg kunnen plekken ontbreken.")
+                        .foregroundStyle(.secondary)
                 }
                 .font(.subheadline)
             } else {
@@ -151,7 +157,7 @@ struct OfflineView: View {
             return "Op \(date) · \(formatMB(rec.bytes)) · kaart, pistes, plekken en hoogtes"
         }
         if let rec = record, rec.isPartial {
-            return "Kaart en pistes staan erop, maar \(rec.issues.joined(separator: " en ")) misten."
+            return "Kaart en pistes zijn bewaard. Nog aan te vullen zijn de \(rec.issues.joined(separator: " en "))."
         }
         let est = OfflineStore.estimateMB(for: area)
         return "Voor op de berg zonder bereik · ongeveer \(est) MB (aanrader op wifi)."
@@ -162,13 +168,16 @@ struct OfflineView: View {
             if activeProgress != nil {
                 Text("Bezig met bewaren…")
                     .foregroundStyle(.secondary)
+            } else if let other = model.offline.progress {
+                Label("Eerst wordt de download voor \(model.area(byId: other.areaId)?.n ?? "een ander gebied") afgerond.", systemImage: "clock")
+                    .foregroundStyle(.secondary)
             } else if let rec = record, rec.isPartial {
                 Button {
                     model.retryActiveAreaOfflineMissing()
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "arrow.clockwise")
-                        Text("Ontbrekende delen opnieuw")
+                        Text("Vul ontbrekende delen aan")
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -207,7 +216,7 @@ struct OfflineView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "arrow.down.circle.fill")
-                        Text("Bewaar voor offline")
+                        Text("Download kaart")
                     }
                     .frame(maxWidth: .infinity)
                 }

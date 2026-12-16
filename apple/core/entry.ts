@@ -97,6 +97,7 @@ let searchableAreas: SearchableArea[] = [];
 
 let currentAreaId: string | null = null;
 let currentData: AreaData | null = null;
+let primaryData: AreaData | null = null;
 let currentRc: RunConvention = "e";
 let currentGroups = new Map<string, RunGroup>();
 let currentRuns: RunGroup[] = [];
@@ -134,6 +135,7 @@ function toLiftSummary(f: LiftFeature): LiftSummary {
 function setLoadedArea(areaId: string, data: AreaData, shape: AreaShape | null, rc: RunConvention, listData: AreaData = data) {
   currentAreaId = areaId;
   currentData = data;
+  primaryData = listData;
   currentRc = rc;
   currentGroups = groupRuns(listData);
   const inArea: AreaTest = shape ? (p: Position) => pointInShape(shape, p[0], p[1]) : null;
@@ -713,6 +715,7 @@ function computeAreaPoiTiles(
   centerLat: number,
   zoom: number,
   maxTiles: number,
+  areaData: AreaData | null,
 ): { tiles: [number, number, number][]; truncated: boolean } {
   const seen = new Map<string, [number, number, number]>();
   const addTile = (x: number, y: number) => {
@@ -720,7 +723,7 @@ function computeAreaPoiTiles(
     if (!seen.has(k)) seen.set(k, [zoom, x, y]);
   };
 
-  if (currentData && bbox.length === 4) {
+  if (areaData && bbox.length === 4) {
     const padOuter = 0.005;
     const minLon = bbox[0] - padOuter;
     const minLat = bbox[1] - padOuter;
@@ -742,14 +745,14 @@ function computeAreaPoiTiles(
       }
     };
 
-    for (const f of currentData.runs.features) {
+    for (const f of areaData.runs.features) {
       const coords = f.geometry.type === "Polygon" ? f.geometry.coordinates[0] : f.geometry.coordinates;
       for (const [lon, lat] of coords) touch(lon, lat);
     }
-    for (const f of currentData.lifts.features) {
+    for (const f of areaData.lifts.features) {
       for (const [lon, lat] of f.geometry.coordinates) touch(lon, lat);
     }
-    for (const f of currentData.stations.features) {
+    for (const f of areaData.stations.features) {
       const [lon, lat] = f.geometry.coordinates;
       touch(lon, lat);
     }
@@ -1354,6 +1357,17 @@ export const SkiCore = {
     return JSON.stringify({ summary, data: merged });
   },
 
+  // De lijst bevat alleen benoemde pistes. De kaart toont ook stukken zonder naam of nummer.
+  colorBounds(areaId: string, color: string): string {
+    if (areaId !== currentAreaId || !primaryData) return "null";
+    const lines: Position[][] = [];
+    for (const { properties, geometry } of primaryData.runs.features) {
+      if (properties.outside || difficultyHex(properties.difficulty, currentRc) !== color) continue;
+      lines.push(geometry.type === "Polygon" ? geometry.coordinates[0] : geometry.coordinates);
+    }
+    return JSON.stringify(boundsOf(lines));
+  },
+
   listedRuns(): string {
     return JSON.stringify(currentRuns.map((g) => toRunSummary(g, currentRc)));
   },
@@ -1434,9 +1448,11 @@ export const SkiCore = {
     return POI_KINDS[kind as keyof typeof POI_KINDS]?.label ?? EXTRA_KIND_LABELS[kind] ?? "Plek";
   },
 
-  areaPoiTiles(bboxJson: string, centerLon: number, centerLat: number, zoom = 14, maxTiles = 160): string {
+  areaPoiTiles(bboxJson: string, centerLon: number, centerLat: number, zoom = 14, maxTiles = 160, areaJSON = ""): string {
     const bbox = JSON.parse(bboxJson) as [number, number, number, number];
-    return JSON.stringify(computeAreaPoiTiles(bbox, centerLon, centerLat, zoom, maxTiles));
+    // Vanuit Bewaard kan de kaart van een ander gebied openstaan.
+    const data = areaJSON ? JSON.parse(areaJSON) as AreaData : primaryData;
+    return JSON.stringify(computeAreaPoiTiles(bbox, centerLon, centerLat, zoom, maxTiles, data));
   },
 
   // Kaartstijl & GeoJSON-bronnen voor MapLibre Native

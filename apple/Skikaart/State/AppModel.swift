@@ -1841,6 +1841,7 @@ public final class AppModel {
         guard let core else { return }
         Task {
             await offline.saveArea(area, core: core, areaStore: areaStore, placeStore: placeStore, demStore: dem)
+            await refreshDownloadedPlaces(area, core: core)
         }
     }
 
@@ -1848,7 +1849,21 @@ public final class AppModel {
         guard let area = activeArea, let core else { return }
         Task {
             await offline.retryMissing(area, core: core, areaStore: areaStore, placeStore: placeStore, demStore: dem)
+            await refreshDownloadedPlaces(area, core: core)
         }
+    }
+
+    private func refreshDownloadedPlaces(_ area: SkiArea, core: SkiCore) async {
+        guard activeArea?.id == area.id, offline.record(for: area.id)?.placesOk == true,
+              offline.errorByArea[area.id] == nil else { return }
+        let downloaded = await placeStore.loadPlacesResult(area: area, core: core)
+        guard activeArea?.id == area.id, downloaded.saved else { return }
+        let known = Set(pois.map(\.id))
+        let extra = downloaded.pois.filter { !known.contains($0.id) }
+        guard !extra.isEmpty else { return }
+        pois = Self.sortPlaces(pois + extra)
+        await refreshPlacesSource()
+        if !searchQuery.isEmpty { updateSearch(query: searchQuery) }
     }
 
     public func removeActiveAreaOffline() {

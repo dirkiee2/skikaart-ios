@@ -379,6 +379,41 @@ struct AreaView: View {
     }
 
     @ViewBuilder
+    private var emptyRuns: some View {
+        if let hex = model.colorFilterHex, model.skiedRunFilter == .all,
+           let area = model.activeArea {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Er zijn geen pistes met een naam of nummer in deze lijst. De kilometers tellen ook stukken zonder naam mee.")
+                    .foregroundStyle(.secondary)
+                Button {
+                    Task {
+                        let bounds = try? await model.core?.colorBounds(areaId: area.id, color: hex)
+                        guard model.activeArea?.id == area.id, model.colorFilterHex == hex else { return }
+                        model.isMapSheetPresented = false
+                        model.fitBounds(bounds ?? area.b, animated: !UIAccessibility.isReduceMotionEnabled)
+                    }
+                } label: {
+                    Label("Bekijk op de kaart", systemImage: "map").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .accessibilityIdentifier("area.viewColorOnMap")
+            }
+            .padding(.vertical, 4)
+        } else {
+            Text(model.skiedRunFilter == .all ? "Geen benoemde pistes in dit gebied." : "Geen pistes gevonden voor dit filter.")
+                .foregroundStyle(.secondary)
+        }
+        if model.colorFilterHex != nil || model.skiedRunFilter != .all {
+            Button("Wis filters") {
+                model.colorFilterHex = nil
+                model.skiedRunFilter = .all
+            }
+            .buttonStyle(.glass)
+            .accessibilityIdentifier("area.clearFilters")
+        }
+    }
+
+    @ViewBuilder
     private var contentSection: some View {
         if model.isLoadingArea {
             Section {
@@ -396,10 +431,10 @@ struct AreaView: View {
                 let headerTitle = filtered
                     ? (model.skiedRunFilter != .all ? "\(model.skiedRunFilter.rawValue) (\(list.count))" : "Gefilterde pistes (\(list.count))")
                     : "Pistes"
-                Section(headerTitle) {
+                Section(list.isEmpty && model.colorFilterHex != nil && model.skiedRunFilter == .all
+                        ? "Alleen op de kaart" : headerTitle) {
                     if list.isEmpty {
-                        Text("Geen pistes gevonden voor dit filter.")
-                            .foregroundStyle(.secondary)
+                        emptyRuns
                     } else {
                         ForEach(list) { run in
                             let rec = model.skiedRunRecord(run.key)
