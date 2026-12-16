@@ -20,8 +20,9 @@ public final class FamilyModel {
     public private(set) var lastRefresh: Date?
     public private(set) var lastDelivery: Date?
     public private(set) var deliveryFailed = false
-    private var sendTask: Task<Void, Never>?
+    private(set) var sendTask: Task<Void, Never>?
     private var pendingPlanChanges: Set<String> = []
+    private(set) var preferenceSave: Task<Void, Never>?
     private var positionSession = UUID()
 
     public static func visiblePosition(_ position: FamilyPosition?, now: Date = Date()) -> FamilyPosition? {
@@ -242,7 +243,9 @@ public final class FamilyModel {
         endPositionSession()
         shareLocation = enabled
         let memberId = creds?.memberId
-        Task { [files] in
+        let previous = preferenceSave
+        preferenceSave = Task { [files] in
+            await previous?.value
             try? await files.writeJSON(FamilyPrefs(share: enabled, memberId: memberId), to: "family-prefs.json")
         }
     }

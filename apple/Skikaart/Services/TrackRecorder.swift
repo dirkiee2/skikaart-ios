@@ -478,7 +478,7 @@ public final class TrackRecorder: NSObject {
 
     private static let permissionMessage = "Geen opname. Geef Skikaart toegang tot je locatie in Instellingen."
 
-    private var canRecord: Bool {
+    var canRecord: Bool {
         manager.authorizationStatus == .authorizedAlways || manager.authorizationStatus == .authorizedWhenInUse
     }
 

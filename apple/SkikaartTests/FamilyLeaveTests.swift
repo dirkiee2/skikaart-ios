@@ -209,14 +209,15 @@ struct FamilyLeaveTests {
 
         let point = TrackPoint(t: 0, lon: 10.29, lat: 46.97, alt: 2300, speed: 5, acc: 8)
         model.handleTrackedPoint(point)
-        try await Task.sleep(for: .milliseconds(300))
+        await model.sendTask?.value
         #expect(FamilyStubRegistry.shared.count("POST position") == 0)
 
         model.setShareLocation(true)
         model.handleTrackedPoint(point)
-        try await Task.sleep(for: .milliseconds(300))
+        await model.sendTask?.value
         #expect(FamilyStubRegistry.shared.count("POST position") == 1)
 
+        await model.preferenceSave?.value
         // Na een herstart blijft de bewuste keuze voor dit lidmaatschap gelden.
         let restarted = FamilyModel(files: files, client: client)
         await restarted.loadInitialState()
@@ -225,7 +226,7 @@ struct FamilyLeaveTests {
 
         // Uitzetten wordt ook onthouden.
         restarted.setShareLocation(false)
-        try await Task.sleep(for: .milliseconds(200))
+        await restarted.preferenceSave?.value
         let again = FamilyModel(files: files, client: client)
         await again.loadInitialState()
         again.setSceneActive(false)
@@ -319,7 +320,7 @@ extension FamilyLeaveTests {
         model.setShareLocation(true)
         let point = TrackPoint(t: Date().timeIntervalSince1970 * 1000, lon: 12, lat: 47, alt: nil, speed: nil, acc: 8)
         model.handleTrackedPoint(point)
-        try await Task.sleep(for: .milliseconds(300))
+        await model.sendTask?.value
         #expect(model.deliveryFailed)
         #expect(model.lastDelivery == nil)
         model.setShareLocation(false)

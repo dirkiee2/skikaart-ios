@@ -80,7 +80,13 @@ jobs:
               exit 1
             }
           WATCH=$(find build-native/Build/Products -path '*/Skikaart.app/Watch/SkikaartWatch.app' -type d | head -1)
-          test -n "$WATCH"
+          if [ -z "$WATCH" ]; then
+            # Xcode kan de gekoppelde Watch bij iOS-simulatortests los installeren.
+            xcodebuild build -project apple/Skikaart.xcodeproj -scheme SkikaartWatch \
+              -destination 'generic/platform=watchOS Simulator' -derivedDataPath build-native | tail -n 50
+            WATCH=build-native/Build/Products/Debug-watchsimulator/SkikaartWatch.app
+          fi
+          echo "Watch-product $WATCH"
           test -f "$WATCH/PrivacyInfo.xcprivacy"
           test "$(plutil -extract WKCompanionAppBundleIdentifier raw "$WATCH/Info.plist")" = nl.skikaart.app
           echo "Watch-app en koppeling met iPhone aanwezig"

@@ -85,7 +85,7 @@ extension AppModel {
             guard UIApplication.shared.applicationState == .active, track.foreground, !track.isStarting, track.interruptedSession == nil else {
                 return watchDay(message: "Open Skikaart op je iPhone om te starten of te hervatten.")
             }
-            guard await startSkiDay(askNotifications: false) == .started else {
+            guard track.canRecord, await startSkiDay(askNotifications: false) == .started else {
                 return watchDay(message: "Controleer je iPhone en geef locatietoegang om te starten.")
             }
         case .stop:
