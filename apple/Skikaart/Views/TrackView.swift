@@ -78,7 +78,7 @@ struct TrackView: View {
                 .disabled(recorder.isStarting)
                 .accessibilityIdentifier("track.startButton")
                 .alert(
-                    "Locatie voor Mijn skidag",
+                    "Mijn skidag",
                     isPresented: Binding(
                         get: { recorder.startAlertMessage != nil },
                         set: { if !$0 { recorder.clearAlert() } }
@@ -166,7 +166,7 @@ struct TrackView: View {
                 Text("Vandaag")
             } footer: {
                 if recorder.livePoints.count >= 2 && !liveStats.hasSkiActivity {
-                    Text("Je afstand, snelheid en spoor worden direct bijgehouden. Afdalingen en liften komen erbij zodra je minstens 30 m daalt of 40 m stijgt.")
+                    Text("Je cijfers worden om de paar seconden bijgewerkt. Afdalingen en liften komen erbij zodra je minstens 30 m daalt of 40 m stijgt.")
                 }
             }
 

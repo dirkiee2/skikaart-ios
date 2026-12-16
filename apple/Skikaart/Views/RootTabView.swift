@@ -92,6 +92,11 @@ struct RootTabView: View {
         .onChange(of: scenePhase) { _, phase in
             let active = (phase == .active)
             model.family.setSceneActive(active)
+            model.track.setForeground(active)
+            if active && model.track.isRecording {
+                model.syncTrackOverlay()
+                model.scheduleTrackMatching()
+            }
             if active {
                 if !model.track.isRecording {
                     model.liveActivity.cleanupOrphanedActivitiesIfIdle()

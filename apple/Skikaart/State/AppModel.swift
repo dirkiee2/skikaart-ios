@@ -1910,6 +1910,7 @@ public final class AppModel {
     }
 
     public func stopSkiDay() {
+        track.prepareToStop()
         let finalState = makeLiveActivityState(isRecording: false)
         let areaName = activeArea?.n ?? resolvedTrackAreaName()
         let date = TrackAnalyzer.todayDateString()
@@ -1920,6 +1921,10 @@ public final class AppModel {
     }
 
     private func handleTrackStatsChanged() {
+        if track.isRecording && !track.foreground {
+            syncLiveActivityAndWidget(force: false)
+            return
+        }
         if showTrackOnMap || track.isRecording {
             if viewingTrackDate == nil || viewingTrackDate == TrackAnalyzer.todayDateString() || track.isRecording {
                 syncTrackOverlay()
@@ -1983,9 +1988,15 @@ public final class AppModel {
             return nil
         }
 
+        if !summary.failedFiles.isEmpty && summary.importedDates.isEmpty {
+            importErrorMessage = track.isRecording
+                ? "Stop eerst je opname en probeer de import opnieuw."
+                : "Kon de skidag niet veilig bewaren. Controleer het bestand en de vrije opslagruimte."
+            return
+        }
         var message = summary.headlineMessage
-        if !parseOutcome.failed.isEmpty {
-            let count = parseOutcome.failed.count
+        if !parseOutcome.failed.isEmpty || !summary.failedFiles.isEmpty {
+            let count = parseOutcome.failed.count + summary.failedFiles.count
             message += count == 1 ? " (1 bestand overgeslagen)" : " (\(count) bestanden overgeslagen)"
         }
         importBannerMessage = message

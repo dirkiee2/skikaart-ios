@@ -7,6 +7,7 @@ public enum TrackStartOutcome: Sendable, Equatable {
     case started
     case alreadyStarting
     case noPermission
+    case unavailableStorage
 }
 
 /// Neemt een skidag op via CoreLocation (inclusief achtergrondopname in je zak) en bewaart per dag in `Documents/skikaart/days/`.
@@ -30,7 +31,7 @@ public final class TrackRecorder: NSObject {
     public private(set) var daySummaries: [String: TrackDaySummary] = [:]
     public private(set) var points: [TrackPoint] = []
     public private(set) var stats: DayStats = TrackAnalyzer.analyzeDay([])
-    public private(set) var trackGeoJSON: String = MapSourcesSnapshot.emptyGeoJSON
+    public var trackGeoJSON: String { TrackAnalyzer.geoJSON(for: stats.points) }
     public private(set) var startAlertMessage: String?
 
     /// Live statistieken van vandaag (blijven actueel tijdens opnemen, ook als de gebruiker een eerdere dag bekijkt).
@@ -48,6 +49,15 @@ public final class TrackRecorder: NSObject {
     private var backgroundSession: CLBackgroundActivitySession?
     private var recordingAreaId: String?
     private var saveQueue: Task<Void, Never>?
+    private var cadence = TrackUpdateCadence()
+    private var analysisID = UUID()
+    private var finalRefresh: Task<Void, Never>?
+    private var analyzedCount = 0
+    private(set) var foreground = true
+    private var isImporting = false
+    private var isDeleting = false
+    private static let saveWarning = "Je spoor is nog niet volledig opgeslagen. Controleer de vrije opslagruimte."
+
 
     public init(files: FileStore = .shared) {
         self.files = files
@@ -60,6 +70,8 @@ public final class TrackRecorder: NSObject {
     }
 
     public func loadInitialState() async {
+        do { try await files.recoverTrackBlocks() }
+        catch { storageWarning = "Een deel van je opname kon niet worden hersteld. De bestanden blijven bewaard." }
         let index = ((await files.readJSON("days-index.json", as: [String].self)) ?? []).sorted(by: >)
         days = index
 
@@ -117,8 +129,9 @@ public final class TrackRecorder: NSObject {
     }
 
     public func loadDay(_ date: String) async {
+        if !isRecording { await saveQueue?.value }
         let today = TrackAnalyzer.todayDateString()
-        if date == today && isRecording && !livePoints.isEmpty {
+        if date == today && isRecording {
             if selectedDate == date {
                 selectedDayAreaId = liveAreaId ?? recordingAreaId
                 selectedDayLocationName = liveLocationName
@@ -129,6 +142,7 @@ public final class TrackRecorder: NSObject {
             return
         }
         let dayFile: DayFile? = await files.readJSON("days/\(date).json", as: DayFile.self)
+        if date == today && isRecording { return }
         let loaded = dayFile?.points ?? []
         let analyzed = TrackAnalyzer.analyzeDay(loaded)
         if !loaded.isEmpty {
@@ -153,7 +167,6 @@ public final class TrackRecorder: NSObject {
             selectedDaySource = dayFile?.source
             points = loaded
             stats = analyzed
-            trackGeoJSON = TrackAnalyzer.geoJSON(for: analyzed.points)
             onStatsChanged?()
         }
     }
@@ -203,6 +216,12 @@ public final class TrackRecorder: NSObject {
         _ imported: [ImportedSkiDay],
         resolveAreaId: (@MainActor (TrackPoint) async -> String?)? = nil
     ) async -> TrackImportSummary {
+        guard !isRecording, !isStarting, !isDeleting, !isImporting else {
+            return TrackImportSummary(importedDates: [], addedDays: 0, mergedDays: 0, duplicateDays: 0,
+                                      failedFiles: ["Stop de opname of wacht tot de lopende bewerking is voltooid."])
+        }
+        isImporting = true
+        defer { isImporting = false }
         guard !imported.isEmpty else {
             return TrackImportSummary(importedDates: [], addedDays: 0, mergedDays: 0, duplicateDays: 0, failedFiles: [])
         }
@@ -225,6 +244,7 @@ public final class TrackRecorder: NSObject {
 
         var index = (await files.readJSON("days-index.json", as: [String].self)) ?? []
         var importedDates: [String] = []
+        var failures: [String] = []
         var addedDays = 0
         var mergedDays = 0
         var duplicateDays = 0
@@ -233,6 +253,8 @@ public final class TrackRecorder: NSObject {
         for date in groupedByDate.keys.sorted() {
             guard let bundle = groupedByDate[date] else { continue }
             let relPath = "days/\(date).json"
+            do { try await files.prepareRecording(date: date) }
+            catch { failures.append(date); continue }
             let existingFile = await files.readJSON(relPath, as: DayFile.self)
 
             let merged = TrackAnalyzer.mergePoints(existingFile?.points ?? [], with: bundle.points)
@@ -254,7 +276,6 @@ public final class TrackRecorder: NSObject {
                 || (resolvedLocationName != existingFile?.locationName)
 
             if existingFile != nil && merged.addedCount == 0 {
-                duplicateDays += 1
                 if metadataChanged {
                     let updated = DayFile(
                         date: date,
@@ -263,14 +284,11 @@ public final class TrackRecorder: NSObject {
                         source: resolvedSource,
                         points: merged.points
                     )
-                    try? await files.writeJSON(updated, to: relPath)
+                    do { try await files.writeJSON(updated, to: relPath) }
+                    catch { failures.append(date); continue }
                 }
+                duplicateDays += 1
             } else {
-                if existingFile == nil {
-                    addedDays += 1
-                } else {
-                    mergedDays += 1
-                }
                 let dayFile = DayFile(
                     date: date,
                     areaId: resolvedAreaId,
@@ -278,7 +296,9 @@ public final class TrackRecorder: NSObject {
                     source: resolvedSource,
                     points: merged.points
                 )
-                try? await files.writeJSON(dayFile, to: relPath)
+                do { try await files.writeJSON(dayFile, to: relPath) }
+                catch { failures.append(date); continue }
+                if existingFile == nil { addedDays += 1 } else { mergedDays += 1 }
             }
 
             if !index.contains(date) {
@@ -308,13 +328,13 @@ public final class TrackRecorder: NSObject {
                 selectedDaySource = resolvedSource
                 points = merged.points
                 stats = analyzed
-                trackGeoJSON = TrackAnalyzer.geoJSON(for: analyzed.points)
                 onStatsChanged?()
             }
         }
 
         let sortedIndex = Array(Set(index)).sorted(by: >)
-        try? await files.writeJSON(sortedIndex, to: "days-index.json")
+        do { try await files.writeJSON(sortedIndex, to: "days-index.json") }
+        catch { storageWarning = "Kon de lijst met geïmporteerde dagen niet opslaan." }
         days = sortedIndex
 
         return TrackImportSummary(
@@ -322,7 +342,7 @@ public final class TrackRecorder: NSObject {
             addedDays: addedDays,
             mergedDays: mergedDays,
             duplicateDays: duplicateDays,
-            failedFiles: []
+            failedFiles: failures
         )
     }
 
@@ -351,9 +371,12 @@ public final class TrackRecorder: NSObject {
     /// Verwijdert een opgeslagen skidag (handig om bijv. een testrondje op te ruimen).
     public func deleteDay(_ date: String) async {
         let today = TrackAnalyzer.todayDateString()
-        guard !(isRecording && date == today) else { return }
+        guard !(isRecording && date == today), !isStarting, !isDeleting, !isImporting else { return }
+        isDeleting = true
+        defer { isDeleting = false }
 
         await saveQueue?.value
+        await files.delete("days/\(date).pending")
         await files.delete("days/\(date).json")
         var index = (await files.readJSON("days-index.json", as: [String].self)) ?? []
         index.removeAll { $0 == date }
@@ -362,6 +385,7 @@ public final class TrackRecorder: NSObject {
         days = index.sorted(by: >)
         daySummaries.removeValue(forKey: date)
         if date == today {
+            discardInterruption()
             livePoints = []
             liveStats = TrackAnalyzer.analyzeDay([])
             liveAreaId = nil
@@ -384,7 +408,7 @@ public final class TrackRecorder: NSObject {
 
     @discardableResult
     public func start(areaId: String?, askNotifications: Bool = true) async -> TrackStartOutcome {
-        guard !isStarting, !isRecording else { return .alreadyStarting }
+        guard !isStarting, !isRecording, !isImporting, !isDeleting else { return .alreadyStarting }
         isStarting = true
         defer { isStarting = false }
         startAlertMessage = nil
@@ -401,6 +425,11 @@ public final class TrackRecorder: NSObject {
 
         await saveQueue?.value
         let today = TrackAnalyzer.todayDateString()
+        do { try await files.prepareRecording(date: today) }
+        catch {
+            startAlertMessage = "De eerdere opname kon niet worden geopend. Het bestand is behouden. Controleer de vrije opslagruimte."
+            return .unavailableStorage
+        }
         selectedDate = today
         await loadDay(today)
         guard canRecord else {
@@ -422,6 +451,8 @@ public final class TrackRecorder: NSObject {
             await files.delete("tracking.json")
             return .noPermission
         }
+        cadence = TrackUpdateCadence()
+        analyzedCount = livePoints.count
         startedAt = now
         latestFix = nil
         interruptedSession = nil
@@ -467,6 +498,24 @@ public final class TrackRecorder: NSObject {
     }
 
     public func stop() {
+        if let startedAt {
+            let date = TrackAnalyzer.todayDateString(startedAt)
+            finishStats(date: date)
+            let previous = saveQueue
+            let snapshot = livePoints
+            let area = recordingAreaId ?? liveAreaId
+            saveQueue = Task { [files] in
+                await previous?.value
+                do {
+                    if self.storageWarning == Self.saveWarning {
+                        // Herstel ook een eerder mislukt blok vanuit de volledige opname in het geheugen.
+                        try await files.restoreTrackSnapshot(date: date, areaId: area, samples: snapshot)
+                        self.storageWarning = nil
+                    }
+                    try await files.commitTrackBlock(date: date)
+                } catch { self.storageWarning = Self.saveWarning }
+            }
+        }
         manager.stopUpdatingLocation()
         manager.allowsBackgroundLocationUpdates = false
         manager.showsBackgroundLocationIndicator = false
@@ -507,9 +556,83 @@ public final class TrackRecorder: NSObject {
         TrackAnalyzer.bounds(for: segment, in: stats.points)
     }
 
+    func setForeground(_ active: Bool) {
+        foreground = active
+        finalRefresh?.cancel()
+        finalRefresh = nil
+        if active, isRecording, let startedAt {
+            finishStats(date: TrackAnalyzer.todayDateString(startedAt))
+        }
+    }
+
+    func prepareToStop() {
+        if let startedAt { finishStats(date: TrackAnalyzer.todayDateString(startedAt)) }
+    }
+
+    private func finishStats(date: String) {
+        finalRefresh?.cancel()
+        finalRefresh = nil
+        analysisID = UUID()
+        guard analyzedCount != livePoints.count else { return }
+        publish(TrackAnalyzer.analyzeDay(livePoints), count: livePoints.count, date: date)
+    }
+
+    private func publish(_ result: DayStats, count: Int, date: String) {
+        analyzedCount = count
+        liveStats = result
+        daySummaries[date] = TrackDaySummary(date: date, areaId: liveAreaId ?? recordingAreaId,
+            locationName: liveLocationName, source: liveSource, stats: result)
+        if selectedDate == date {
+            points = count == livePoints.count ? livePoints : Array(livePoints.prefix(count))
+            stats = result
+        }
+        onStatsChanged?()
+    }
+
+    private func record(_ newPoints: [TrackPoint], now: Date, date: String) {
+        guard let newest = newPoints.last else { return }
+        latestFix = Date(timeIntervalSince1970: newest.t / 1000)
+        livePoints.append(contentsOf: newPoints)
+        if !days.contains(date) { days = (days + [date]).sorted(by: >) }
+        let area = recordingAreaId ?? liveAreaId
+        let previous = saveQueue
+        saveQueue = Task { [files] in
+            await previous?.value
+            do {
+                try await files.saveTrackBlock(date: date, areaId: area, samples: newPoints)
+            } catch { self.storageWarning = Self.saveWarning }
+        }
+        if now.timeIntervalSince1970 - newest.t / 1000 < 30 { onRecordedPoint?(newest) }
+        guard cadence.shouldUpdate(at: now, foreground: foreground) else {
+            // Toon ook het laatste punt als de skiër stilstaat en Core Location niets meer aanlevert.
+            if foreground, finalRefresh == nil {
+                finalRefresh = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                    guard let self, self.isRecording else { return }
+                    self.finalRefresh = nil
+                    self.analyzeSnapshot(date: date)
+                }
+            }
+            return
+        }
+        finalRefresh?.cancel()
+        finalRefresh = nil
+        analyzeSnapshot(date: date)
+    }
+
+    private func analyzeSnapshot(date: String) {
+        let token = UUID()
+        analysisID = token
+        let snapshot = livePoints
+        Task { [weak self] in
+            let result = await Task.detached(priority: .utility) { TrackAnalyzer.analyzeDay(snapshot) }.value
+            guard let self, self.analysisID == token, self.isRecording else { return }
+            self.publish(result, count: snapshot.count, date: date)
+        }
+    }
+
     private func recomputeStats() {
         stats = TrackAnalyzer.analyzeDay(points)
-        trackGeoJSON = TrackAnalyzer.geoJSON(for: stats.points)
         if selectedDate == TrackAnalyzer.todayDateString() {
             livePoints = points
             liveStats = stats
@@ -548,70 +671,12 @@ extension TrackRecorder: CLLocationManagerDelegate {
             guard let self, self.isRecording, let startedAt = self.startedAt else { return }
             guard Calendar.current.isDateInToday(startedAt) else {
                 self.startAlertMessage = "De skidag is afgelopen. Start een nieuwe opname voor vandaag."
-                self.onForcedStop?()
+                if let stop = self.onForcedStop { stop() } else { self.stop() }
                 return
             }
             let now = Date()
             let newPoints = Self.acceptedSamples(samples, since: startedAt, after: self.livePoints.last, now: now)
-            guard let newest = newPoints.last else { return }
-            let today = TrackAnalyzer.todayDateString()
-            self.latestFix = Date(timeIntervalSince1970: newest.t / 1000)
-            self.livePoints.append(contentsOf: newPoints)
-            self.liveStats = TrackAnalyzer.analyzeDay(self.livePoints)
-            self.daySummaries[today] = TrackDaySummary(
-                date: today,
-                areaId: self.liveAreaId ?? self.recordingAreaId,
-                locationName: self.liveLocationName,
-                source: self.liveSource,
-                stats: self.liveStats
-            )
-            if !self.days.contains(today) {
-                self.days = (self.days + [today]).sorted(by: >)
-            }
-            if self.selectedDate == today {
-                self.points = self.livePoints
-                self.stats = self.liveStats
-                self.trackGeoJSON = TrackAnalyzer.geoJSON(for: self.stats.points)
-            }
-            self.onStatsChanged?()
-            if now.timeIntervalSince1970 - newest.t / 1000 < 30 {
-                self.onRecordedPoint?(newest)
-            }
-            let areaId = self.recordingAreaId ?? self.liveAreaId
-            let prev = self.saveQueue
-            self.saveQueue = Task { [files = self.files] in
-                await prev?.value
-                let relPath = "days/\(today).json"
-                let existing = await files.readJSON(relPath, as: DayFile.self)
-                if existing == nil, await files.exists(relPath) {
-                    self.storageWarning = "Kon het eerdere spoor niet lezen. Je bestaande bestand is behouden."
-                    return
-                }
-                var day = existing ?? DayFile(date: today, areaId: areaId, points: [])
-                if day.areaId == nil, let areaId {
-                    day.areaId = areaId
-                }
-                day.points.append(contentsOf: newPoints)
-                do {
-                    try await files.writeJSON(day, to: relPath)
-                } catch {
-                    self.storageWarning = "Je spoor is niet volledig opgeslagen. Controleer de vrije opslagruimte."
-                    return
-                }
-                var index = (await files.readJSON("days-index.json", as: [String].self)) ?? []
-                if !index.contains(today) {
-                    index.append(today)
-                    do {
-                        try await files.writeJSON(index, to: "days-index.json")
-                    } catch {
-                        self.storageWarning = "Deze skidag ontbreekt mogelijk in je geschiedenis."
-                    }
-                    let sorted = index.sorted(by: >)
-                    await MainActor.run { [weak self] in
-                        self?.days = sorted
-                    }
-                }
-            }
+            self.record(newPoints, now: now, date: TrackAnalyzer.todayDateString(startedAt))
         }
     }
 
@@ -621,6 +686,8 @@ extension TrackRecorder: CLLocationManagerDelegate {
         let latest = now.timeIntervalSince1970 * 1000 + 1000
         return samples.filter { point in
             guard point.t >= earliest, point.t <= latest,
+                  (-180...180).contains(point.lon), (-90...90).contains(point.lat),
+                  point.alt?.isFinite != false, point.speed?.isFinite != false,
                   let accuracy = point.acc, (0...65).contains(accuracy) else { return false }
             if let prev = previous {
                 let elapsed = (point.t - prev.t) / 1000
