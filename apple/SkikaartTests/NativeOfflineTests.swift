@@ -23,8 +23,8 @@ struct NativeOfflineTests {
 
         // Alleen loopback. Een willekeurige poort voorkomt dat de tegels al in de cache zitten.
         let parameters = NWParameters.tcp
-        parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
-        let listener = try NWListener(using: parameters)
+        parameters.requiredInterfaceType = .loopback
+        let listener = try NWListener(using: parameters, on: .any)
         defer { listener.cancel() }
         let requests = TileRequests()
         let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAIAAADTED8xAAAA1UlEQVR4nO3BMQEAAADCoPVP7WULoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAGwEtAAHMpTgHAAAAAElFTkSuQmCC"))
@@ -41,11 +41,27 @@ struct NativeOfflineTests {
                 connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
             }
         }
-        listener.start(queue: queue)
-        for _ in 0..<100 where listener.port == nil {
-            try await Task.sleep(for: .milliseconds(20))
+        // Vóór .ready kan NWListener al een niet-nil poort met waarde nul geven.
+        let (ready, signal) = AsyncStream<Bool>.makeStream()
+        listener.stateUpdateHandler = { state in
+            switch state {
+            case .ready: signal.yield(true)
+            case .failed, .cancelled: signal.yield(false)
+            default: return
+            }
+            signal.finish()
         }
+        listener.start(queue: queue)
+        let timeout = Task {
+            try await Task.sleep(for: .seconds(5))
+            signal.finish()
+        }
+        defer { timeout.cancel() }
+        var events = ready.makeAsyncIterator()
+        let started = await events.next()
+        try #require(started == true)
         let port = try #require(listener.port?.rawValue)
+        try #require(port > 0)
         let style = #"{"version":8,"sources":{"terrain":{"type":"raster","tileSize":256,"tiles":["http://127.0.0.1:\#(port)/{z}/{x}/{y}.png"]}},"layers":[{"id":"terrain","type":"raster","source":"terrain"}]}"#
         let store = OfflineStore(files: files)
         let id = UUID().uuidString
