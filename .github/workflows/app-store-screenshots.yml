@@ -4,6 +4,11 @@ name: App Store-schermafbeeldingen
 # Handmatig starten (na merge naar main), of automatisch op een releasebranch als deze workflow of het script verandert.
 on:
   workflow_dispatch:
+    inputs:
+      zillertal:
+        description: Maak de Nederlandse reeks in Zillertal Arena
+        type: boolean
+        default: false
   push:
     branches: ["claude/**", "release/**"]
     paths:
@@ -22,6 +27,7 @@ jobs:
     env:
       SIM_DEVICE_NAME: iPhone 17 Pro Max
       EXPECT_SIZE: 1320x2868
+      ZILLERTAL: ${{ inputs.zillertal }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
