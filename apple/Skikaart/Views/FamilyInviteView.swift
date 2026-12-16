@@ -32,7 +32,7 @@ struct FamilyInviteView: View {
                             .accessibilityLabel("Uitnodigingscode voor Skikaart")
                     }
                     Text(code)
-                        .font(.largeTitle.bold().monospaced())
+                        .font(code.count > 7 ? .title3.bold().monospaced() : .largeTitle.bold().monospaced())
                         .textSelection(.enabled)
                     Text("Scan met de camera van een andere iPhone waarop Skikaart staat. Of vul deze code in bij Familie.")
                     Text("Iedereen met de code kan meedoen. Laat hem alleen aan je groep zien.")

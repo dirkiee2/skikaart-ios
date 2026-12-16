@@ -57,8 +57,8 @@ public final class FamilyModel {
     }
 
     public var inviteShareText: String? {
-        guard let creds else { return nil }
-        return "Doe mee met onze familiegroep in de Skikaart (code \(creds.code)). Met de iPhone-app: tik op Familie en vul de code in. Of open: \(AppConstants.webBase.absoluteString)#familie=\(creds.code)"
+        guard let code = state?.inviteCode else { return nil }
+        return "Doe mee met onze familiegroep in de Skikaart (code \(code)). Met de iPhone-app: tik op Familie en vul de code in. Of open: \(AppConstants.webBase.absoluteString)#familie=\(code)"
     }
 
     public func loadInitialState() async {
@@ -88,12 +88,16 @@ public final class FamilyModel {
         }
     }
 
+    private var refreshID = UUID()
+
     public func refresh() async {
         guard let creds, !isLeaving else { return }
+        let requestID = UUID()
+        refreshID = requestID
         do {
             let fresh = try await client.getState(creds: creds)
             // Een laat antwoord voor een inmiddels vertrokken lid mag de cache niet herstellen.
-            guard self.creds == creds, !isLeaving else { return }
+            guard requestID == refreshID, self.creds == creds, !isLeaving else { return }
             lastRefresh = Date()
             state = fresh
             errorMessage = nil
@@ -101,7 +105,7 @@ public final class FamilyModel {
             rebuildMapOverlay()
             try? await files.writeJSON(fresh, to: "family-state.json")
         } catch {
-            guard self.creds == creds, !isLeaving, !Task.isCancelled else { return }
+            guard requestID == refreshID, self.creds == creds, !isLeaving, !Task.isCancelled else { return }
             rebuildMapOverlay()
             handleError(error)
         }
@@ -198,6 +202,40 @@ public final class FamilyModel {
 
     public func dismissLeaveError() {
         leaveErrorMessage = nil
+    }
+
+    enum GroupAction {
+        case respond(String, Bool)
+        case quick(FamilyQuickKind?)
+        case rotate
+    }
+
+    private(set) var updatingGroup = false
+    var actionError: String?
+
+    func perform(_ action: GroupAction) async {
+        guard let creds, !isLeaving, !updatingGroup else { return }
+        actionError = nil
+        updatingGroup = true
+        defer { updatingGroup = false }
+        do {
+            switch action {
+            case let .respond(id, coming):
+                try await client.respond(creds: creds, meetingId: id, coming: coming)
+            case let .quick(kind):
+                try await client.quick(creds: creds, kind: kind)
+            case .rotate:
+                try await client.rotateInvite(creds: creds)
+            }
+            guard self.creds == creds else { return }
+            await refresh()
+        } catch {
+            guard self.creds == creds, !isLeaving else { return }
+            if let e = error as? FamilyError, [401, 403, 404, 409].contains(e.status) {
+                await refresh()
+            }
+            actionError = error.localizedDescription
+        }
     }
 
     public func setShareLocation(_ enabled: Bool) {
@@ -387,6 +425,7 @@ public final class FamilyModel {
         pollTask?.cancel()
         pollTask = nil
         creds = nil
+        actionError = nil
         state = nil
         shareLocation = false
         endPositionSession()
@@ -412,10 +451,12 @@ public final class FamilyModel {
             guard let pos = Self.visiblePosition(m.pos) else { continue }
             let stale = (now - pos.ts) >= 3 * 60_000
             if !stale { activeCount += 1 }
+            let age = FamilyClient.ago(tsMs: pos.ts, nowMs: now)
+            let label = stale ? "\(m.name) · oud · \(age)" : "\(m.name) · \(age)"
             features.append([
                 "type": "Feature",
                 "geometry": ["type": "Point", "coordinates": [pos.lon, pos.lat]],
-                "properties": ["name": "\(m.name) · \(FamilyClient.ago(tsMs: pos.ts, nowMs: now))", "color": m.color, "stale": stale],
+                "properties": ["name": label, "color": m.color, "stale": stale],
             ])
         }
         if let meet = st.meet, meet.isToday {

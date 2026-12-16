@@ -9,6 +9,11 @@ on:
   pull_request:
     paths-ignore: ["**.md"]
   workflow_dispatch:
+    inputs:
+      swift_only:
+        description: Alleen de basiscontroles en Swift-tests uitvoeren
+        type: boolean
+        default: false
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -70,22 +75,26 @@ jobs:
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -derivedDataPath build-native | tail -n 120
       - name: SwiftUI-app bouwen voor simulator
+        if: ${{ !inputs.swift_only }}
         run: |
           set -o pipefail
           xcodebuild build -project apple/Skikaart.xcodeproj -scheme Skikaart \
             -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build-native ARCHS=arm64 ONLY_ACTIVE_ARCH=YES | tail -n 80
       - name: Privacymanifesten aanwezig
+        if: ${{ !inputs.swift_only }}
         run: |
           APP=build-native/Build/Products/Release-iphonesimulator/Skikaart.app
           test -f "$APP/PrivacyInfo.xcprivacy" && test -f "$APP/PlugIns/SkikaartWidgetExtension.appex/PrivacyInfo.xcprivacy"
           plutil -lint "$APP/PrivacyInfo.xcprivacy" "$APP/PlugIns/SkikaartWidgetExtension.appex/PrivacyInfo.xcprivacy"
       - name: Simulator-schermafdrukken (licht & donker)
+        if: ${{ !inputs.swift_only }}
         run: bash scripts/simulator-native-screens.sh build-native/Build/Products/Release-iphonesimulator/Skikaart.app shots-native
       - name: Interactieve XCUITests op simulator
+        if: ${{ !inputs.swift_only }}
         run: bash scripts/simulator-native-ui-tests.sh ui-test-results "" light build-native
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && !inputs.swift_only
         with:
           name: Schermafdrukken-native
           path: |

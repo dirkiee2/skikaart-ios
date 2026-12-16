@@ -326,3 +326,37 @@ extension FamilyLeaveTests {
         #expect(!model.deliveryFailed)
     }
 }
+
+extension FamilyLeaveTests {
+    @Test func invitationAndMeetingResponse() async throws {
+        let json = ##"""
+        {"group":{"code":"ABC-DEF","name":"Testgroep"},"you":"m1","adminId":"m1","invitation":"ABC-DEF-234-567",
+         "members":[{"id":"m1","name":"Anna","color":"#e4572e","quick":{"kind":"lift","ts":100000}}],
+         "meet":{"meetingId":"lunch","coming":["m1"],"name":"Hut","lon":12,"lat":47,"time":"12:30","ts":100000,"by":"m1"},"plan":[]}
+        """##
+        let state = try JSONDecoder().decode(FamilyState.self, from: Data(json.utf8))
+        #expect(state.isAdmin)
+        #expect(state.inviteCode == FamilyClient.normalizeCode("abcdef 234567"))
+        #expect(state.meet?.coming == ["m1"])
+        let message = try #require(state.members.first?.quick)
+        #expect(message.visible(at: Date(timeIntervalSince1970: 101)) == .lift)
+        #expect(message.visible(at: Date(timeIntervalSince1970: 1900)) == nil)
+        let model = try await memberModel(["GET state": .json(200, json), "POST invitation": .json(200, "{}")])
+        await model.perform(.rotate)
+        #expect(model.inviteShareText?.contains("ABC-DEF-234-567") == true)
+        #expect(FamilyStubRegistry.shared.count("POST invitation") == 1)
+    }
+
+    @Test func quickWithoutSharingOrPosition() async throws {
+        let model = try await memberModel(["PUT quick": .json(200, "{}"), "PUT respond": .json(409, #"{"error":"Gewijzigd"}"#)])
+        await model.perform(.quick(.lunch))
+        await model.perform(.quick(nil))
+        #expect(FamilyStubRegistry.shared.count("PUT quick") == 2)
+        #expect(FamilyStubRegistry.shared.count("POST position") == 0)
+        #expect(FamilyStubRegistry.shared.count("POST share") == 0)
+        #expect(!model.shareLocation)
+        await model.perform(.respond("oud", true))
+        #expect(model.actionError == "Gewijzigd")
+        #expect(model.creds != nil)
+    }
+}

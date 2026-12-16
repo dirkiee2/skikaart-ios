@@ -7,6 +7,7 @@ struct FamilyView: View {
     @Bindable var model: AppModel
     let initialInviteCode: String?
 
+    @State private var confirmRotation = false
     @State private var showInvitation = false
     @State private var memberName = ""
     @State private var joinCode = ""
@@ -43,8 +44,14 @@ struct FamilyView: View {
             }
         }
         .sheet(isPresented: $showInvitation) {
-            if let code = fam.creds?.code { FamilyInviteView(code: code) }
+            if let code = fam.state?.inviteCode { FamilyInviteView(code: code) }
         }
+        .alert("Groep niet bijgewerkt", isPresented: Binding(
+            get: { fam.actionError != nil },
+            set: { if !$0 { fam.actionError = nil } }
+        )) {
+            Button("Sluiten", role: .cancel) {}
+        } message: { Text(fam.actionError ?? "") }
         .refreshable { await fam.refresh() }
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
@@ -172,6 +179,9 @@ struct FamilyView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     if meet.isToday {
+                        if let id = meet.meetingId {
+                            attendance(st, id: id, coming: meet.coming ?? [])
+                        }
                         Button {
                             model.focusMapPoint(lon: meet.lon, lat: meet.lat, zoom: 15)
                         } label: {
@@ -206,6 +216,8 @@ struct FamilyView: View {
                     .foregroundStyle(.secondary)
             }
         }
+
+        if st.adminId != nil { quickMessages(st) }
 
         Section {
             Toggle(
@@ -253,6 +265,9 @@ struct FamilyView: View {
                             Text("\(m.name)\(isYou ? " (jij)" : "")")
                                 .font(.body.weight(.medium))
                                 .foregroundStyle(.primary)
+                            if st.adminId == m.id {
+                                Text("Beheerder").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            }
                             Text(memberSubtitle(m, isYou: isYou))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -268,12 +283,12 @@ struct FamilyView: View {
                 .accessibilityIdentifier("family.member.\(m.id)")
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     if !isYou {
-                        Button(role: .destructive) {
-                            memberToRemove = m
-                        } label: {
-                            Label("Verwijder", systemImage: "person.fill.xmark")
+                        if st.isAdmin {
+                            Button(role: .destructive) { memberToRemove = m } label: {
+                                Label("Verwijder", systemImage: "person.fill.xmark")
+                            }
+                            .accessibilityIdentifier("family.member.remove")
                         }
-                        .accessibilityIdentifier("family.member.remove")
                         Button {
                             report(m)
                         } label: {
@@ -289,10 +304,10 @@ struct FamilyView: View {
                         } label: {
                             Label("Meld ongewenst gedrag", systemImage: "exclamationmark.bubble")
                         }
-                        Button(role: .destructive) {
-                            memberToRemove = m
-                        } label: {
-                            Label("Verwijder uit groep", systemImage: "person.fill.xmark")
+                        if st.isAdmin {
+                            Button(role: .destructive) { memberToRemove = m } label: {
+                                Label("Verwijder uit groep", systemImage: "person.fill.xmark")
+                            }
                         }
                     }
                 }
@@ -309,7 +324,7 @@ struct FamilyView: View {
                     }
                     Button("Annuleer", role: .cancel) {}
                 } message: {
-                    Text("Naam, positie, ontmoetingspunten, planning en berichten van \(m.name) worden van de server gewist.")
+                    Text("Naam, positie, ontmoetingspunten, planning en berichten van \(m.name) worden van de server gewist. De uitnodigingscode verandert automatisch.")
                 }
             }
         } header: {
@@ -320,7 +335,7 @@ struct FamilyView: View {
             } else {
                 Text("Opgeslagen gegevens. Wacht op verbinding om te verversen.")
             }
-            Text("Veeg een lid naar links om ongewenst gedrag te melden of iemand uit de groep te verwijderen.")
+            Text("Veeg een lid naar links om ongewenst gedrag te melden. De beheerder kan ook leden verwijderen.")
         }
 
         Section("Dagplanning") {
@@ -374,8 +389,22 @@ struct FamilyView: View {
         }
 
         Section {
-            LabeledContent("Groepscode", value: st.group.code)
-                .font(.body.monospaced())
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Uitnodigingscode").font(.subheadline).foregroundStyle(.secondary)
+                Text(st.inviteCode).font(.headline.monospaced()).textSelection(.enabled)
+            }
+            if st.isAdmin {
+                Button("Nieuwe code maken", systemImage: "arrow.triangle.2.circlepath") { confirmRotation = true }
+                    .disabled(fam.updatingGroup)
+                    .confirmationDialog("Uitnodigingscode vernieuwen?", isPresented: $confirmRotation, titleVisibility: .visible) {
+                        Button("Vernieuw code", role: .destructive) { Task { await fam.perform(.rotate) } }
+                        Button("Annuleer", role: .cancel) {}
+                    } message: {
+                        Text("Oude codes, links en QR-codes vervallen. Alle huidige leden blijven in de groep.")
+                    }
+                Text("Als je vertrekt, wordt het langst aanwezige lid beheerder.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             LabeledContent("Leden", value: "\(st.members.count)")
             Button {
                 showInvitation = true
@@ -396,6 +425,68 @@ struct FamilyView: View {
         }
 
         leaveSection
+    }
+
+    private func attendance(_ st: FamilyState, id: String, coming: [String]) -> some View {
+        let names = st.members.filter { coming.contains($0.id) }.map { $0.id == st.you ? "Jij" : $0.name }
+        let attending = coming.contains(st.you)
+        return VStack(alignment: .leading, spacing: 8) {
+            if !names.isEmpty {
+                Text("Onderweg · " + names.joined(separator: ", ")).font(.subheadline.weight(.medium))
+            }
+            Button {
+                Task { await fam.perform(.respond(id, !attending)) }
+            } label: {
+                Label(attending ? "Toezegging intrekken" : "Ik kom eraan",
+                      systemImage: attending ? "checkmark.circle.fill" : "figure.skiing.downhill")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(fam.updatingGroup)
+            .accessibilityIdentifier("family.attend")
+        }
+    }
+
+    private func quickMessages(_ st: FamilyState) -> some View {
+        Section {
+            TimelineView(.periodic(from: .now, by: 30)) { tick in
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(st.members) { member in
+                        if let message = member.quick, let kind = message.visible(at: tick.date) {
+                            Label {
+                                VStack(alignment: .leading) {
+                                    Text(member.id == st.you ? "Jij" : member.name).bold()
+                                    Text(kind.title)
+                                    Text(Date(timeIntervalSince1970: message.ts / 1000), style: .time)
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            } icon: { Image(systemName: kind.symbol).foregroundStyle(.tint) }
+                            .labelStyle(.titleAndIcon)
+                        }
+                    }
+                    Menu {
+                        ForEach(FamilyQuickKind.allCases, id: \.rawValue) { kind in
+                            Button(kind.title, systemImage: kind.symbol) { Task { await fam.perform(.quick(kind)) } }
+                        }
+                        if st.members.first(where: { $0.id == st.you })?.quick?.visible(at: tick.date) != nil {
+                            Button("Mijn bericht wissen", systemImage: "trash", role: .destructive) {
+                                Task { await fam.perform(.quick(nil)) }
+                            }
+                        }
+                    } label: {
+                        Label("Stuur snelbericht", systemImage: "bubble.left.and.text.bubble.right")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .disabled(fam.updatingGroup)
+                    .accessibilityIdentifier("family.quick")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } header: {
+            Text("Snelberichten")
+        } footer: {
+            Text("Je laatste bericht staat hier 30 minuten. Je deelt hiermee geen locatie.")
+        }
     }
 
     /// *Groep verlaten* met bevestiging, foutmelding en opnieuw proberen.
@@ -454,7 +545,12 @@ struct FamilyView: View {
         } else {
             parts.append("Op de kaart")
         }
-        parts.append(FamilyClient.ago(tsMs: pos.ts))
+        let sent = Date(timeIntervalSince1970: pos.ts / 1000)
+        if Date().timeIntervalSince(sent) >= 180 {
+            parts.append("Oude positie van " + sent.formatted(date: .omitted, time: .shortened))
+        } else {
+            parts.append(FamilyClient.ago(tsMs: pos.ts))
+        }
         return parts.joined(separator: " · ")
     }
 }

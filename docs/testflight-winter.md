@@ -35,3 +35,10 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 1. Werk Skikaart bij via TestFlight. Controleer op het beginscherm of je de twee bergtoppen en de slingerende piste ziet.
 2. Houd een lege plek op het beginscherm ingedrukt en kies ‘Wijzig’ en ‘Pas aan’. Bekijk het icoon in de lichte, donkere, getinte en transparante weergave. Blijven de bergen en de piste herkenbaar?
 3. Open Skikaart via het nieuwe icoon. Controleer in ‘Bewaard’ of je favorieten en gedownloade gebieden er nog zijn.
+
+## 2.12.0 · Samen op de berg
+
+1. Maak op A een groep, scan op B de QR-code. Maak op A een afspraak bij Filzsteinalm. Kies op B ‘Ik kom eraan’. Controleer na verversen op A wie onderweg is. Wijzig de tijd en controleer of de toezegging verdwijnt.
+2. Laat locatie delen uit. Stuur ‘Boven aan de lift’ en daarna ‘Tijd voor lunch’. Op de andere iPhone vervangt het tweede bericht het eerste zonder nieuwe positie. Wis je bericht of wacht 30 minuten.
+3. Deel eenmalig een testpositie. Bekijk na drie minuten de oude positie op de kaart en de tijd bij ‘Wie is waar’.
+4. Laat de beheerder de code vernieuwen. Beide leden blijven ingelogd. Verwijder daarna B uit de testgroep. De eerdere uitnodiging mag niet meer werken. Scan de nieuwe QR-code om opnieuw mee te doen.
