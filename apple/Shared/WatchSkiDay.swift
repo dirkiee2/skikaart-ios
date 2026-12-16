@@ -1,6 +1,26 @@
 import Foundation
 
-/// Geen spoor, groepscode, identificatie van groepsleden of GPS-coördinaten op de Watch.
+public enum FamilyQuickKind: String, Codable, Sendable, CaseIterable {
+    case lift, wait, lunch
+
+    public var title: String {
+        switch self {
+        case .lift: "Boven aan de lift"
+        case .wait: "Even wachten"
+        case .lunch: "Tijd voor lunch"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .lift: "mountain.2.fill"
+        case .wait: "hand.raised.fill"
+        case .lunch: "fork.knife"
+        }
+    }
+}
+
+/// De iPhone stuurt afgeleide afstanden en een windrichting, geen GPS-spoor of toegangscodes.
 struct WatchSkiDay: Codable, Equatable, Sendable {
     struct Meeting: Codable, Equatable, Sendable {
         let id: String?
@@ -8,6 +28,36 @@ struct WatchSkiDay: Codable, Equatable, Sendable {
         let time: String
         let coming: Bool
         let refreshed: Date
+    }
+
+    struct Relative: Codable, Equatable, Sendable {
+        let meters: Int
+        let direction: String
+
+        var distance: String {
+            if meters < 25 { return "Binnen 25 m" }
+            if meters < 1000 { return "\(meters) m" }
+            return (Double(meters) / 1000).formatted(.number.precision(.fractionLength(1))) + " km"
+        }
+    }
+
+    struct Member: Codable, Equatable, Sendable {
+        let name: String
+        let measured: Date?
+        let distance: Relative?
+
+        func fresh(at now: Date) -> Bool {
+            guard let measured else { return false }
+            return (-5..<180).contains(now.timeIntervalSince(measured))
+        }
+    }
+
+    struct Group: Codable, Equatable, Sendable {
+        let session: UUID
+        let refreshed: Date
+        let members: [Member]
+        let quick: FamilyQuickKind?
+        let canSend: Bool
     }
 
     var sent: Date
@@ -19,6 +69,28 @@ struct WatchSkiDay: Codable, Equatable, Sendable {
     var sharing: Bool
     var meeting: Meeting?
     var message: String?
+    var speedKmh: Int?
+    var altitude: Int?
+    var distanceToMeeting: Relative?
+    var group: Group?
+
+    func visibleGroup(at now: Date) -> Group? {
+        guard let group, current(at: now), (-5..<180).contains(now.timeIntervalSince(group.refreshed)) else { return nil }
+        return group
+    }
+
+    func recentFix(at now: Date) -> Bool {
+        guard started != nil, let lastFix else { return false }
+        return (-5...30).contains(now.timeIntervalSince(lastFix))
+    }
+
+    var contextOnly: Self {
+        var copy = self
+        copy.meeting = nil
+        copy.group = nil
+        copy.distanceToMeeting = nil
+        return copy
+    }
 
     func current(at now: Date) -> Bool {
         (-5...60).contains(now.timeIntervalSince(sent)) && Calendar.current.isDate(sent, inSameDayAs: now)
@@ -36,6 +108,7 @@ struct WatchRequest: Codable, Sendable {
         case start(sharing: Bool)
         case stop(session: Date)
         case respond(meeting: String, coming: Bool)
+        case quick(session: UUID, kind: FamilyQuickKind?)
     }
     let sent: Date
     let action: Action
@@ -47,6 +120,9 @@ struct WatchRequest: Codable, Sendable {
         case .refresh: return true
         case let .start(sharing): return day.started == nil && day.sharing == sharing
         case let .stop(session): return day.started == session
+        case let .quick(session, _):
+            guard let group = day.visibleGroup(at: now) else { return false }
+            return group.session == session && group.canSend
         case let .respond(id, _): return day.visibleMeeting(at: now)?.id == id
         }
     }

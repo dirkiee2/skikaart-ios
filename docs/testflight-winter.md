@@ -75,3 +75,10 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 1. Werk Skikaart op iPhone én Apple Watch bij. Open de app op beide apparaten en tik op je Watch een paar keer op ‘Ververs’. Na elke poging moet de app open blijven en de knop weer beschikbaar worden.
 2. Probeer het ook met je iPhone vergrendeld. Als de iPhone onbereikbaar is, verwacht je een melding. Probeer na herstel van de verbinding opnieuw.
 3. Start met de iPhone-app open een korte testopname, ververs tijdens de opname en stop via de Watch. Controleer op de iPhone dat de opname echt gestopt is.
+
+## 2.17.0 · Op je pols
+
+1. Werk Skikaart op de iPhone en Watch bij. Start met de iPhone-app open een wandeling. Controleer buiten snelheid en hoogte op de Watch. Ontbrekende of oude GPS-metingen tonen geen actuele cijfers.
+2. Laat live delen uit. Tik op de Watch op ‘Snelbericht’, kies ‘Tijd voor lunch’ en controleer in Familie op je iPhone of het bericht zichtbaar is. Wis het vanaf je Watch. De schakelaar voor locatiedeling moet uit blijven.
+3. Laat de Watch-app open. Maak of wijzig op een tweede toestel de afspraak van vandaag. Ververs op de Watch. Controleer de trilling, de afspraak en bij een recente eigen locatie de afstand en windrichting. Deze afstand is hemelsbreed. Gebruik voor de route de pistekaart.
+4. Laat een ander lid een testpositie delen. Controleer naam en afstand. Na drie minuten moet de afstand verdwijnen en ‘Oud’ verschijnen. Test ook meerdere keren ‘Ververs’ en stop de opname.

@@ -7,7 +7,12 @@ import UserNotifications
 @MainActor
 @Observable
 public final class FamilyModel {
-    public private(set) var creds: FamilyCredentials?
+    private(set) var membershipSession = UUID()
+    public private(set) var creds: FamilyCredentials? {
+        didSet {
+            if oldValue != creds { membershipSession = UUID() }
+        }
+    }
     public private(set) var state: FamilyState?
     public private(set) var isLoading = false
     public var errorMessage: String?

@@ -20,7 +20,7 @@ Je locatie gebruikt de app om je plek op de kaart te tonen en je skidag op te ne
 
 ## Apple Watch
 
-Je iPhone maakt de opname. Als je Skikaart op een gekoppelde Apple Watch gebruikt, deelt de iPhone de opnamestatus, de instelling voor live delen, dagcijfers en het tijdstip van de laatste meting met dat horloge. Het GPS-spoor blijft op de iPhone. De Watch kan de afspraak van vandaag tonen en je reactie via de iPhone doorgeven aan de familiegroep. De uitnodigingscode en de precieze coördinaten gaan niet naar het horloge.
+Je iPhone maakt de opname. Als je Skikaart op een gekoppelde Apple Watch gebruikt, deelt de iPhone de opnamestatus, de instelling voor live delen, dagcijfers en het tijdstip van de laatste meting met dat horloge. Het GPS-spoor blijft op de iPhone. De Watch kan snelheid en hoogte tonen. Bij een directe verbinding kan het horloge ook de afspraak van vandaag, namen van groepsleden, meetmomenten, afstanden en windrichtingen tonen. Deze groepsgegevens worden op de Watch niet blijvend opgeslagen. Je kunt je reactie of een snelbericht via de iPhone doorgeven aan de familiegroep. De uitnodigingscode en de precieze coördinaten gaan niet naar het horloge.
 
 ## Familiegroep
 

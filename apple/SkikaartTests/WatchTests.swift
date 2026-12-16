@@ -99,3 +99,46 @@ extension WatchTests {
         #expect(link.day == nil)
     }
 }
+
+extension WatchTests {
+    @Test func distanceAndCompassAreRelativeToTheSkier() throws {
+        let start = FamilyProximity(lon: 12.1, lat: 47.2)
+        let north = try #require(start.relative(lon: 12.1, lat: 47.201))
+        #expect((110...112).contains(north.meters))
+        #expect(north.direction == "N")
+        #expect(start.relative(lon: 12.11, lat: 47.2)?.direction == "O")
+        #expect(start.relative(lon: 12.09, lat: 47.19)?.direction == "ZW")
+        #expect(start.relative(lon: 12.1, lat: 47.2)?.direction == "")
+        #expect(start.relative(lon: .infinity, lat: 47.2) == nil)
+    }
+
+    @Test func olderLocationsNeverGiveALiveDistance() {
+        let position = FamilyPosition(lon: 12, lat: 47, acc: 10, ts: now.timeIntervalSince1970 * 1000)
+        #expect(FamilyProximity.fresh(position, at: now) != nil)
+        #expect(FamilyProximity.fresh(position, at: now.addingTimeInterval(180)) == nil)
+        var snapshot = day
+        snapshot.lastFix = now
+        #expect(snapshot.recentFix(at: now))
+        #expect(!snapshot.recentFix(at: now.addingTimeInterval(31)))
+    }
+
+    @Test func quickMessagesCannotSwitchGroupAndFamilyDataStaysOutOfCache() throws {
+        let key = UUID()
+        var snapshot = day
+        let target = WatchSkiDay.Relative(meters: 450, direction: "NO")
+        snapshot.distanceToMeeting = target
+        snapshot.group = .init(session: key, refreshed: now,
+                               members: [.init(name: "Anna", measured: now, distance: target)],
+                               quick: .lunch, canSend: true)
+        let request = WatchRequest(sent: now, action: .quick(session: key, kind: .wait))
+        let encoded = try JSONEncoder().encode(request)
+        let decoded = try JSONDecoder().decode(WatchRequest.self, from: encoded)
+        #expect(decoded.matches(snapshot, now: now))
+        #expect(!WatchRequest(sent: now, action: .quick(session: UUID(), kind: nil)).matches(snapshot, now: now))
+        let text = String(decoding: try JSONEncoder().encode(snapshot.contextOnly), as: UTF8.self)
+        #expect(!text.contains("Anna"))
+        #expect(!text.contains("Filzsteinalm"))
+        #expect(!text.contains("distanceToMeeting"))
+        #expect(snapshot.contextOnly.group == nil)
+    }
+}

@@ -1,5 +1,6 @@
 import SwiftUI
 import WatchConnectivity
+import WatchKit
 
 @main
 struct SkikaartWatchApp: App {
@@ -67,6 +68,9 @@ private struct SkiDayFace: View {
     @Environment(\.scenePhase) private var phase
     @State private var confirmation: WatchRequest.Action?
     @State private var now = Date()
+    @State private var choosing: WatchSkiDay.Group?
+    @State private var lastMeetingID: String?
+    @State private var receivedFirstReply = false
 
     var body: some View {
         ScrollView {
@@ -92,15 +96,40 @@ private struct SkiDayFace: View {
             }
             .padding(.horizontal, 4)
         }
-        .onChange(of: phone.exchange.day?.sent) { _, _ in now = Date() }
+        .onChange(of: phone.exchange.day?.sent) { _, _ in
+            now = Date()
+            guard phase == .active, phone.exchange.connected else { return }
+            if let id = phone.exchange.day?.visibleMeeting(at: now)?.id {
+                if receivedFirstReply && lastMeetingID != id {
+                    WKInterfaceDevice.current().play(.notification)
+                }
+                lastMeetingID = id
+            }
+            receivedFirstReply = true
+        }
         .task(id: phase) {
             guard phase == .active else { return }
             phone.activate()
             while !Task.isCancelled {
                 now = Date()
-                do { try await Task.sleep(for: .seconds(15)) } catch { return }
+                do { try await Task.sleep(for: .seconds(10)) } catch { return }
                 if confirmation == nil { phone.send(.refresh) }
             }
+        }
+        .confirmationDialog("Snelbericht", isPresented: Binding(
+            get: { choosing != nil }, set: { if !$0 { choosing = nil } }
+        ), presenting: choosing) { group in
+            ForEach(FamilyQuickKind.allCases, id: \.rawValue) { kind in
+                Button(kind.title) { phone.send(.quick(session: group.session, kind: kind)) }
+            }
+            if group.quick != nil {
+                Button("Bericht wissen", role: .destructive) {
+                    phone.send(.quick(session: group.session, kind: nil))
+                }
+            }
+            Button("Annuleer", role: .cancel) {}
+        } message: { _ in
+            Text("Deel 30 minuten een bericht zonder locatie.")
         }
         .confirmationDialog("Skidag op iPhone", isPresented: Binding(
             get: { confirmation != nil },
@@ -154,6 +183,13 @@ private struct SkiDayFace: View {
             Label("\(day.vertical) m", systemImage: "arrow.down.right")
                 .accessibilityLabel("\(day.vertical) hoogtemeters afgedaald")
         }.font(.headline).minimumScaleFactor(0.75)
+        if fresh && day.recentFix(at: now) {
+            ViewThatFits(in: .horizontal) {
+                HStack { liveNumbers(day) }
+                VStack(alignment: .leading) { liveNumbers(day) }
+            }
+            .font(.subheadline.monospacedDigit())
+        }
         if fresh {
             if let started = day.started {
                 Button("Stop", role: .destructive) { confirmation = .stop(session: started) }
@@ -164,10 +200,27 @@ private struct SkiDayFace: View {
                     .tint(.blue)
                     .disabled(phone.exchange.pending)
             }
+            if let group = day.visibleGroup(at: now), group.canSend {
+                Button {
+                    choosing = group
+                } label: {
+                    Label("Snelbericht", systemImage: "bubble.left.fill")
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                }
+                .disabled(phone.exchange.pending)
+                if let kind = group.quick {
+                    Label(kind.title, systemImage: "checkmark").font(.caption).foregroundStyle(.mint)
+                }
+            }
             if let meeting = day.visibleMeeting(at: now) {
                 Divider()
                 Label(meeting.time, systemImage: "person.2.fill").foregroundStyle(.mint)
                 Text(meeting.name).font(.headline).privacySensitive()
+                if let target = day.distanceToMeeting {
+                    Text(target.direction.isEmpty ? target.distance : "\(target.distance) · \(target.direction)")
+                        .font(.title3.bold()).foregroundStyle(.mint)
+                    Text("Hemelsbreed").font(.caption2).foregroundStyle(.secondary)
+                }
                 Text("Bijgewerkt om \(meeting.refreshed, style: .time)").font(.caption2).foregroundStyle(.secondary)
                 if let id = meeting.id {
                     Button(meeting.coming ? "Toezegging intrekken" : "Ik kom eraan") {
@@ -175,8 +228,49 @@ private struct SkiDayFace: View {
                     }.disabled(phone.exchange.pending)
                 }
             }
+            if let group = day.visibleGroup(at: now), !group.members.isEmpty {
+                relatives(group)
+            }
         } else {
             Text("Controleer de opname op je iPhone.").font(.footnote)
         }
+    }
+
+    @ViewBuilder private func liveNumbers(_ day: WatchSkiDay) -> some View {
+        if let speed = day.speedKmh {
+            Text("\(speed) km/u").foregroundStyle(.cyan)
+        }
+        if let altitude = day.altitude {
+            Label("\(altitude) m", systemImage: "mountain.2")
+        }
+    }
+
+    private func relatives(_ group: WatchSkiDay.Group) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Divider()
+            Label("Familie", systemImage: "person.2.fill").font(.headline)
+            Text("Hemelsbreed").font(.caption2).foregroundStyle(.secondary)
+            ForEach(group.members.indices, id: \.self) { index in
+                let member = group.members[index]
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(member.name).font(.body.bold())
+                    if let stamp = member.measured {
+                        if member.fresh(at: now) {
+                            if let distance = member.distance {
+                                Text(distance.distance).foregroundStyle(.cyan)
+                            } else {
+                                Text("Afstand onbekend").font(.caption)
+                            }
+                            Text("Om \(stamp, style: .time)").font(.caption2).foregroundStyle(.secondary)
+                        } else {
+                            Text("Oud · \(stamp, style: .time)").font(.caption).foregroundStyle(.orange)
+                        }
+                    } else {
+                        Text("Geen positie").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .privacySensitive()
     }
 }

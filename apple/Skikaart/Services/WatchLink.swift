@@ -26,9 +26,8 @@ final class WatchLink: NSObject, WCSessionDelegate {
         let session = WCSession.default
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
         if !force, let lastSent, Date().timeIntervalSince(lastSent) < 30 { return }
-        var snapshot = app.watchDay()
+        let snapshot = app.watchDay().contextOnly
         // Alleen dagcijfers in de systeemcache. Een afspraak gaat uitsluitend via een rechtstreeks antwoord.
-        snapshot.meeting = nil
         do {
             try session.updateApplicationContext(["skiDay": try JSONEncoder().encode(snapshot)])
             lastSent = snapshot.sent
@@ -59,17 +58,40 @@ final class WatchLink: NSObject, WCSessionDelegate {
 extension AppModel {
     func watchDay(message: String? = nil) -> WatchSkiDay {
         let stats = track.liveStats
+        let now = Date()
+        let origin = familyOrigin(at: now)
+        var group: WatchSkiDay.Group?
+        var distance: WatchSkiDay.Relative?
+        if let state = family.state, family.creds?.memberId == state.you, !family.isLeaving,
+           let refreshed = family.lastRefresh, now.timeIntervalSince(refreshed) < 180 {
+            let peers = state.members.filter { $0.id != state.you }.map { peer -> WatchSkiDay.Member in
+                let pos = FamilyModel.visiblePosition(peer.pos, now: now)
+                let measured = pos.map { Date(timeIntervalSince1970: $0.ts / 1000) }
+                let relative = FamilyProximity.fresh(peer.pos, at: now).flatMap { position in
+                    origin?.relative(lon: position.lon, lat: position.lat)
+                }
+                return .init(name: String(peer.name.prefix(28)), measured: measured, distance: relative)
+            }
+            group = .init(session: family.membershipSession, refreshed: refreshed, members: peers,
+                          quick: state.members.first(where: { $0.id == state.you })?.quick?.visible(at: now),
+                          canSend: state.adminId != nil)
+        }
         var appointment: WatchSkiDay.Meeting?
         if let state = family.state, let meet = state.meet, meet.isToday, family.creds?.memberId == state.you,
            let refreshed = family.lastRefresh, !family.isLeaving {
+            distance = origin?.relative(lon: meet.lon, lat: meet.lat)
             appointment = .init(id: meet.meetingId, name: String(meet.name.prefix(70)), time: meet.time,
                                 coming: meet.coming?.contains(state.you) ?? false, refreshed: refreshed)
         }
         let today = stats.endT.map { Calendar.current.isDateInToday(Date(timeIntervalSince1970: $0 / 1000)) } ?? false
-        return WatchSkiDay(sent: Date(), started: track.startedAt, lastFix: track.latestFix,
+        let sample = track.isRecording && track.latestFix != nil ? track.livePoints.last : nil
+        let speed = sample?.speed.flatMap { (0...54).contains($0) ? Int(($0 * 3.6).rounded()) : nil }
+        let altitude = sample?.alt.flatMap { (-500...9000).contains($0) ? Int($0.rounded()) : nil }
+        return WatchSkiDay(sent: now, started: track.startedAt, lastFix: track.latestFix,
                            meters: today ? stats.effectiveMeters : 0, descents: today ? stats.runs.count : 0,
                            vertical: today ? Int(stats.vertical.rounded()) : 0, sharing: family.shareLocation,
-                           meeting: appointment, message: message)
+                           meeting: appointment, message: message, speedKmh: speed,
+                           altitude: altitude, distanceToMeeting: distance, group: group)
     }
 
     func handleWatchRequest(_ request: WatchRequest) async -> WatchSkiDay {
@@ -90,6 +112,13 @@ extension AppModel {
             }
         case .stop:
             stopSkiDay()
+        case let .quick(session, kind):
+            guard !family.updatingGroup else { return watchDay(message: "Probeer het zo opnieuw.") }
+            await family.perform(.quick(kind))
+            guard family.actionError == nil, let group = watchDay().group,
+                  group.session == session, group.quick == kind else {
+                return watchDay(message: "Bericht niet bevestigd. Controleer Familie op je iPhone.")
+            }
         case let .respond(id, coming):
             guard !family.updatingGroup else { return watchDay(message: "Probeer het over een paar seconden opnieuw.") }
             await family.perform(.respond(id, coming))

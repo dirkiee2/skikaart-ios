@@ -14,26 +14,6 @@ public struct FamilyPosition: Codable, Sendable, Equatable {
     public let ts: Double
 }
 
-public enum FamilyQuickKind: String, Sendable, CaseIterable {
-    case lift, wait, lunch
-
-    public var title: String {
-        switch self {
-        case .lift: "Boven aan de lift"
-        case .wait: "Even wachten"
-        case .lunch: "Tijd voor lunch"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .lift: "mountain.2.fill"
-        case .wait: "hand.raised.fill"
-        case .lunch: "fork.knife"
-        }
-    }
-}
-
 public struct FamilyQuick: Codable, Sendable, Equatable {
     let kind: String
     let ts: Double

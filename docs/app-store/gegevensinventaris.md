@@ -48,7 +48,7 @@ Het laatste blok met GPS-punten staat tijdelijk in een lokaal bestand met de ext
 
 ## Apple Watch en FIT
 
-De Watch ontvangt via WatchConnectivity de opnamestatus, deelvoorkeur en dagcijfers van de iPhone. Het laatste overzicht kan ook zonder verbinding op het horloge staan, met het tijdstip van de update. De afspraak van vandaag (ID, naam, tijd en toezegging) gaat alleen mee bij een rechtstreeks antwoord. De Watch stuurt de keuze voor deelname terug via de iPhone. Geen coördinaten, toegangstokens of namen van groepsleden in de berichten. Geen HealthKit.
+De Watch ontvangt via WatchConnectivity de opnamestatus, deelvoorkeur en dagcijfers van de iPhone. Het laatste overzicht kan ook zonder verbinding op het horloge staan, met het tijdstip van de update. De afspraak van vandaag (ID, naam, tijd en toezegging) gaat alleen mee bij een rechtstreeks antwoord. Directe antwoorden kunnen ook namen van groepsleden, meetmomenten, afstanden, windrichtingen en een tijdelijke groepsidentificatie bevatten. Die informatie staat alleen in het werkgeheugen van de Watch-app. De Watch stuurt de keuze voor deelname of een snelbericht terug via de iPhone. Geen coördinaten of toegangstokens in de berichten. Geen HealthKit.
 
 De lokale FIT-lezer verwerkt onder meer tijdstempels en de tijdzone van de activiteit voor de datum. De opgeslagen punten bevatten tijd, positie, hoogte, snelheid en nauwkeurigheid. De app koppelt niet met Garmin Connect en vraagt geen Garmin-inloggegevens.
 

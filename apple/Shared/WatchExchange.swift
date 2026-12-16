@@ -26,7 +26,10 @@ final class WatchExchange {
     func readContext(_ data: Data) {
         guard var snapshot = try? JSONDecoder().decode(WatchSkiDay.self, from: data),
               snapshot.sent > (day?.sent ?? .distantPast) else { return }
-        snapshot.meeting = day?.visibleMeeting(at: Date())
+        let now = Date()
+        snapshot.meeting = day?.visibleMeeting(at: now)
+        snapshot.group = day?.visibleGroup(at: now)
+        if snapshot.meeting != nil { snapshot.distanceToMeeting = day?.distanceToMeeting }
         day = snapshot
     }
 
