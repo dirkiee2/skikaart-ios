@@ -29,3 +29,9 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 2. Sluit de app, zet vliegtuigstand aan en zet ook wifi uit. Open Zillertal Arena opnieuw. Zoek Filzsteinalm, bekijk het hoogteprofiel van de blauwe 85 en plan vanaf die piste een route naar de hut.
 3. Bij ‘Deels offline’ zie je welke gegevens ontbreken. Herstel de verbinding en kies ‘Vul ontbrekende delen aan’. Controleer na opnieuw openen of de melding weg is.
 4. Open Ischgl en kies het groene filter. Als er geen benoemde groene pistes zijn, zie je ‘Alleen op de kaart’. Probeer ‘Bekijk op de kaart’. Open het gebied opnieuw en wis het filter.
+
+## 2.11.1 · Nieuw appicoon Alpenpiste
+
+1. Werk Skikaart bij via TestFlight. Controleer op het beginscherm of je de twee bergtoppen en de slingerende piste ziet.
+2. Houd een lege plek op het beginscherm ingedrukt en kies ‘Wijzig’ en ‘Pas aan’. Bekijk het icoon in de lichte, donkere, getinte en transparante weergave. Blijven de bergen en de piste herkenbaar?
+3. Open Skikaart via het nieuwe icoon. Controleer in ‘Bewaard’ of je favorieten en gedownloade gebieden er nog zijn.
