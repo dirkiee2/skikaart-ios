@@ -227,6 +227,7 @@
     }
   ],
   "supported-platforms": {
+    "circles": "shared",
     "squares": "shared"
   }
 }

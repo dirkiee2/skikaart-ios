@@ -52,6 +52,8 @@ jobs:
       - name: Xcode-versie & XcodeGen
         run: |
           xcodebuild -version
+          xcodebuild -showsdks
+          xcrun --sdk watchsimulator --show-sdk-version || xcodebuild -downloadPlatform watchOS
           brew install xcodegen
           cd apple && xcodegen generate
       - name: Swift-pakketten ophalen (met herhaling bij netwerkfouten)
@@ -77,6 +79,11 @@ jobs:
               grep -E "error:|failed after|recorded an issue|Fatal error" "$RUNNER_TEMP/swift-tests.log" | tail -n 60
               exit 1
             }
+          WATCH=$(find build-native/Build/Products -path '*/Skikaart.app/Watch/SkikaartWatch.app' -type d | head -1)
+          test -n "$WATCH"
+          test -f "$WATCH/PrivacyInfo.xcprivacy"
+          test "$(plutil -extract WKCompanionAppBundleIdentifier raw "$WATCH/Info.plist")" = nl.skikaart.app
+          echo "Watch-app en koppeling met iPhone aanwezig"
           # Xcode voert tests ook in tijdelijke simulatoren uit. Lees de fictieve skidag uit het testresultaat.
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Skikaart.xcresult" --output-path "$RUNNER_TEMP/test-images"
           python3 - "$RUNNER_TEMP/test-images" <<'PY'

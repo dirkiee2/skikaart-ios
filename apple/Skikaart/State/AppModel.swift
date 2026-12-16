@@ -203,6 +203,7 @@ public final class AppModel {
     public let dem = DEMStore()
     public let offline = OfflineStore()
     public let track = TrackRecorder()
+    private let watchLink = WatchLink()
     public let family = FamilyModel()
     public let skiedRuns = SkiedRunsStore()
     public let liveActivity = LiveActivityManager()
@@ -450,6 +451,7 @@ public final class AppModel {
                 liveActivity.cleanupOrphanedActivitiesIfIdle()
             }
             await family.loadInitialState()
+            watchLink.connect(to: self)
             syncFamilyOverlay()
             if let prefs: RoutePrefs = await files.readJSON("route-prefs.json", as: RoutePrefs.self) {
                 routeDraft.max = prefs.max
@@ -1895,6 +1897,7 @@ public final class AppModel {
     public func startSkiDay(askNotifications: Bool = true) async -> TrackStartOutcome {
         let outcome = await track.start(areaId: activeArea?.id, askNotifications: askNotifications && family.creds != nil)
         if outcome == .started {
+            watchLink.publish(force: true)
             showTrackOnMap = true
             viewingTrackDate = TrackAnalyzer.todayDateString()
             syncTrackOverlay()
@@ -1917,10 +1920,12 @@ public final class AppModel {
         let duration = Int(track.liveStats.effectiveDurationSeconds.rounded())
         family.endPositionSession()
         track.stop()
+        watchLink.publish(force: true)
         liveActivity.stop(areaName: areaName, finalState: finalState, date: date, durationSeconds: duration)
     }
 
     private func handleTrackStatsChanged() {
+        watchLink.publish()
         if track.isRecording && !track.foreground {
             syncLiveActivityAndWidget(force: false)
             return
