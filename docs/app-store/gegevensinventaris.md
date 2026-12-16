@@ -1,11 +1,11 @@
-# Gegevensinventaris Skikaart 2.11.0
+# Gegevensinventaris Skikaart 2.13.0
 
-Bijgewerkt op 16 december 2026 voor iOS-build 33 en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/27d0ae4/worker).
+Bijgewerkt op 16 december 2026 voor iOS-build 43 en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/7734200/worker).
 De controles hieronder gaan over het gedrag in de broncode en de automatische tests.
 
 ## 1. Familiegroep (server: Cloudflare Worker + Durable Object per groep)
 
-Elke groep is een eigen Durable Object op `ski-app.skikaart.workers.dev`. Alleen wie de groepscode heeft, kan meedoen.
+Elke groep is een eigen Durable Object op `ski-app.skikaart.workers.dev`. Om mee te doen is de actuele uitnodigingscode nodig. Bij verwijdering van een lid vernieuwt de server de code. De beheerder kan dit ook handmatig doen.
 Alleen leden met een geldig `lid-id.token` kunnen de groep lezen of schrijven. De server bewaart alleen een SHA-256-hash van het token.
 
 | Gegeven | Bron in de app | Opgeslagen als | Zichtbaar voor | Bewaartermijn nu | Wist *Groep verlaten* het? | Apple-categorie |
@@ -13,6 +13,7 @@ Alleen leden met een geldig `lid-id.token` kunnen de groep lezen of schrijven. D
 | Naam (≤ 30 tekens) | `createGroup` / `joinGroup` | `members[].name` | alle leden | tot vertrek, of 30 dagen zonder activiteit | **ja** | Contactgegevens › *Naam* |
 | Groepsnaam "Skivakantie van <naam>" | `FamilyModel.createGroup` | `group.name` | alle leden | tot de maker vertrekt of de groep verdwijnt | **ja**, bij de standaardnaam verdwijnt het naamdeel | *Naam* (zit in de groepsnaam) |
 | Lid-ID en tokenhash | server bij meedoen | `members[].id`, `tokenHash` | id: alle leden (in `state`) | tot vertrek in het ledenoverzicht | **ja**, met de hieronder beschreven uitzondering | Identificatoren › *Gebruikers-ID* |
+| Uitnodigingscode | groep aanmaken of code vernieuwen | groepscode met na vernieuwing een extra willekeurig deel | groepsleden en hun genodigden | tot vernieuwing of opheffing | bij verwijdering vernieuwd, bij vrijwillig vertrek ongewijzigd | groepsgegeven |
 | Vertrekbevestiging | server na vertrek of verwijdering | `left[]` met lid-ID, tokenhash en tijd, zonder naam | server | maximaal 100 vermeldingen, na 30 dagen bij de volgende opruimronde gewist of bij het opheffen van de groep | blijft tijdelijk voor herhaalde wisverzoeken | Identificatoren › *Gebruikers-ID* |
 | Livepositie (lon/lat afgerond op 1e-5, nauwkeurigheid, tijd) | `sendPosition` tijdens skidag-opname, alleen als *Locatie delen* aan staat | `members[].pos` | alle leden | na 12 uur niet meer getoond; de opruimtimer (elke 6 uur) wist hem binnen ± 18 uur | **ja** | Locatie › *Precieze locatie* |
 | Ontmoetingspunt (plaatsnaam, coördinaten, tijd, gebied, `by`) | `setMeet` | `meet` | alle leden | tot een lid het wist of vervangt, of de groep verdwijnt | **ja** | *Precieze locatie* + Gebruikersinhoud › *Overige gebruikersinhoud* |
@@ -30,13 +31,13 @@ Alleen leden met een geldig `lid-id.token` kunnen de groep lezen of schrijven. D
 - Live delen staat voor nieuwe leden uit. De app onthoudt de keuze per lid. *Waar ben ik?* toont de positie op het toestel. Alleen de aparte deelactie stuurt deze naar de groep.
 - Na twaalf uur levert de server geen positie of bijbehorende locatiemelding meer. De opruimtaak draait elke zes uur. Een al afgeleverde melding kan op een toestel blijven staan.
 - Bij vertrek verdwijnen naam, positie en eigen bijdragen. Een herhaald geldig verzoek krijgt een herkenbare bevestiging. De laatste vertrekker heft de groep op.
-- De tests in `worker/groupLogic.test.ts` gebruiken een gesimuleerde klok en fictieve groepen. Ze controleren vertrek, herhaalde verzoeken, het vervallen van posities en meldingen, vervangen afspraken en nieuwe meldingen na vertrek van een lid.
+- De tests in `worker/groupLogic.test.ts` gebruiken een gesimuleerde klok en fictieve groepen. Ze controleren vertrek, herhaalde verzoeken, het vervallen van posities en meldingen, vervangen afspraken en nieuwe meldingen na vertrek van een lid. Ze testen ook beheer, uitnodigingen, toezeggingen en het vervallen van snelberichten.
 
 ## 2. Op de iPhone (wordt niet verstuurd)
 
 | Gegeven | Opslag | Verzonden? |
 |---|---|---|
-| Skidagen en GPS-sporen, geïmporteerde `.gpx`/`.slopes` | `Documents/skikaart/` (`FileStore`) | nee, alleen als de gebruiker zelf iets deelt via het deelmenu (`ShareLink`: tekst met link naar een plek of route, geen spoor) |
+| Skidagen en GPS-sporen, geïmporteerde `.gpx`/`.slopes` | `Documents/skikaart/` (`FileStore`) | nee, alleen als de gebruiker zelf iets deelt via het deelmenu (`ShareLink`: afbeelding met datum en dagcijfers of een link naar een plek of route, zonder GPS-spoor) |
 | Favorieten, recent, laaginstellingen, weergave | `UserDefaults.standard` | nee |
 | Snapshot van de lopende skidag voor widget/Live Activity | `UserDefaults(suiteName: "group.nl.skikaart.app")` | nee |
 | Familiecredentials, laatste groepsstatus, deelvoorkeur | `family.json`, `family-state.json`, `family-prefs.json` | nee (alleen het token gaat als header naar de eigen server) |

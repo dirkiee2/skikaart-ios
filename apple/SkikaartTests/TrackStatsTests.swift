@@ -215,7 +215,7 @@ extension TrackStatsTests {
         #expect(image.cgImage?.height == 1350)
         #if targetEnvironment(simulator)
         let png = try #require(image.pngData())
-        try png.write(to: FileManager.default.temporaryDirectory.appendingPathComponent("skikaart-voorbeeld.png"))
+        Attachment.record(png, named: "skikaart-voorbeeld.png")
         #endif
     }
 
