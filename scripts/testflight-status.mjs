@@ -70,28 +70,23 @@ for (const build of data) {
   const rel = build.relationships;
   const version = attributes(rel.preReleaseVersion?.data).version;
   let beta = attributes(rel.buildBetaDetail?.data);
-  let internalGroups = rel.betaGroups?.data?.filter(ref => attributes(ref).isInternalGroup).length;
+  const internalGroups = rel.betaGroups?.data?.filter(ref => attributes(ref).isInternalGroup).length;
   // Bij een net verwerkte upload kunnen de relaties in de lijst nog ontbreken.
   // Lees in dat geval de individuele bronnen zonder testers of groepen te wijzigen.
   if (!process.env.NOTES_FOR_BUILD && build.attributes.processingState === 'VALID'
       && (!beta.internalBuildState || !internalGroups) && data.indexOf(build) < 2) {
     const prefix = 'builds/' + build.id;
-    const inspect = async (path, params, prefixPath = prefix) => {
+    const inspect = async (path, params) => {
       try {
-        return (await request(prefixPath + path, params)).data;
+        return (await request(prefix + path, params)).data;
       } catch (error) {
         console.log('Controle build', build.attributes.version, path, error.message.match(/HTTP \d+/)?.[0] ?? 'niet beschikbaar');
         return null;
       }
     };
     const details = await inspect('/buildBetaDetail', {});
-    const groups = await inspect('betaGroups', {
-      'filter[app]': apps[0].id, 'filter[builds]': build.id, 'filter[isInternalGroup]': 'true',
-      'fields[betaGroups]': 'isInternalGroup',
-    }, '');
     const check = await inspect('', { 'fields[builds]': 'expired,usesNonExemptEncryption' });
     if (details) beta = details.attributes;
-    if (groups) internalGroups = groups.filter(group => group.attributes.isInternalGroup).length;
     console.log('Controle build', build.attributes.version, 'verlopen', check?.attributes?.expired ?? 'onbekend',
       'niet-vrijgestelde encryptie', check?.attributes?.usesNonExemptEncryption ?? 'onbekend',
       'interne status', beta.internalBuildState ?? 'nog geen', 'interne groepen', internalGroups ?? 'onbekend');

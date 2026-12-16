@@ -15,6 +15,12 @@ Stand van de [controle in App Store Connect](https://github.com/dirkiee2/skikaar
 
 De [supportpagina](https://ski-app.skikaart.workers.dev/support) en het [privacybeleid](https://ski-app.skikaart.workers.dev/privacy) waren op 16 december bereikbaar. Beide bevatten een contactlink.
 
+## Herstelversie 2.16.1 (63)
+
+- [TestFlight](https://github.com/dirkiee2/skikaart-ios/actions/runs/49882177289) bevestigt 2.16.1 (63) voor de interne groep met Nederlandse instructies.
+- [121 Swift-tests](https://github.com/dirkiee2/skikaart-ios/actions/runs/49878069195) geslaagd. De nieuwe tests simuleren antwoorden op de achtergrond, dubbel tikken, time-outs en herstel na een fout bij ‘Ververs’. De precieze oorzaak op de Series 8 is onbevestigd. Er was geen gedeeld TestFlight-crashrapport voor build 54.
+- Praktijktest op de Series 8 nodig. Probeer ‘Ververs’ met de iPhone actief, vergrendeld en tijdelijk onbereikbaar. Controleer ook opnieuw verbinden, starten en stoppen.
+
 ## Controles voor Apple Watch en Garmin
 
 - [Versie 2.15.0 (50)](https://github.com/dirkiee2/skikaart-ios/actions/runs/49868982323) bevat de gekoppelde Watch-app. Alle [115 Swift-tests](https://github.com/dirkiee2/skikaart-ios/actions/runs/49866968453) slaagden, inclusief de controles op een vertraagde opdracht en een gewijzigde keuze voor live delen.
