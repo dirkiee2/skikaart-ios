@@ -1,4 +1,4 @@
-# App Store-metadata Skikaart 2.13.0
+# App Store-metadata Skikaart 2.14.0
 
 Zie de [gegevensinventaris](gegevensinventaris.md) en het [privacybeleid](privacybeleid.md).
 Controleer de contactgegevens, privacyverklaring en leeftijdsclassificatie vóór indiening in App Store Connect.
@@ -25,13 +25,13 @@ Download je pistekaart thuis, spreek af bij een berghut en neem je skidag op. Wi
 ### Beschrijving
 
 ```
-De Skikaart is je pistekaart voor de wintersport. Pistes in hun kleur, liften, hutten en uitzichtpunten van ongeveer 4.000 skigebieden wereldwijd, op een heldere winterkaart met reliëf.
+Vind je volgende afdaling, plan een route naar de lunch en bekijk na afloop je skidag. Skikaart toont pistes, liften en hutten in ongeveer 4.000 skigebieden wereldwijd.
 
 ZOEKEN EN BEKIJKEN
 • Zoek een skigebied, piste (op nummer of naam), lift of hut.
 • Bekijk per piste de lengte, het hoogteverschil, het steilste stuk en een hoogteprofiel, of vlieg er in 3D overheen.
 • Actueel bergweer op de top en in het dal.
-• Vraag de berg: stel een vraag als "Welke rode pistes zijn er?" en krijg direct een overzicht. Dit werkt op je iPhone zelf.
+• Vraag de berg welke rode pistes er zijn. Je iPhone zoekt het voor je op.
 
 ROUTE PLANNEN
 • Plan een route over pistes en liften, met je voorkeur voor moeilijkheid.
@@ -42,7 +42,8 @@ OFFLINE OP DE BERG
 
 MIJN SKIDAG
 • Neem je skidag op met GPS, ook als je telefoon in je zak zit.
-• Live statistieken op je toegangsscherm en in het Dynamic Island.
+• Bekijk je cijfers op je toegangsscherm en op ondersteunde iPhones in het Dynamic Island.
+• Na een onderbreking kun je zelf kiezen of je de opname hervat.
 • Na afloop een dagoverzicht met kaart, gereden pistes en liften, en een tijdlijn.
 • Deel een afbeelding met je dagcijfers, zonder je GPS-spoor of locatie.
 • Importeer eerdere dagen uit Slopes (.slopes) of een GPX-bestand.
@@ -62,7 +63,7 @@ Kaartgegevens © OpenStreetMap-bijdragers, pistes en liften via OpenSkiMap, onde
 ### Trefwoorden
 
 ```
-ski,pistes,wintersport,skigebied,lift,skikaart,snowboard,offline,route,hut,skidag,GPS,familie
+ski,wintersport,skigebied,lift,snowboard,offline,hut,gps,familie,bergen,hoogteprofiel,afdaling
 ```
 
 ## Privacylabels (App-privacy)
@@ -112,7 +113,7 @@ LOCATION DURING RECORDING
 The app requests When In Use location access. Starting a ski day creates a background activity session to keep recording with the screen locked. Stop recording in Skidag. Location sharing with the family is optional and separate.
 
 HOW TO TEST
-1. Map: tab "Zoeken" (Search), search "Ischgl", open the ski area and tap a slope to see its elevation profile.
+1. Map: tab "Zoeken" (Search), search "Zillertal Arena", open the ski area and tap a slope to see its elevation profile.
 2. Ski day: tab "Skidag" > "Start skidag". Recording also works outside a ski area (walking is enough). Lock the phone to see the Live Activity. Stop to see the day summary.
 3. Import: tab "Skidag" > "Importeer" accepts a .gpx or .slopes file.
 4. Open "Familie", enter a fictional name (e.g. Alex) and tap "Nieuwe groep maken". This creates a private test group without an account or a pre-existing code.

@@ -1,6 +1,6 @@
-# Gegevensinventaris Skikaart 2.13.0
+# Gegevensinventaris Skikaart 2.14.0
 
-Bijgewerkt op 16 december 2026 voor iOS-build 43 en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/7734200/worker).
+Bijgewerkt op 16 december 2026 voor iOS 2.14.0 en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/7734200/worker).
 De controles hieronder gaan over het gedrag in de broncode en de automatische tests.
 
 ## 1. Familiegroep (server: Cloudflare Worker + Durable Object per groep)
@@ -33,7 +33,9 @@ Alleen leden met een geldig `lid-id.token` kunnen de groep lezen of schrijven. D
 - Bij vertrek verdwijnen naam, positie en eigen bijdragen. Een herhaald geldig verzoek krijgt een herkenbare bevestiging. De laatste vertrekker heft de groep op.
 - De tests in `worker/groupLogic.test.ts` gebruiken een gesimuleerde klok en fictieve groepen. Ze controleren vertrek, herhaalde verzoeken, het vervallen van posities en meldingen, vervangen afspraken en nieuwe meldingen na vertrek van een lid. Ze testen ook beheer, uitnodigingen, toezeggingen en het vervallen van snelberichten.
 
-## 2. Op de iPhone (wordt niet verstuurd)
+## 2. Op de iPhone
+
+Het laatste blok met GPS-punten staat tijdelijk in een lokaal bestand met de extensie `.pending`. Bij afronden en na een herstart voegt de app dit samen met het dagbestand. Bij verwijderen van de dag wist de app beide bestanden. De app hervat een opname na een herstart alleen op uitdrukkelijk verzoek.
 
 | Gegeven | Opslag | Verzonden? |
 |---|---|---|
