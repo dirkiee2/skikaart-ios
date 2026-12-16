@@ -50,7 +50,7 @@ FAMILIEGROEP
 • Maak een besloten groep en nodig je familie uit met een QR-code of groepscode.
 • Deel je positie één keer of zet live delen aan tijdens je opname. Live delen staat standaard uit.
 • Spreek een ontmoetingspunt af en maak samen een dagplanning.
-• Met Groep verlaten wis je je gegevens van de server.
+• Verlaat je de groep, dan wist de server je naam, positie en gedeelde inhoud. De server bewaart tijdelijk je lid-ID, de hash van je toegangstoken en het tijdstip om je vertrek te kunnen bevestigen.
 
 Geen account, geen advertenties, geen tracking.
 
@@ -85,7 +85,7 @@ Kaartdiensten zien het IP-adres en het opgevraagde kaartgebied. Zie de inventari
   elkaars naam, ontmoetingspunt, planningsitems en korte berichten bij een gedeelde plek (maximaal 160 tekens). Er is geen openbare inhoud.
 - **Richtlijn 1.2 (besloten):** elk lid kan een ander lid melden (e-mail aan support met groepscode en lid) en uit de groep verwijderen.
   Verwijderen wist ook alle bijdragen van dat lid. Een lid veeg je in *Familie › Wie is waar* naar links, of je houdt het lang ingedrukt.
-  Support reageert binnen 24 uur. Vermeld dit in de reviewnotities.
+  Support beoordeelt meldingen binnen 24 uur. Vermeld dit in de reviewnotities.
 
 ## Content Rights
 
@@ -118,7 +118,7 @@ HOW TO TEST
    - Optional second device: tap "Toon QR-code" on the first phone. Scan the code on the second phone with Skikaart installed. Enter a different fictional name and tap "Doe mee".
    - Location sharing is OFF by default: "Deel mijn locatie met de familie" (Share my location) in the same screen.
    - "Groep verlaten" (Leave group) deletes the member's name, position, meeting points, plan items and messages from the server. A temporary record of the member ID, token hash and departure time allows the server to confirm repeated deletion requests. It is purged during the next cleanup after 30 days or when the group is deleted.
-   - Swipe left on another member (or long-press) to "Meld" (report by e-mail to support, answered within 24 hours) or "Verwijder" (remove the member and all their content from the group).
+   - Swipe left on another member (or long-press) to "Meld" (report by e-mail to support, reviewed within 24 hours) or "Verwijder" (remove the member and all their content from the group).
    To share once, open an area, tap "Waar ben ik?" and then tap "Deel één keer met familie".
 5. "Vraag de berg" (Ask the mountain) in "Zoeken" runs on-device with Apple Foundation Models on Apple Intelligence devices, and falls back to on-device keyword search on other devices.
 
