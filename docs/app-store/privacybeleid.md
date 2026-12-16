@@ -26,16 +26,18 @@ De familiegroep is optioneel. Doe je mee, dan bewaart onze server (op Cloudflare
 - je laatste positie wanneer je die één keer deelt of tijdens een skidag live delen aanzet. De server geeft de positie en de bijbehorende locatiemelding maximaal 12 uur door. De opruimtaak wist ze daarna binnen enkele uren. Een al ontvangen melding kan op een telefoon blijven staan;
 - wat je zelf deelt: een ontmoetingspunt, planningsitems, een gedeelde plek met een kort bericht, en de meldingen daarover aan de andere leden.
 
-Alleen leden van jouw groep zien deze gegevens. Om lid te worden heb je de groepscode nodig.
+Alleen leden van jouw groep zien deze gegevens. Om lid te worden heb je de actuele uitnodigingscode nodig. De beheerder kan die vernieuwen. Bij verwijdering van een lid verandert de code automatisch.
+
+Een snelbericht deelt geen locatie. Alleen het laatste bericht per lid is maximaal 30 minuten zichtbaar. De opruimtaak wist het daarna binnen enkele uren. Je reactie op een afspraak blijft bij die afspraak tot je de reactie intrekt, de groep verlaat of iemand de afspraak vervangt of wist.
 We gebruiken de gegevens alleen om de familiefunctie te laten werken. We verkopen ze niet en delen ze niet met anderen.
 
 **Wissen.** Met *Familie › Groep verlaten* wis je je naam, positie, ontmoetingspunten, planningsitems en meldingen van de server.
-Haalt een ander lid je uit de groep, dan worden je gegevens op dezelfde manier gewist.
+Haalt de beheerder je uit de groep, dan worden je gegevens op dezelfde manier gewist.
 Om een herhaald verzoek om te vertrekken te kunnen bevestigen, bewaren we alleen je lid-ID, de hash van je toegangstoken en het tijdstip van vertrek in een apart register. Na 30 dagen worden ze bij de eerstvolgende opruimronde gewist.
 Vertrekt het laatste lid, dan wordt de hele groep gewist. Een groep die 30 dagen niet wordt gebruikt, wordt ook helemaal gewist.
 *Locatie delen* kun je altijd uitzetten in het scherm *Familie*.
 
-**Melden.** Gedraagt iemand in je groep zich ongewenst, veeg het lid dan in *Familie* naar links en kies *Meld* of *Verwijder*.
+**Melden.** Gedraagt iemand in je groep zich ongewenst, veeg het lid dan in *Familie* naar links en kies *Meld*. De beheerder kan ook *Verwijder* kiezen.
 Een melding gaat per e-mail naar ons, met de groepscode en het lid. We bekijken hem binnen 24 uur en kunnen het lid of zijn inhoud verwijderen.
 
 ## Diensten van derden
