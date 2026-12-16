@@ -76,16 +76,19 @@ for (const build of data) {
   if (!process.env.NOTES_FOR_BUILD && build.attributes.processingState === 'VALID'
       && (!beta.internalBuildState || !internalGroups) && data.indexOf(build) < 2) {
     const prefix = 'builds/' + build.id;
-    const inspect = async (path, params) => {
+    const inspect = async (path, params, prefixPath = prefix) => {
       try {
-        return (await request(prefix + path, params)).data;
+        return (await request(prefixPath + path, params)).data;
       } catch (error) {
         console.log('Controle build', build.attributes.version, path, error.message.match(/HTTP \d+/)?.[0] ?? 'niet beschikbaar');
         return null;
       }
     };
     const details = await inspect('/buildBetaDetail', {});
-    const groups = await inspect('/betaGroups', { 'fields[betaGroups]': 'isInternalGroup' });
+    const groups = await inspect('betaGroups', {
+      'filter[app]': apps[0].id, 'filter[builds]': build.id, 'filter[isInternalGroup]': 'true',
+      'fields[betaGroups]': 'isInternalGroup',
+    }, '');
     const check = await inspect('', { 'fields[builds]': 'expired,usesNonExemptEncryption' });
     if (details) beta = details.attributes;
     if (groups) internalGroups = groups.filter(group => group.attributes.isInternalGroup).length;
