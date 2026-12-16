@@ -1,7 +1,7 @@
 # Gegevensinventaris Skikaart 2.14.0
 
-Bijgewerkt op 16 december 2026 voor iOS 2.14.0 en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/7734200/worker).
-De controles hieronder gaan over het gedrag in de broncode en de automatische tests.
+Bijgewerkt op 16 december 2026 voor iOS 2.14.0 (47) en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/7734200/worker).
+De controles hieronder gaan over het gedrag in de broncode, de automatische tests en de privacymanifesten van de ondertekende distributiebuild.
 
 ## 1. Familiegroep (server: Cloudflare Worker + Durable Object per groep)
 
@@ -68,8 +68,9 @@ Geen analytics, geen advertenties, geen tracking-SDK's, geen inlog.
   Alle vier zijn gekoppeld aan de gebruiker, worden niet gebruikt om te volgen en dienen voor app-functionaliteit.
   Controleer de actuele voorwaarden van de kaart- en weerdiensten vóór indiening.
 
+De [controle van de ondertekende IPA](https://github.com/dirkiee2/skikaart-ios/actions/runs/49806254944) vond drie manifesten. App, widget en MapLibre verklaren alle drie geen tracking. Het manifest van de app noemt vier gegevenstypen, de andere twee noemen er nul. Het Xcode-privacyrapport en de feitelijke gegevensstromen blijven de basis voor de definitieve antwoorden.
+
 ## Nog te bevestigen
 
 - Bewaartermijn van Cloudflare-logs voor de Worker (dashboard › Workers › ski-app › Logs).
-- Of MapLibre 7.1.0 een eigen `PrivacyInfo.xcprivacy` meelevert. Controleer dat in het Xcode-privacyrapport.
 - De praktijktest met twee iPhones, inclusief opgehaalde meldingen na een onderbreking en de zichtbare gegevens na vertrek.

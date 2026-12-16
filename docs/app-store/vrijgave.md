@@ -1,6 +1,6 @@
 # Skikaart voor de App Store
 
-Stand van de [controle in App Store Connect](https://github.com/dirkiee2/skikaart-ios/actions/runs/49801861378) op 16 december 2026. De controle las alleen gegevens. Ze deed geen inzending en veranderde geen velden.
+Stand van de [controle in App Store Connect](https://github.com/dirkiee2/skikaart-ios/actions/runs/49807897156) op 16 december 2026. De controle las alleen gegevens. Ze deed geen inzending en veranderde geen velden.
 
 ## Wat er nog ontbreekt
 
@@ -14,6 +14,14 @@ Stand van de [controle in App Store Connect](https://github.com/dirkiee2/skikaar
 | TestFlight | Eén interne tester met automatische toegang | Voor een familietest op meer toestellen zijn mogelijk extra testers nodig. Er zijn geen uitnodigingen verstuurd. |
 
 De [supportpagina](https://ski-app.skikaart.workers.dev/support) en het [privacybeleid](https://ski-app.skikaart.workers.dev/privacy) waren op 16 december bereikbaar. Beide bevatten een contactlink.
+
+## Controle van 2.14.0 (47)
+
+- [Swift-tests](https://github.com/dirkiee2/skikaart-ios/actions/runs/49804776732) · 113 geslaagd. Bij een gesimuleerde skidag van acht uur bleven alle 28.801 punten na heropenen behouden. De test leverde de punten in groepen van 30 aan. Er waren 240 volledige blokken van 120 punten plus één los punt. Voor de statistieken gaf de planning bij één meting per seconde 1.441 updates op de achtergrond en 5.761 op de voorgrond.
+- De MapLibre-test downloadde een klein pakket met lokale testtegels op de simulator. De test controleerde ook het behoud van de vorige kaart bij een onderbroken update en de melding na het verdwijnen van het pakket. Het volledige skigebied in vliegtuigstand moet nog op een iPhone worden getest.
+- [Bedieningstest](https://github.com/dirkiee2/skikaart-ios/actions/runs/49801684335) · opname starten op Skidag en stoppen vanaf de kaart geslaagd.
+- [Schermafbeeldingen](https://github.com/dirkiee2/skikaart-ios/actions/runs/49801973446) · acht geselecteerde beelden uit de iPhone 17 Pro Max-simulator met iOS 26, elk 1320 × 2868 pixels.
+- [Ondertekende build](https://github.com/dirkiee2/skikaart-ios/actions/runs/49806254944) · appicoon, App Group en drie privacymanifesten aangetroffen. [Apple bevestigt](https://github.com/dirkiee2/skikaart-ios/actions/runs/49808007306) dat build 47 beschikbaar is voor interne tests met Nederlandse testinstructies.
 
 ## Op twee iPhones
 
