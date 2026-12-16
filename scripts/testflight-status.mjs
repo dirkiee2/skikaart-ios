@@ -144,3 +144,29 @@ if (!buildNumber) {
   const { inspectStore } = await import('./store-readiness.mjs');
   await inspectStore(apps[0].id, (resource, params) => request(resource, params, 'GET'));
 }
+
+// Log uitsluitend aantallen en vaste technische trefwoorden, nooit het rapport of de tester.
+if (process.env.CRASHES_FOR_BUILD) {
+  const match = data.find(build => build.attributes.version === process.env.CRASHES_FOR_BUILD);
+  if (!match) throw new Error('Geen recente build gevonden met dit nummer.');
+  const crashes = await request('apps/' + apps[0].id + '/betaFeedbackCrashSubmissions', {
+    'filter[build]': match.id, 'fields[betaFeedbackCrashSubmissions]': 'devicePlatform', limit: 5,
+  });
+  console.log('Gedeelde crashrapporten voor build', match.attributes.version,
+    crashes.meta?.paging?.total ?? crashes.data.length);
+  for (const crash of crashes.data) {
+    try {
+      const result = await request('betaFeedbackCrashSubmissions/' + crash.id + '/crashLog', {
+        'fields[betaCrashLogs]': 'logText',
+      });
+      const log = result.data?.attributes?.logText ?? '';
+      const markers = ['SkikaartWatch', 'WatchConnectivity', 'WCSession', 'PhoneLink', 'WatchLink',
+        'dispatch_assert_queue_fail', 'swift_task_checkIsolated', 'swift_task_isCurrentExecutor',
+        'EXC_BREAKPOINT', 'EXC_BAD_ACCESS', 'SIGABRT', 'SIGTRAP', 'NSInvalidArgumentException',
+        'EXC_RESOURCE', '0x8badf00d', 'SwiftUI', 'AttributeGraph'];
+      console.log('Crashsignalen', markers.filter(marker => log.includes(marker)).join(', ') || 'geen herkend');
+    } catch (error) {
+      console.log('Crashrapport niet beschikbaar', error.message.match(/HTTP \d+/)?.[0] ?? '');
+    }
+  }
+}

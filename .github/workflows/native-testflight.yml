@@ -13,12 +13,16 @@ on:
         description: Alleen de laatste TestFlight-builds controleren, zonder upload
         type: boolean
         default: false
+      crashes_for_build:
+        description: Controleer gedeelde crashrapporten van dit buildnummer zonder persoonsgegevens of upload
+        type: string
+        default: ''
       notes_for_build:
         description: Vul alleen lege Nederlandse testinstructies in voor dit buildnummer (zonder upload)
         type: string
         default: ''
 
-run-name: ${{ inputs.notes_for_build && 'TestFlight-instructies toevoegen' || inputs.status_only && 'TestFlight-status controleren' || 'Native SwiftUI naar TestFlight' }}
+run-name: ${{ inputs.notes_for_build && 'TestFlight-instructies toevoegen' || inputs.crashes_for_build && 'TestFlight-crashes controleren' || inputs.status_only && 'TestFlight-status controleren' || 'Native SwiftUI naar TestFlight' }}
 
 concurrency:
   group: native-testflight
@@ -26,7 +30,7 @@ concurrency:
 
 jobs:
   status:
-    if: inputs.status_only || inputs.notes_for_build != ''
+    if: inputs.status_only || inputs.notes_for_build != '' || inputs.crashes_for_build != ''
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -37,14 +41,15 @@ jobs:
           persist-credentials: false
       - name: Controleer verwerking en teststatus bij Apple
         env:
-          NOTES_FOR_BUILD: ${{ !inputs.status_only && inputs.notes_for_build || '' }}
+          CRASHES_FOR_BUILD: ${{ inputs.crashes_for_build }}
+          NOTES_FOR_BUILD: ${{ !inputs.status_only && !inputs.crashes_for_build && inputs.notes_for_build || '' }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: node scripts/testflight-status.mjs
 
   upload:
-    if: ${{ !inputs.status_only && !inputs.notes_for_build }}
+    if: ${{ !inputs.status_only && !inputs.notes_for_build && !inputs.crashes_for_build }}
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
