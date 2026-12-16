@@ -114,3 +114,8 @@ if (buildNumber) {
     console.log('Nederlandse instructies bevestigd voor', version, buildNumber);
   }
 }
+
+if (!buildNumber) {
+  const { inspectStore } = await import('./store-readiness.mjs');
+  await inspectStore(apps[0].id, (resource, params) => request(resource, params, 'GET'));
+}

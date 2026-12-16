@@ -56,3 +56,14 @@ if [ "$fail" -ne 0 ]; then
   exit 1
 fi
 echo "Ondertekende build $VERSION ($BUILD): App Group en privacymanifesten in app en widget aanwezig."
+
+# Inventariseer ook de in de distributie opgenomen SDK-manifesten.
+python3 - "$APP" <<'PY'
+from pathlib import Path
+import plistlib, sys
+app = Path(sys.argv[1])
+for path in sorted(app.rglob('PrivacyInfo.xcprivacy')):
+    manifest = plistlib.loads(path.read_bytes())
+    print('Privacymanifest', path.relative_to(app), 'tracking', manifest.get('NSPrivacyTracking', 'onbekend'),
+          'gegevenssoorten', len(manifest.get('NSPrivacyCollectedDataTypes') or []))
+PY
