@@ -1553,10 +1553,39 @@ public final class AppModel {
     // MARK: - Routeplanner
 
     public func routeToMeeting(_ meet: FamilyMeet) async {
-        let target = meet.area.flatMap { areasById[$0] }
-            ?? areas.first { Self.bbox($0.b, contains: meet.lon, meet.lat) }
+        await routeToFamilyPoint(lon: meet.lon, lat: meet.lat, area: meet.area) {
+            guard let current = self.family.state?.meet, current.isToday,
+                  current.meetingId == meet.meetingId, current.ts == meet.ts,
+                  current.lon == meet.lon, current.lat == meet.lat else { return nil }
+            return RouteEndpoint(label: meet.name, lon: meet.lon, lat: meet.lat)
+        }
+    }
+
+    func routeToMember(_ id: String) async {
+        guard let member = family.state?.members.first(where: { $0.id == id }),
+              let pos = FamilyProximity.fresh(member.pos, at: Date()) else {
+            family.actionError = "Geen recente positie. Ververs de groep en probeer opnieuw."
+            return
+        }
+        await routeToFamilyPoint(lon: pos.lon, lat: pos.lat, area: nil) {
+            guard let current = self.family.state?.members.first(where: { $0.id == id }),
+                  let fresh = FamilyProximity.fresh(current.pos, at: Date()),
+                  let area = self.activeArea, Self.bbox(area.b, contains: fresh.lon, fresh.lat) else { return nil }
+            let measured = Date(timeIntervalSince1970: fresh.ts / 1000)
+            var endpoint = RouteEndpoint(label: current.name, lon: fresh.lon, lat: fresh.lat)
+            endpoint.familyMeasurement = measured
+            return endpoint
+        }
+    }
+
+    private func routeToFamilyPoint(lon: Double, lat: Double, area: String?,
+                                    destination: () -> RouteEndpoint?) async {
+        let session = family.membershipSession
+        let target = area.flatMap { areasById[$0] }
+            ?? activeArea.flatMap { Self.bbox($0.b, contains: lon, lat) ? $0 : nil }
+            ?? areas.first { Self.bbox($0.b, contains: lon, lat) }
         guard let target else {
-            family.errorMessage = "Geen skigebied gevonden. Bekijk de afspraak op de kaart."
+            family.actionError = "Geen skigebied gevonden voor dit punt. Bekijk de positie op de kaart."
             return
         }
         if activeArea?.id != target.id || errorMessage != nil {
@@ -1568,9 +1597,14 @@ public final class AppModel {
         guard selectedTab == .map, activeArea?.id == target.id, errorMessage == nil else { return }
         let coordinate = await location.requestCurrentLocation()
         guard selectedTab == .map, activeArea?.id == target.id else { return }
+        guard session == family.membershipSession, !family.isLeaving, let endpoint = destination() else {
+            selectedTab = .family
+            family.actionError = "De bestemming is gewijzigd of verouderd. Controleer de groep en probeer opnieuw."
+            return
+        }
         routeDraft.from = nil
         let start = coordinate.map { RouteEndpoint(label: "Mijn locatie", lon: $0.longitude, lat: $0.latitude) }
-        openRoute(to: RouteEndpoint(label: meet.name, lon: meet.lon, lat: meet.lat), from: start)
+        openRoute(to: endpoint, from: start)
     }
 
     public func openRoute(to: RouteEndpoint? = nil, from: RouteEndpoint? = nil) {

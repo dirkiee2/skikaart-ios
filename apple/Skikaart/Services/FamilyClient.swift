@@ -263,7 +263,7 @@ public actor FamilyClient {
         do {
             (data, response) = try await session.data(for: req)
         } catch {
-            throw FamilyError(status: 0, message: "De familieserver is niet bereikbaar. Heb je internet?")
+            throw FamilyError(status: 0, message: "Geen verbinding met Familie. Je ziet de laatst opgehaalde gegevens. We proberen het opnieuw.")
         }
         guard let http = response as? HTTPURLResponse else {
             throw FamilyError(status: 0, message: "Onbekend antwoord van de familieserver.")

@@ -127,6 +127,6 @@ extension AppModel {
                 return watchDay(message: "Reactie niet bevestigd. Controleer Familie op je iPhone.")
             }
         }
-        return watchDay()
+        return watchDay(message: family.refreshFailed ? "Familie niet bijgewerkt. Controleer je bereik." : nil)
     }
 }

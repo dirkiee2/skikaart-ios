@@ -10,7 +10,12 @@ public final class FamilyModel {
     private(set) var membershipSession = UUID()
     public private(set) var creds: FamilyCredentials? {
         didSet {
-            if oldValue != creds { membershipSession = UUID() }
+            if oldValue != creds {
+                membershipSession = UUID()
+                arrivalAlerts.listen(to: nil)
+                arrivalPermissionDenied = false
+                refreshFailed = false
+            }
         }
     }
     public private(set) var state: FamilyState?
@@ -23,6 +28,7 @@ public final class FamilyModel {
     public private(set) var shareLocation = false
     public var pendingInviteCode: String?
     public private(set) var lastRefresh: Date?
+    private(set) var refreshFailed = false
     public private(set) var lastDelivery: Date?
     public private(set) var deliveryFailed = false
     private(set) var sendTask: Task<Void, Never>?
@@ -94,6 +100,42 @@ public final class FamilyModel {
         }
     }
 
+    private(set) var arrivalAlerts = FamilyArrivalAlerts()
+    private(set) var arrivalPermissionDenied = false
+    private(set) var requestingPermission = false
+    private var lastArrivalCheck = Date.distantPast
+
+    func setArrivalAlerts(_ enabled: Bool, for id: String) async {
+        guard !isLeaving, creds != nil, state?.meet?.meetingId == id else { return }
+        guard enabled else {
+            arrivalAlerts.listen(to: nil)
+            return
+        }
+        guard !requestingPermission else { return }
+        requestingPermission = true
+        defer { requestingPermission = false }
+        let session = membershipSession
+        let granted = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+        guard session == membershipSession, !isLeaving, state?.meet?.meetingId == id else { return }
+        arrivalPermissionDenied = granted != true
+        guard granted == true else { return }
+        arrivalAlerts.listen(to: id)
+        await refresh()
+    }
+
+    private func notifyArrivals(in fresh: FamilyState) {
+        guard fresh.you == creds?.memberId else { return }
+        let names = arrivalAlerts.arrivals(in: fresh, now: Date())
+        guard !names.isEmpty else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Bij het ontmoetingspunt"
+        content.body = names.formatted(.list(type: .and)) +
+            (names.count == 1 ? " is" : " zijn") + " binnen 200 m gezien."
+        content.sound = .default
+        let request = UNNotificationRequest(identifier: "skikaart-arrival-\(UUID())", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
+    }
+
     private var refreshID = UUID()
 
     public func refresh() async {
@@ -105,13 +147,16 @@ public final class FamilyModel {
             // Een laat antwoord voor een inmiddels vertrokken lid mag de cache niet herstellen.
             guard requestID == refreshID, self.creds == creds, !isLeaving else { return }
             lastRefresh = Date()
+            refreshFailed = false
             state = fresh
+            notifyArrivals(in: fresh)
             errorMessage = nil
             isLoading = false
             rebuildMapOverlay()
             try? await files.writeJSON(fresh, to: "family-state.json")
         } catch {
             guard requestID == refreshID, self.creds == creds, !isLeaving, !Task.isCancelled else { return }
+            refreshFailed = true
             rebuildMapOverlay()
             handleError(error)
         }
@@ -362,6 +407,12 @@ public final class FamilyModel {
                     }
                 }
             }
+        }
+
+        // Buiten de app alleen controleren als de skiopname toch al een GPS-punt oplevert.
+        if !isSceneActive, arrivalAlerts.meetingID != nil, Date().timeIntervalSince(lastArrivalCheck) >= 60 {
+            lastArrivalCheck = Date()
+            Task { [weak self] in await self?.refresh() }
         }
 
         if now - lastNotificationPoll > 90_000 {

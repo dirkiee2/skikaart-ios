@@ -50,7 +50,7 @@ MIJN SKIDAG
 
 APPLE WATCH
 • Bekijk afstand, hoogtemeters en afdalingen op je pols. Je gekoppelde iPhone neemt het GPS-spoor op.
-• Start met Skikaart open op de iPhone en stop vanaf je Watch. Bekijk de familieafspraak van vandaag en geef aan of je komt. Hiervoor heb je watchOS 26 of hoger nodig.
+• Start met Skikaart open op de iPhone en stop vanaf je Watch. Bekijk snelheid, hoogte en de richting naar je afspraak. Geef aan of je komt of stuur een snelbericht. Hiervoor heb je watchOS 26 of hoger nodig.
 
 FAMILIEGROEP
 • Maak een besloten groep en nodig je familie uit met een QR-code of groepscode.
@@ -117,6 +117,8 @@ LOCATION DURING RECORDING
 The app requests When In Use location access. Starting a ski day creates a background activity session to keep recording with the screen locked. Stop recording in Skidag. Location sharing with the family is optional and separate.
 
 APPLE WATCH
+In Familie, tap "Afstanden bijwerken" to request a one-time position. This does not enable sharing. For today’s meeting, "Route hierheen" shows an ETA after planning a valid route. "Meld binnen 200 m" optionally requests notification permission for local alerts about attending members with recently shared positions.
+
 The optional watchOS 26 companion displays figures recorded on the paired iPhone. First grant location permission on the iPhone. Open Skikaart on the iPhone and the Watch. Tap "Start skidag" on the Watch and confirm. The iPhone records the activity. Tap "Stop" on the Watch to end it. For the meeting made in step 4, tap "Ververs" on the Watch and scroll to "Ik kom eraan".
 
 HOW TO TEST

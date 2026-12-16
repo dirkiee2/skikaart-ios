@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 /// Identificeerbare wrapper voor een extern geopend spoorbestand via "Open in Skikaart".
 struct IncomingTrackFile: Equatable, Identifiable {
@@ -8,6 +9,10 @@ struct IncomingTrackFile: Equatable, Identifiable {
 
 @main
 struct SkikaartApp: App {
+    init() {
+        UNUserNotificationCenter.current().delegate = FamilyNotificationPresenter.shared
+    }
+
     @State private var launchTarget: String? = UserDefaults.standard.string(forKey: AppConstants.startArgumentKey)
     @State private var incomingTrackFile: IncomingTrackFile?
 

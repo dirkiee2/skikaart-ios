@@ -47,6 +47,18 @@ struct RouteView: View {
     var body: some View {
         List {
             endpointsSection
+            if let date = model.routeDraft.to?.familyMeasurement ?? model.routeDraft.from?.familyMeasurement {
+                Section {
+                    TimelineView(.periodic(from: .now, by: 10)) { tick in
+                        let stale = tick.date.timeIntervalSince(date) >= 180
+                        Label(stale ? "Oude positie van \(date.formatted(date: .omitted, time: .shortened)). Kijk bij Familie voor een nieuwere positie."
+                              : "Positie om \(date.formatted(date: .omitted, time: .shortened)). De route volgt dit familielid niet live.",
+                              systemImage: stale ? "clock.badge.exclamationmark" : "mappin")
+                            .font(.footnote)
+                            .foregroundStyle(stale ? SkikaartColor.warn : Color.secondary)
+                    }
+                }
+            }
 
             if let field = model.routeDraft.picking {
                 pickerSection(for: field)
@@ -89,7 +101,12 @@ struct RouteView: View {
         }
     }
 
+    private var hasFamilyPosition: Bool {
+        model.routeDraft.to?.familyMeasurement != nil || model.routeDraft.from?.familyMeasurement != nil
+    }
+
     private var shareTriggerKey: String {
+        if hasFamilyPosition { return "private-family-position" }
         let points = [model.routeDraft.from, model.routeDraft.to].compactMap { $0 }.map { "\($0.lon),\($0.lat)" }.joined(separator: "|")
         return points + "|\(model.routeDraft.from?.label ?? "")|\(model.routeDraft.to?.label ?? "")|\(model.routeDraft.max.rawValue)"
     }
@@ -338,7 +355,7 @@ struct RouteView: View {
                             .monospacedDigit()
                     }
                     Spacer()
-                    if let shareText {
+                    if !hasFamilyPosition, let shareText {
                         ShareLink(item: shareText) {
                             Label("Deel", systemImage: "square.and.arrow.up")
                         }
@@ -348,6 +365,23 @@ struct RouteView: View {
                     }
                 }
                 .padding(.vertical, 2)
+                if !hasFamilyPosition, let meet = model.family.state?.meet, let to = model.routeDraft.to,
+                   to.lon == meet.lon, to.lat == meet.lat {
+                    TimelineView(.everyMinute) { tick in
+                        if let eta = meet.arrival(at: tick.date, minutes: totalMinutes) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Label("Aankomst rond \(eta.time, style: .time)", systemImage: "clock")
+                                    .font(.headline).monospacedDigit()
+                                Text(eta.margin == 0 ? "Rond de afgesproken tijd" :
+                                        "\(abs(eta.margin)) min \(eta.margin > 0 ? "vóór" : "na") de afspraak van \(meet.time)")
+                                    .foregroundStyle(eta.margin < 0 ? SkikaartColor.warn : Color.primary)
+                                Text("Bij vertrek nu vanaf het gekozen startpunt. Wachttijden kunnen afwijken.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("family.meetingETA")
+                }
             }
 
             Section("Routestukken") {
@@ -416,7 +450,7 @@ struct RouteView: View {
     }
 
     private func refreshShareText() async {
-        guard let from = model.routeDraft.from, let to = model.routeDraft.to, let core = model.core else {
+        guard !hasFamilyPosition, let from = model.routeDraft.from, let to = model.routeDraft.to, let core = model.core else {
             shareText = nil
             return
         }

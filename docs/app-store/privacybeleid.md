@@ -35,6 +35,10 @@ Alleen leden van jouw groep zien deze gegevens. Om lid te worden heb je de actue
 Een snelbericht deelt geen locatie. Alleen het laatste bericht per lid is maximaal 30 minuten zichtbaar. De opruimtaak wist het daarna binnen enkele uren. Je reactie op een afspraak blijft bij die afspraak tot je de reactie intrekt, de groep verlaat of iemand de afspraak vervangt of wist.
 We gebruiken de gegevens alleen om de familiefunctie te laten werken. We verkopen ze niet en delen ze niet met anderen.
 
+Je iPhone berekent afstanden uit locaties die al beschikbaar zijn. Met *Afstanden bijwerken* vraag je eenmalig je locatie op. Dit zet live delen niet aan. Een route naar een groepslid gebruikt diens laatste meting en is niet beschikbaar als deellink.
+
+Per afspraak kun je een lokale melding aanzetten voor groepsleden die hebben toegezegd en een recente locatie delen binnen 200 meter. De melding kan hun naam op je toegangsscherm tonen. De keuze blijft alleen in het geheugen van de app en vervalt bij een nieuwe afspraak, bij vertrek uit de groep of uiterlijk 30 minuten na de afspraak. De controle gebruikt de bestaande groepsgegevens tijdens gebruik van de app of de opname van een skidag.
+
 **Wissen.** Met *Familie › Groep verlaten* wis je je naam, positie, ontmoetingspunten, planningsitems en meldingen van de server.
 Haalt de beheerder je uit de groep, dan worden je gegevens op dezelfde manier gewist.
 Om een herhaald verzoek om te vertrekken te kunnen bevestigen, bewaren we alleen je lid-ID, de hash van je toegangstoken en het tijdstip van vertrek in een apart register. Na 30 dagen worden ze bij de eerstvolgende opruimronde gewist.

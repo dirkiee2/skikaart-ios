@@ -361,3 +361,20 @@ extension FamilyLeaveTests {
         #expect(model.creds != nil)
     }
 }
+
+extension FamilyLeaveTests {
+    @Test func refreshFailureIsVisibleUntilServerRecovers() async throws {
+        let model = try await memberModel(["GET state": .failure(.notConnectedToInternet)])
+        await model.refresh()
+        #expect(model.refreshFailed)
+        #expect(model.errorMessage != nil)
+        #expect(model.state?.you == "m1")
+        #expect(model.lastRefresh == nil)
+        FamilyStubRegistry.shared.reset(["GET state": .json(200, Self.stateJSON)])
+        await model.refresh()
+        #expect(!model.refreshFailed)
+        #expect(model.errorMessage == nil)
+        #expect(model.lastRefresh != nil)
+        #expect(!model.shareLocation)
+    }
+}

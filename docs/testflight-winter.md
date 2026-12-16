@@ -82,3 +82,11 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 2. Laat live delen uit. Tik op de Watch op ‘Snelbericht’, kies ‘Tijd voor lunch’ en controleer in Familie op je iPhone of het bericht zichtbaar is. Wis het vanaf je Watch. De schakelaar voor locatiedeling moet uit blijven.
 3. Laat de Watch-app open. Maak of wijzig op een tweede toestel de afspraak van vandaag. Ververs op de Watch. Controleer de trilling, de afspraak en bij een recente eigen locatie de afstand en windrichting. Deze afstand is hemelsbreed. Gebruik voor de route de pistekaart.
 4. Laat een ander lid een testpositie delen. Controleer naam en afstand. Na drie minuten moet de afstand verdwijnen en ‘Oud’ verschijnen. Test ook meerdere keren ‘Ververs’ en stop de opname.
+
+## 2.18.0 · Familie op de berg
+
+1. Tik in Familie op ‘Afstanden bijwerken’. Met een recente positie van een ander lid zie je de hemelsbrede afstand. Je eigen keuze voor live delen verandert niet.
+2. Tik in een skigebied naast een lid op ‘Route’. Controleer de meettijd en kies zo nodig een beginpunt. De route volgt de persoon niet live. Stop op het andere toestel met delen en wacht drie minuten. De oude positie blijft herkenbaar en de routeknop verdwijnt.
+3. Maak een afspraak voor vandaag bij een lift of hut in Zillertal Arena. Kies ‘Route hierheen’. Kies thuis handmatig een andere piste als beginpunt. Controleer bij een geldige route de aankomsttijd en het verschil met de afspraak.
+4. Zet ‘Meld binnen 200 m’ aan en sta meldingen toe. Laat iemand ‘Ik kom eraan’ kiezen en met live delen aan bij de afspraak een GPS-meting opnemen. Verwacht bij bereik één melding, ook na opnieuw verversen. Wijzig de afspraak en controleer dat de schakelaar uit staat.
+5. Test kort in vliegtuigmodus zonder wifi. Trek de familielijst omlaag om te verversen. Controleer de waarschuwing en het herstel via ‘Opnieuw proberen’. Test ook ‘Ververs’ en een snelbericht op de Watch.

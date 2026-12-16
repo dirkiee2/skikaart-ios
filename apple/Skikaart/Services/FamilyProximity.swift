@@ -39,3 +39,54 @@ extension AppModel {
         return FamilyProximity(lon: coord.longitude, lat: coord.latitude)
     }
 }
+
+extension FamilyMeet {
+    func scheduled(calendar: Calendar = .current) -> Date? {
+        let parts = time.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]),
+              (0..<24).contains(hour), (0..<60).contains(minute) else { return nil }
+        return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: createdAt)
+    }
+
+    /// Gebruik de duur van de berekende pisteroute, afgerond zoals in de routeplanner.
+    func arrival(at now: Date, minutes: Int, calendar: Calendar = .current) -> (time: Date, margin: Int)? {
+        guard minutes > 0, let scheduled = scheduled(calendar: calendar),
+              calendar.isDate(now, inSameDayAs: scheduled),
+              let departure = calendar.dateInterval(of: .minute, for: now)?.start,
+              let arrival = calendar.date(byAdding: .minute, value: minutes, to: departure) else { return nil }
+        return (arrival, Int(scheduled.timeIntervalSince(arrival) / 60))
+    }
+}
+
+/// Eén melding per toegezegd lid per afspraak, uitsluitend tijdens deze appsessie.
+struct FamilyArrivalAlerts {
+    private(set) var meetingID: String?
+    private var notified = Set<String>()
+
+    mutating func listen(to id: String?) {
+        guard meetingID != id else { return }
+        meetingID = id
+        notified.removeAll()
+    }
+
+    mutating func arrivals(in state: FamilyState, now: Date) -> [String] {
+        guard let meetingID else { return [] }
+        guard let meet = state.meet, meet.meetingId == meetingID,
+              let scheduled = meet.scheduled(), Calendar.current.isDate(now, inSameDayAs: scheduled),
+              now <= scheduled.addingTimeInterval(30 * 60) else {
+            listen(to: nil)
+            return []
+        }
+        let origin = FamilyProximity(lon: meet.lon, lat: meet.lat)
+        var names: [String] = []
+        for member in state.members where member.id != state.you {
+            guard meet.coming?.contains(member.id) == true,
+                  let pos = FamilyProximity.fresh(member.pos, at: now), pos.ts >= meet.ts,
+                  let accuracy = pos.acc, accuracy <= 50,
+                  let distance = origin.relative(lon: pos.lon, lat: pos.lat), distance.meters <= 200,
+                  notified.insert(member.id).inserted else { continue }
+            names.append(member.name)
+        }
+        return names
+    }
+}

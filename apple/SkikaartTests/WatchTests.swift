@@ -142,3 +142,22 @@ extension WatchTests {
         #expect(snapshot.contextOnly.group == nil)
     }
 }
+
+extension WatchTests {
+    @MainActor @Test func backgroundUpdateDoesNotReviveOldFamilyPositions() async throws {
+        let link = WatchExchange()
+        var snapshot = day
+        snapshot.sent = Date().addingTimeInterval(-70)
+        snapshot.meeting = .init(id: "one", name: "Filzsteinalm", time: "12:30", coming: false, refreshed: snapshot.sent)
+        snapshot.distanceToMeeting = .init(meters: 125, direction: "N")
+        let data = try JSONEncoder().encode(snapshot)
+        let request = link.send(.refresh) { _, handlers in handlers.reply(data) }
+        await request?.value
+        #expect(link.day?.distanceToMeeting != nil)
+        snapshot.sent = Date()
+        link.readContext(try JSONEncoder().encode(snapshot.contextOnly))
+        #expect(link.day?.distanceToMeeting == nil)
+        #expect(link.day?.meeting == nil)
+        #expect(link.day?.meters == snapshot.meters)
+    }
+}

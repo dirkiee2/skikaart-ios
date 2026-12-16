@@ -46,6 +46,8 @@ Het laatste blok met GPS-punten staat tijdelijk in een lokaal bestand met de ext
 | Offline kaartgebieden | MapLibre-offlinedatabase | nee |
 | *Vraag de berg* | Apple Foundation Models op het toestel | nee |
 
+De geschatte aankomsttijd, afstanden en controle op nabijheid worden op de iPhone berekend. De melding binnen 200 m vereist toestemming per afspraak en toestemming voor iOS-meldingen. Tijdens een achtergrondopname vraagt de app hiervoor hoogstens eenmaal per minuut extra de groepsstatus op. Een melding met naam kan in het Berichtencentrum blijven staan.
+
 ## Apple Watch en FIT
 
 De Watch ontvangt via WatchConnectivity de opnamestatus, deelvoorkeur en dagcijfers van de iPhone. Het laatste overzicht kan ook zonder verbinding op het horloge staan, met het tijdstip van de update. De afspraak van vandaag (ID, naam, tijd en toezegging) gaat alleen mee bij een rechtstreeks antwoord. Directe antwoorden kunnen ook namen van groepsleden, meetmomenten, afstanden, windrichtingen en een tijdelijke groepsidentificatie bevatten. Die informatie staat alleen in het werkgeheugen van de Watch-app. De Watch stuurt de keuze voor deelname of een snelbericht terug via de iPhone. Geen coördinaten of toegangstokens in de berichten. Geen HealthKit.

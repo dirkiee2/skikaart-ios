@@ -142,6 +142,8 @@ public struct ProfileStats: Codable, Sendable, Equatable {
 }
 
 public struct RouteEndpoint: Codable, Sendable, Equatable {
+    /// Een gedeelde familiepositie is een momentopname en mag niet in een deellink.
+    var familyMeasurement: Date? = nil
     public let label: String
     public let lon: Double
     public let lat: Double

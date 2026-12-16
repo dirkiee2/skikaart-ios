@@ -19,6 +19,7 @@ struct WatchResponseHandlers: Sendable {
 @MainActor @Observable
 final class WatchExchange {
     private(set) var day: WatchSkiDay?
+    private var lastDirectReply = Date.distantPast
     private(set) var pending = false
     private(set) var issue: String?
     private(set) var connected = false
@@ -27,9 +28,13 @@ final class WatchExchange {
         guard var snapshot = try? JSONDecoder().decode(WatchSkiDay.self, from: data),
               snapshot.sent > (day?.sent ?? .distantPast) else { return }
         let now = Date()
-        snapshot.meeting = day?.visibleMeeting(at: now)
-        snapshot.group = day?.visibleGroup(at: now)
-        if snapshot.meeting != nil { snapshot.distanceToMeeting = day?.distanceToMeeting }
+        snapshot = snapshot.contextOnly
+        // Een nieuwe opname-update mag de geldigheid van een ouder direct antwoord niet verlengen.
+        if (-5...60).contains(now.timeIntervalSince(lastDirectReply)) {
+            snapshot.meeting = day?.visibleMeeting(at: now)
+            snapshot.group = day?.visibleGroup(at: now)
+            if snapshot.meeting != nil { snapshot.distanceToMeeting = day?.distanceToMeeting }
+        }
         day = snapshot
     }
 
@@ -67,7 +72,10 @@ final class WatchExchange {
                 return
             }
             self.connected = true
-            if snapshot.sent >= (self.day?.sent ?? .distantPast) { self.day = snapshot }
+            if snapshot.sent >= (self.day?.sent ?? .distantPast) {
+                self.lastDirectReply = snapshot.sent
+                self.day = snapshot
+            }
             self.issue = snapshot.message
         }
     }

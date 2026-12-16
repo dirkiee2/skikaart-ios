@@ -113,7 +113,7 @@ private struct SkiDayFace: View {
             while !Task.isCancelled {
                 now = Date()
                 do { try await Task.sleep(for: .seconds(10)) } catch { return }
-                if confirmation == nil { phone.send(.refresh) }
+                if confirmation == nil, choosing == nil { phone.send(.refresh) }
             }
         }
         .confirmationDialog("Snelbericht", isPresented: Binding(

@@ -14,6 +14,8 @@ struct FamilyView: View {
     @State private var missingNameAlert = false
     @State private var confirmClearMeet = false
     @State private var preparingRoute = false
+    @State private var locating = false
+    @State private var missingLocation = false
     @State private var confirmLeave = false
     @State private var memberToRemove: FamilyMember?
     @Environment(\.openURL) private var openURL
@@ -157,9 +159,13 @@ struct FamilyView: View {
     private func groupSections(state st: FamilyState) -> some View {
         if let err = fam.errorMessage {
             Section {
-                Label(err, systemImage: "exclamationmark.triangle.fill")
+                Label(err, systemImage: fam.refreshFailed ? "wifi.exclamationmark" : "exclamationmark.triangle.fill")
                     .font(.footnote)
                     .foregroundStyle(SkikaartColor.warn)
+                if fam.refreshFailed, let last = fam.lastRefresh {
+                    Text("Laatst bijgewerkt om \(last, style: .time)").font(.footnote)
+                }
+                Button("Opnieuw proberen") { Task { await fam.refresh() } }
             }
         }
 
@@ -181,6 +187,9 @@ struct FamilyView: View {
                     if meet.isToday {
                         if let id = meet.meetingId {
                             attendance(st, id: id, coming: meet.coming ?? [])
+                            if let scheduled = meet.scheduled(), scheduled.addingTimeInterval(1800) > Date() {
+                                arrivalControls(id: id)
+                            }
                         }
                         Button {
                             model.focusMapPoint(lon: meet.lon, lat: meet.lat, zoom: 15)
@@ -201,6 +210,8 @@ struct FamilyView: View {
                         .buttonStyle(.glassProminent)
                         .disabled(preparingRoute)
                         .accessibilityIdentifier("family.meetRoute")
+                        Text("Bekijk je geschatte aankomsttijd in de routeplanner.")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                     Button("Verwijder afspraak", role: .destructive) { confirmClearMeet = true }
                         .buttonStyle(.borderless)
@@ -248,39 +259,30 @@ struct FamilyView: View {
         }
 
         Section {
+            Button {
+                locating = true
+                Task {
+                    missingLocation = await model.location.requestCurrentLocation() == nil
+                    locating = false
+                }
+            } label: {
+                Label(locating ? "Locatie bepalen…" : "Afstanden bijwerken", systemImage: "location")
+                    .frame(minHeight: 44)
+            }
+            .disabled(locating || preparingRoute)
+            .accessibilityIdentifier("family.distances")
+            if missingLocation {
+                if model.location.showsUserLocation {
+                    Text("Geen nauwkeurige meting. Probeer het buiten opnieuw.").font(.footnote)
+                } else {
+                    Button("Sta locatie toe in Instellingen") { openSettings() }
+                }
+            }
             ForEach(st.members) { m in
                 let isYou = (m.id == st.you)
-                Button {
-                    guard let pos = FamilyModel.visiblePosition(m.pos) else { return }
-                    model.focusMapPoint(lon: pos.lon, lat: pos.lat, zoom: 15.0)
-                } label: {
-                    HStack(spacing: 12) {
-                        Text(String(m.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
-                            .font(.subheadline.bold())
-                            .foregroundStyle(.white)
-                            .frame(width: 34, height: 34)
-                            .background(Color(hex: m.color).opacity(FamilyModel.visiblePosition(m.pos) != nil ? 1.0 : 0.45), in: .circle)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(m.name)\(isYou ? " (jij)" : "")")
-                                .font(.body.weight(.medium))
-                                .foregroundStyle(.primary)
-                            if st.adminId == m.id {
-                                Text("Beheerder").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                            }
-                            Text(memberSubtitle(m, isYou: isYou))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if FamilyModel.visiblePosition(m.pos) != nil {
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
+                TimelineView(.periodic(from: .now, by: 10)) { tick in
+                    memberRow(m, isYou: isYou, admin: st.adminId == m.id, now: tick.date)
                 }
-                .accessibilityIdentifier("family.member.\(m.id)")
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     if !isYou {
                         if st.isAdmin {
@@ -335,6 +337,7 @@ struct FamilyView: View {
             } else {
                 Text("Opgeslagen gegevens. Wacht op verbinding om te verversen.")
             }
+            Text("Afstanden zijn hemelsbreed. Bijwerken verandert je deelkeuze niet. Route gebruikt de laatst gemeten positie en volgt iemand niet live.")
             Text("Veeg een lid naar links om ongewenst gedrag te melden. De beheerder kan ook leden verwijderen.")
         }
 
@@ -535,22 +538,87 @@ struct FamilyView: View {
         }
     }
 
-    private func memberSubtitle(_ m: FamilyMember, isYou: Bool) -> String {
-        guard let pos = FamilyModel.visiblePosition(m.pos) else { return "Locatie nog niet gedeeld" }
-        var parts: [String] = []
-        if !isYou, let user = model.location.lastCoordinate {
-            let d = CLLocation(latitude: user.latitude, longitude: user.longitude)
-                .distance(from: CLLocation(latitude: pos.lat, longitude: pos.lon))
-            parts.append(d >= 1000 ? String(format: "%.1f km van jou", d / 1000.0) : "\(Int(d.rounded())) m van jou")
-        } else {
-            parts.append("Op de kaart")
+    private func openSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+    }
+
+    private func arrivalControls(id: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Toggle("Meld binnen 200 m", isOn: Binding(
+                get: { fam.arrivalAlerts.meetingID == id },
+                set: { enabled in Task { await fam.setArrivalAlerts(enabled, for: id) } }
+            ))
+            .disabled(fam.requestingPermission)
+            .accessibilityIdentifier("family.arrivals")
+            Text("Eén melding per persoon die ‘Ik kom eraan’ kiest en een nauwkeurige locatie deelt. Tot 30 min na de afspraak, zolang de app open is of een skidag opneemt. Bereik nodig.")
+                .font(.footnote).foregroundStyle(.secondary)
+            if fam.arrivalPermissionDenied {
+                Button("Sta meldingen toe in Instellingen") { openSettings() }
+                    .buttonStyle(.borderless)
+            }
         }
-        let sent = Date(timeIntervalSince1970: pos.ts / 1000)
-        if Date().timeIntervalSince(sent) >= 180 {
-            parts.append("Oude positie van " + sent.formatted(date: .omitted, time: .shortened))
-        } else {
-            parts.append(FamilyClient.ago(tsMs: pos.ts))
+    }
+
+    private func memberRow(_ m: FamilyMember, isYou: Bool, admin: Bool, now: Date) -> some View {
+        let pos = FamilyModel.visiblePosition(m.pos, now: now)
+        let fresh = FamilyProximity.fresh(pos, at: now)
+        return HStack(spacing: 10) {
+            Button {
+                guard let pos = FamilyModel.visiblePosition(m.pos) else { return }
+                model.focusMapPoint(lon: pos.lon, lat: pos.lat, zoom: 15)
+            } label: {
+                HStack(spacing: 10) {
+                    Text(String(m.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
+                        .font(.subheadline.bold()).foregroundStyle(.white)
+                        .frame(width: 34, height: 34)
+                        .background(Color(hex: m.color).opacity(fresh == nil ? 0.45 : 1), in: .circle)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(m.name)\(isYou ? " (jij)" : "")").font(.body.weight(.medium))
+                        if admin {
+                            Text("Beheerder").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        }
+                        if let pos {
+                            if let fresh {
+                                if !isYou, let origin = model.familyOrigin(at: now),
+                                   let relative = origin.relative(lon: fresh.lon, lat: fresh.lat) {
+                                    Text(relative.distance).font(.subheadline.bold()).monospacedDigit()
+                                }
+                                Text("Op de kaart · " + FamilyClient.ago(tsMs: fresh.ts, nowMs: now.timeIntervalSince1970 * 1000))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            } else {
+                                let date = Date(timeIntervalSince1970: pos.ts / 1000)
+                                let note = now.timeIntervalSince(date) >= 180 ? "Oude positie" : "Onnauwkeurig"
+                                Text("\(note) · \(date, style: .time)").font(.caption).foregroundStyle(SkikaartColor.warn)
+                            }
+                        } else {
+                            Text("Geen gedeelde positie").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if pos != nil {
+                        Image(systemName: "map").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(pos == nil)
+            .accessibilityIdentifier("family.member.\(m.id)")
+            if !isYou, fresh != nil {
+                Button {
+                    preparingRoute = true
+                    Task {
+                        await model.routeToMember(m.id)
+                        preparingRoute = false
+                    }
+                } label: {
+                    Text("Route").frame(minHeight: 32)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Route naar de positie van \(m.name)")
+                .accessibilityIdentifier("family.route.\(m.id)")
+                .disabled(preparingRoute || locating)
+            }
         }
-        return parts.joined(separator: " · ")
     }
 }
