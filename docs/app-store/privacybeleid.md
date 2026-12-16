@@ -11,12 +11,16 @@ Wij zijn verantwoordelijk voor de gegevens die de app naar onze eigen server stu
 
 Deze gegevens blijven op je iPhone en sturen wij nergens naartoe:
 
-- je skidagen en GPS-sporen, ook geïmporteerde `.gpx`- en `.slopes`-bestanden;
+- je GPS-sporen, ook als je ze uit FIT, GPX of Slopes importeert. Uit een FIT-bestand halen we alleen tijd, positie, hoogte, snelheid en GPS-nauwkeurigheid. Hartslag en serienummer bewaren we niet;
 - je favoriete skigebieden en plekken, recent bekeken gebieden en je kaartinstellingen;
 - offline bewaarde kaartgebieden;
 - de vragen die je stelt aan *Vraag de berg*. Die worden op je iPhone verwerkt door Apple Intelligence.
 
 Je locatie gebruikt de app om je plek op de kaart te tonen en je skidag op te nemen. Na het starten van je skidag blijft de opname ook met een vergrendeld scherm actief. Deel je zelf iets via het deelmenu, bijvoorbeeld een link naar een plek, dan bepaal jij met wie.
+
+## Apple Watch
+
+Je iPhone maakt de opname. Als je Skikaart op een gekoppelde Apple Watch gebruikt, deelt de iPhone de opnamestatus, de instelling voor live delen, dagcijfers en het tijdstip van de laatste meting met dat horloge. Het GPS-spoor blijft op de iPhone. De Watch kan de afspraak van vandaag tonen en je reactie via de iPhone doorgeven aan de familiegroep. De uitnodigingscode en de precieze coördinaten gaan niet naar het horloge.
 
 ## Familiegroep
 

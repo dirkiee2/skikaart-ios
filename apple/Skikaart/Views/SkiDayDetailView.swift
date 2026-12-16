@@ -60,6 +60,7 @@ struct SkiDayDetailView: View {
         switch effectiveData?.source {
         case "slopes": return "Geïmporteerd uit Slopes"
         case "gpx": return "Geïmporteerd uit GPX"
+        case "fit": return "Geïmporteerd uit Garmin FIT"
         default: return nil
         }
     }

@@ -62,3 +62,10 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 2. Laat Skikaart op je iPhone op de voorgrond en tik op je Watch op ‘Start skidag’. Controleer vóór bevestiging of live delen aan of uit staat. Vergrendel daarna je iPhone en loop buiten. Vergelijk op je Watch de afstand, afdalingen en hoogtemeters. Je iPhone blijft de GPS-opname maken.
 3. Maak op de iPhone een familieafspraak voor vandaag bij Filzsteinalm. Ververs op de Watch, scrol naar de afspraak en kies ‘Ik kom eraan’. Controleer de toezegging op de iPhone en trek haar weer in.
 4. Tik op de Watch op ‘Stop’ en annuleer eerst. De opname moet doorlopen. Bevestig daarna en controleer de eindstand op de iPhone. Bij een verbroken verbinding blijft de iPhone leidend. Controleer daar altijd of de opname loopt.
+
+## 2.16.0 · Garmin-activiteiten importeren
+
+1. Bewaar het proefbestand ‘Skikaart-proefdag-2018-03-14.zip’ in Bestanden. Gebruik een dag die nog leeg is, want Skikaart voegt opnames op dezelfde datum samen. Open Skidag, tik op Importeer en kies het ZIP-bestand zonder het uit te pakken.
+2. Open 14 maart 2018 in seizoen 2017/2018. Controleer of je Garmin FIT, twee afdalingen en twee liftritten ziet. Importeer hetzelfde bestand nog eens. De afstand en het aantal dagen moeten gelijk blijven.
+3. Gebruik daarna een eigen buitenopname met GPS van je Garmin. Kies in Garmin Connect op het web bij de activiteit voor export van het origineel. Probeer zowel de ZIP als het uitgepakte FIT-bestand. Skikaart analyseert het spoor zelf. De cijfers kunnen daardoor wat afwijken van Garmin.
+4. Controleer ook de Watch-app uit 2.15.0. Open Skikaart op de iPhone en geef locatietoegang. Start vanaf de Watch, controleer de cijfers en stop de opname. Een geïmporteerde Garmin-activiteit mag geen nieuwe opname of locatiedeling starten.

@@ -1,6 +1,6 @@
-# Gegevensinventaris Skikaart 2.14.0
+# Gegevensinventaris Skikaart 2.16.0
 
-Bijgewerkt op 16 december 2026 voor iOS 2.14.0 (47) en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/7734200/worker).
+Bijgewerkt op 16 december 2026 voor iOS 2.16.0 en watchOS 26 en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/7734200/worker).
 De controles hieronder gaan over het gedrag in de broncode, de automatische tests en de privacymanifesten van de ondertekende distributiebuild.
 
 ## 1. Familiegroep (server: Cloudflare Worker + Durable Object per groep)
@@ -39,12 +39,18 @@ Het laatste blok met GPS-punten staat tijdelijk in een lokaal bestand met de ext
 
 | Gegeven | Opslag | Verzonden? |
 |---|---|---|
-| Skidagen en GPS-sporen, geïmporteerde `.gpx`/`.slopes` | `Documents/skikaart/` (`FileStore`) | nee, alleen als de gebruiker zelf iets deelt via het deelmenu (`ShareLink`: afbeelding met datum en dagcijfers of een link naar een plek of route, zonder GPS-spoor) |
+| Skidagen en GPS-sporen, geïmporteerde `.fit`/`.gpx`/`.slopes` | `Documents/skikaart/` (`FileStore`) | nee, alleen als de gebruiker zelf iets deelt via het deelmenu (`ShareLink`: afbeelding met datum en dagcijfers of een link naar een plek of route, zonder GPS-spoor) |
 | Favorieten, recent, laaginstellingen, weergave | `UserDefaults.standard` | nee |
 | Snapshot van de lopende skidag voor widget/Live Activity | `UserDefaults(suiteName: "group.nl.skikaart.app")` | nee |
 | Familiecredentials, laatste groepsstatus, deelvoorkeur | `family.json`, `family-state.json`, `family-prefs.json` | nee (alleen het token gaat als header naar de eigen server) |
 | Offline kaartgebieden | MapLibre-offlinedatabase | nee |
 | *Vraag de berg* | Apple Foundation Models op het toestel | nee |
+
+## Apple Watch en FIT
+
+De Watch ontvangt via WatchConnectivity de opnamestatus, deelvoorkeur en dagcijfers van de iPhone. Het laatste overzicht kan ook zonder verbinding op het horloge staan, met het tijdstip van de update. De afspraak van vandaag (ID, naam, tijd en toezegging) gaat alleen mee bij een rechtstreeks antwoord. De Watch stuurt de keuze voor deelname terug via de iPhone. Geen coördinaten, toegangstokens of namen van groepsleden in de berichten. Geen HealthKit.
+
+De lokale FIT-lezer verwerkt onder meer tijdstempels en de tijdzone van de activiteit voor de datum. De opgeslagen punten bevatten tijd, positie, hoogte, snelheid en nauwkeurigheid. De app koppelt niet met Garmin Connect en vraagt geen Garmin-inloggegevens.
 
 ## 3. Diensten van derden
 
@@ -68,7 +74,7 @@ Geen analytics, geen advertenties, geen tracking-SDK's, geen inlog.
   Alle vier zijn gekoppeld aan de gebruiker, worden niet gebruikt om te volgen en dienen voor app-functionaliteit.
   Controleer de actuele voorwaarden van de kaart- en weerdiensten vóór indiening.
 
-De [controle van de ondertekende IPA](https://github.com/dirkiee2/skikaart-ios/actions/runs/49806254944) vond drie manifesten. App, widget en MapLibre verklaren alle drie geen tracking. Het manifest van de app noemt vier gegevenstypen, de andere twee noemen er nul. Het Xcode-privacyrapport en de feitelijke gegevensstromen blijven de basis voor de definitieve antwoorden.
+De [controle van de eerdere ondertekende IPA van build 47](https://github.com/dirkiee2/skikaart-ios/actions/runs/49806254944) vond drie manifesten. App, widget en MapLibre verklaren alle drie geen tracking. Het manifest van de app noemt vier gegevenstypen, de andere twee noemen er nul. Het Xcode-privacyrapport en de feitelijke gegevensstromen blijven de basis voor de definitieve antwoorden.
 
 ## Nog te bevestigen
 

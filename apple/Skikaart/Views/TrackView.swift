@@ -182,10 +182,10 @@ struct TrackView: View {
                                 .font(.body.weight(.semibold))
                                 .foregroundStyle(Color.accentColor)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Importeer uit Slopes of GPX")
+                                Text("Importeer een skidag")
                                     .font(.body.weight(.medium))
                                     .foregroundStyle(.primary)
-                                Text("Laad één of meerdere .slopes- of .gpx-bestanden als geschiedenis")
+                                Text("Kies Garmin (.fit of .zip), Slopes of GPX in Bestanden.")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -212,13 +212,21 @@ struct TrackView: View {
                         Text(season.title)
                     } footer: {
                         if index == seasons.count - 1 {
-                            Text("Tik op een dag voor alle statistieken, de genomen pistes en liften en om de route op de kaart te bekijken. Via Importeer rechtsboven voeg je Slopes- (.slopes) of GPX-bestanden toe.")
+                            Text("Tik op een dag voor alle statistieken, de genomen pistes en liften en om de route op de kaart te bekijken. Gebruik Importeer rechtsboven voor Garmin FIT, Slopes of GPX.")
                         }
                     }
                 }
             }
 
             Section {
+                DisclosureGroup("Een Garmin-skidag importeren") {
+                    Text("1. Open Garmin Connect in je browser. Open je ski-activiteit en kies bij het tandwiel voor het exporteren van het origineel.")
+                    Text("2. Bewaar het ZIP- of FIT-bestand in Bestanden. Tik in Skidag op Importeer en kies je download.")
+                    Text("3. Controleer het spoor en de datum. Skikaart berekent afdalingen en afstand zelf. De cijfers kunnen afwijken van Garmin.")
+                    Text("Alleen het spoor met tijd, hoogte, snelheid en GPS-nauwkeurigheid wordt lokaal bewaard. Importeer je eigen opname. Sporen op dezelfde dag worden samengevoegd.")
+                }
+                .font(.subheadline)
+                .accessibilityIdentifier("track.garminHelp")
                 Text("De app gebruikt GPS tijdens je skidag, ook bij een vergrendeld scherm. Dat kost batterij. Deel je locatie alleen als je dat wilt via Familie.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -429,6 +437,7 @@ struct TrackView: View {
         switch source {
         case "slopes": return "Slopes"
         case "gpx": return "GPX"
+        case "fit": return "Garmin FIT"
         default: return nil
         }
     }

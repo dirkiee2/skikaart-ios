@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Identificeerbare wrapper voor een extern geopend `.slopes`- of `.gpx`-bestand via "Open in Skikaart".
+/// Identificeerbare wrapper voor een extern geopend spoorbestand via "Open in Skikaart".
 struct IncomingTrackFile: Equatable, Identifiable {
     let id = UUID()
     let url: URL
@@ -15,7 +15,7 @@ struct SkikaartApp: App {
         WindowGroup {
             RootTabView(launchTarget: launchTarget, incomingTrackFile: incomingTrackFile)
                 .onOpenURL { url in
-                    if url.isFileURL || ["slopes", "gpx", "zip"].contains(url.pathExtension.lowercased()) {
+                    if url.isFileURL || ["slopes", "gpx", "zip", "fit"].contains(url.pathExtension.lowercased()) {
                         incomingTrackFile = IncomingTrackFile(url: url)
                     } else {
                         launchTarget = url.absoluteString

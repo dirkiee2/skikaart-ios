@@ -1950,13 +1950,13 @@ public final class AppModel {
         defer { isImportingTracks = false }
 
         // Lees alle bestanden direct (met security-scoped toegang waar nodig) en parseer daarna buiten de hoofdthread.
-        let loadedFiles = TrackImportParser.readFiles(from: urls)
         let parseOutcome: (days: [ImportedSkiDay], failed: [String], firstError: String?) = await Task.detached(priority: .userInitiated) {
             var allDays: [ImportedSkiDay] = []
             var failedNames: [String] = []
             var firstMessage: String?
 
-            for item in loadedFiles {
+            for url in urls {
+                guard let item = TrackImportParser.readFiles(from: [url]).first else { continue }
                 switch item.result {
                 case .failure(let error):
                     failedNames.append(item.fileName)

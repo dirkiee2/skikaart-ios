@@ -1202,7 +1202,7 @@ public enum MountainLocalPlanner {
                     .summary(
                         id: "summary",
                         headline: "Nog geen skidagen opgeslagen",
-                        detail: "Start een skidag-opname of importeer een .slopes- of .gpx-bestand in het tabblad Skidag.",
+                        detail: "Start een skidag-opname of importeer een FIT-, Slopes- of GPX-bestand in het tabblad Skidag.",
                         originNotice: nil
                     ),
                 ],

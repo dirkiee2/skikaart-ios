@@ -1,4 +1,4 @@
-# App Store-metadata Skikaart 2.14.0
+# App Store-metadata Skikaart 2.16.0
 
 Zie de [gegevensinventaris](gegevensinventaris.md) en het [privacybeleid](privacybeleid.md).
 Controleer de contactgegevens, privacyverklaring en leeftijdsclassificatie vóór indiening in App Store Connect.
@@ -46,7 +46,11 @@ MIJN SKIDAG
 • Na een onderbreking kun je zelf kiezen of je de opname hervat.
 • Na afloop een dagoverzicht met kaart, gereden pistes en liften, en een tijdlijn.
 • Deel een afbeelding met je dagcijfers, zonder je GPS-spoor of locatie.
-• Importeer eerdere dagen uit Slopes (.slopes) of een GPX-bestand.
+• Importeer eerdere dagen uit Garmin Connect (.fit of .zip), Slopes (.slopes) of een GPX-bestand.
+
+APPLE WATCH
+• Bekijk afstand, hoogtemeters en afdalingen op je pols. Je gekoppelde iPhone neemt het GPS-spoor op.
+• Start met Skikaart open op de iPhone en stop vanaf je Watch. Bekijk de familieafspraak van vandaag en geef aan of je komt. Hiervoor heb je watchOS 26 of hoger nodig.
 
 FAMILIEGROEP
 • Maak een besloten groep en nodig je familie uit met een QR-code of groepscode.
@@ -112,10 +116,13 @@ Skikaart is a ski map app. The Dutch button names are in quotes. No account is n
 LOCATION DURING RECORDING
 The app requests When In Use location access. Starting a ski day creates a background activity session to keep recording with the screen locked. Stop recording in Skidag. Location sharing with the family is optional and separate.
 
+APPLE WATCH
+The optional watchOS 26 companion displays figures recorded on the paired iPhone. First grant location permission on the iPhone. Open Skikaart on the iPhone and the Watch. Tap "Start skidag" on the Watch and confirm. The iPhone records the activity. Tap "Stop" on the Watch to end it. For the meeting made in step 4, tap "Ververs" on the Watch and scroll to "Ik kom eraan".
+
 HOW TO TEST
 1. Map: tab "Zoeken" (Search), search "Zillertal Arena", open the ski area and tap a slope to see its elevation profile.
 2. Ski day: tab "Skidag" > "Start skidag". Recording also works outside a ski area (walking is enough). Lock the phone to see the Live Activity. Stop to see the day summary.
-3. Import: tab "Skidag" > "Importeer" accepts a .gpx or .slopes file.
+3. Import: tab "Skidag" > "Importeer" accepts a GPS activity in FIT (also in ZIP), GPX or Slopes format. The app reads the track locally. No Garmin credentials are required.
 4. Open "Familie", enter a fictional name (e.g. Alex) and tap "Nieuwe groep maken". This creates a private test group without an account or a pre-existing code.
    - To try a meeting point, search for "Zillertal Arena", open "Plekken", choose Filzsteinalm, tap "Ontmoetingspunt", choose a later time today and tap "Zet voor de familie". Return to "Familie" to view the meeting point.
    - Optional second device: tap "Toon QR-code" on the first phone. Scan the code on the second phone with Skikaart installed. Enter a different fictional name and tap "Doe mee".
