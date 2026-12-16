@@ -398,12 +398,13 @@ final class SkikaartUITests: XCTestCase {
         // Open Plekken-tab en activeer het filter 'Op de berg'.
         let tabPicker = app.segmentedControls["area.tabPicker"]
         XCTAssertTrue(scrollUntilHittable(tabPicker, in: app, timeout: 10), "Tab-kiezer niet zichtbaar")
-        let placesSegment = tabPicker.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Plekken (")).firstMatch
-        XCTAssertTrue(placesSegment.waitForExistence(timeout: 25), "Plekken werden niet geladen")
+        let placesSegment = tabPicker.buttons["Plekken"]
+        XCTAssertTrue(placesSegment.waitForExistence(timeout: 10), "Plekken-tab ontbreekt")
         placesSegment.tap()
 
         let onSlopeChip = app.buttons["Filter op Op de berg"]
-        tapWhenReady(onSlopeChip, in: app, timeout: 10)
+        // De tabtitel blijft gelijk tijdens het laden. Het filter verschijnt zodra er plekken zijn.
+        tapWhenReady(onSlopeChip, in: app, timeout: 25)
         XCTAssertTrue(
             app.buttons["Filter Op de berg, actief"].waitForExistence(timeout: 5),
             "Filter 'Op de berg' werd niet actief"
