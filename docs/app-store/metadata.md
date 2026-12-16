@@ -1,6 +1,6 @@
 # App Store-metadata Skikaart 2.11.0
 
-Bronnen: `docs/app-store/gegevensinventaris.md` (Task 0), de URL's uit Task 2 en het wisgedrag uit Task 3.
+Zie de [gegevensinventaris](gegevensinventaris.md) en het [privacybeleid](privacybeleid.md).
 Controleer de contactgegevens, privacyverklaring en leeftijdsclassificatie vóór indiening in App Store Connect.
 
 ## App-informatie
@@ -19,7 +19,7 @@ Controleer de contactgegevens, privacyverklaring en leeftijdsclassificatie vóó
 ### Promotietekst
 
 ```
-Klaar voor de wintersport: pistes, liften en hutten van ±4.000 skigebieden, ook offline. Neem je skidag op en zie op de kaart waar je familie is.
+Download je pistekaart thuis, spreek af bij een berghut en neem je skidag op. Wie wil, deelt onderweg een locatie met de familiegroep.
 ```
 
 ### Beschrijving
@@ -38,7 +38,7 @@ ROUTE PLANNEN
 • Kies bijvoorbeeld Alleen blauw. Controleer actuele openingstijden en afsluitingen op de borden in het gebied.
 
 OFFLINE OP DE BERG
-• Bewaar de kaart, pistes, plekken en hoogtes van een heel gebied. Voor actuele groepsposities, nieuw weer en de 3D-kaart heb je internet nodig.
+• Download de kaart, pistes, liften en hoogtes vooraf op wifi. Bij grote gebieden kan de lijst met plekken beperkt zijn. Voor actuele groepsposities, nieuw weer en de 3D-kaart heb je internet nodig.
 
 MIJN SKIDAG
 • Neem je skidag op met GPS, ook als je telefoon in je zak zit.
@@ -47,7 +47,7 @@ MIJN SKIDAG
 • Importeer eerdere dagen uit Slopes (.slopes) of een GPX-bestand.
 
 FAMILIEGROEP
-• Maak een besloten groep en nodig je familie uit met een code.
+• Maak een besloten groep en nodig je familie uit met een QR-code of groepscode.
 • Deel je positie één keer of zet live delen aan tijdens je opname. Live delen staat standaard uit.
 • Spreek een ontmoetingspunt af en maak samen een dagplanning.
 • Met Groep verlaten wis je je gegevens van de server.
@@ -75,14 +75,13 @@ Komt overeen met `PrivacyInfo.xcprivacy` en de inventaris. **Gegevens gebruikt o
 | Gebruikersinhoud › Overige gebruikersinhoud | ja | nee | App-functionaliteit |
 
 Niet verzameld: alle andere categorieën. Skidagen, GPS-sporen, favorieten, offline kaarten en *Vraag de berg* blijven op het toestel.
-De derden (OpenFreeMap, AWS-hoogtetegels, Open-Meteo, unpkg/jsDelivr) krijgen geen gebruikerslocatie of identificatoren
-(zie inventaris §3). Vergelijk vóór het invullen met het Xcode-privacyrapport van de releasebuild (Task 6).
+Kaartdiensten zien het IP-adres en het opgevraagde kaartgebied. Zie de inventaris onder Diensten van derden. Vergelijk de labels vóór het invullen met het Xcode-privacyrapport van de releasebuild.
 
 ## Leeftijdsclassificatie
 
 - Geweld, seksuele inhoud, grof taalgebruik, drugs, gokken, horror, medische informatie: **Geen**.
 - Onbeperkte webtoegang: **Nee**. De app opent alleen eigen links en het privacybeleid in Safari.
-- Door gebruikers gemaakte inhoud en berichten: **Ja, beperkt.** De familiegroep is besloten en alleen te openen met een code. Leden zien
+- Door gebruikers gemaakte inhoud en berichten: **Ja, beperkt.** De familiegroep is besloten en alleen te openen met een QR-code of groepscode. Leden zien
   elkaars naam, ontmoetingspunt, planningsitems en korte berichten bij een gedeelde plek (maximaal 160 tekens). Er is geen openbare inhoud.
 - **Richtlijn 1.2 (besloten):** elk lid kan een ander lid melden (e-mail aan support met groepscode en lid) en uit de groep verwijderen.
   Verwijderen wist ook alle bijdragen van dat lid. Een lid veeg je in *Familie › Wie is waar* naar links, of je houdt het lang ingedrukt.
@@ -118,7 +117,7 @@ HOW TO TEST
    - To try a meeting point, search for "Zillertal Arena", open "Plekken", choose Filzsteinalm, tap "Ontmoetingspunt", choose a later time today and tap "Zet voor de familie". Return to "Familie" to view the meeting point.
    - Optional second device: tap "Toon QR-code" on the first phone. Scan the code on the second phone with Skikaart installed. Enter a different fictional name and tap "Doe mee".
    - Location sharing is OFF by default: "Deel mijn locatie met de familie" (Share my location) in the same screen.
-   - "Groep verlaten" (Leave group) deletes the member's name, position, meeting points, plan items and messages from the server.
+   - "Groep verlaten" (Leave group) deletes the member's name, position, meeting points, plan items and messages from the server. A temporary record of the member ID, token hash and departure time allows the server to confirm repeated deletion requests. It is purged during the next cleanup after 30 days or when the group is deleted.
    - Swipe left on another member (or long-press) to "Meld" (report by e-mail to support, answered within 24 hours) or "Verwijder" (remove the member and all their content from the group).
    To share once, open an area, tap "Waar ben ik?" and then tap "Deel één keer met familie".
 5. "Vraag de berg" (Ask the mountain) in "Zoeken" runs on-device with Apple Foundation Models on Apple Intelligence devices, and falls back to on-device keyword search on other devices.
