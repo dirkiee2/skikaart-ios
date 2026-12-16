@@ -21,6 +21,16 @@ BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist")
   echo "|---|---|---|"
 } >> "$SUMMARY"
 
+WATCH="$APP/Watch/SkikaartWatch.app"
+test -f "$WATCH/PrivacyInfo.xcprivacy"
+test -s "$WATCH/Assets.car"
+test "$(plutil -extract WKCompanionAppBundleIdentifier raw "$WATCH/Info.plist")" = nl.skikaart.app
+test "$(plutil -extract CFBundleIdentifier raw "$WATCH/Info.plist")" = nl.skikaart.app.watchkitapp
+test "$(plutil -extract CFBundleShortVersionString raw "$WATCH/Info.plist")" = "$VERSION"
+test "$(plutil -extract CFBundleVersion raw "$WATCH/Info.plist")" = "$BUILD"
+codesign --verify "$WATCH"
+echo "Ondertekende Watch-app $VERSION ($BUILD) en koppeling met iPhone aanwezig."
+
 fail=0
 # Het Icon Composer-pakket wordt door Xcode in de assetcatalogus gecompileerd.
 icon=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName" "$APP/Info.plist" 2>/dev/null || true)
