@@ -69,3 +69,9 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 2. Open 14 maart 2018 in seizoen 2017/2018. Controleer of je Garmin FIT, twee afdalingen en twee liftritten ziet. Importeer hetzelfde bestand nog eens. De afstand en het aantal dagen moeten gelijk blijven.
 3. Gebruik daarna een eigen buitenopname met GPS van je Garmin. Kies in Garmin Connect op het web bij de activiteit voor export van het origineel. Probeer zowel de ZIP als het uitgepakte FIT-bestand. Skikaart analyseert het spoor zelf. De cijfers kunnen daardoor wat afwijken van Garmin.
 4. Controleer ook de Watch-app uit 2.15.0. Open Skikaart op de iPhone en geef locatietoegang. Start vanaf de Watch, controleer de cijfers en stop de opname. Een geïmporteerde Garmin-activiteit mag geen nieuwe opname of locatiedeling starten.
+
+## 2.16.1 · Apple Watch verversen
+
+1. Werk Skikaart op iPhone én Apple Watch bij. Open de app op beide apparaten en tik op je Watch een paar keer op ‘Ververs’. Na elke poging moet de app open blijven en de knop weer beschikbaar worden.
+2. Probeer het ook met je iPhone vergrendeld. Als de iPhone onbereikbaar is, verwacht je een melding. Probeer na herstel van de verbinding opnieuw.
+3. Start met de iPhone-app open een korte testopname, ververs tijdens de opname en stop via de Watch. Controleer op de iPhone dat de opname echt gestopt is.

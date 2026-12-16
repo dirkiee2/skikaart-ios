@@ -10,28 +10,33 @@ struct SkikaartWatchApp: App {
     }
 }
 
-@MainActor @Observable
+@MainActor
 private final class PhoneLink: NSObject, WCSessionDelegate {
-    private(set) var day: WatchSkiDay?
-    private(set) var pending: UUID?
-    private(set) var issue: String?
-    private(set) var connected = false
+    let exchange = WatchExchange()
+    private var activating = false
 
     func activate() {
-        guard WCSession.isSupported() else { return }
+        guard !activating, !exchange.pending, WCSession.isSupported() else { return }
         let session = WCSession.default
+        if session.delegate !== self { session.delegate = self }
         if session.activationState == .activated {
             send(.refresh)
         } else {
-            session.delegate = self
+            activating = true
             session.activate()
         }
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         Task { @MainActor [weak self] in
-            self?.readContext()
-            self?.send(.refresh)
+            guard let self else { return }
+            self.activating = false
+            guard WCSession.default.activationState == .activated else {
+                self.exchange.offline()
+                return
+            }
+            self.readContext()
+            self.send(.refresh)
         }
     }
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
@@ -39,48 +44,21 @@ private final class PhoneLink: NSObject, WCSessionDelegate {
     }
 
     private func readContext() {
-        guard let data = WCSession.default.receivedApplicationContext["skiDay"] as? Data,
-              var snapshot = try? JSONDecoder().decode(WatchSkiDay.self, from: data),
-              snapshot.sent > (day?.sent ?? .distantPast) else { return }
-        snapshot.meeting = day?.visibleMeeting(at: Date())
-        day = snapshot
+        if let data = WCSession.default.receivedApplicationContext["skiDay"] as? Data {
+            exchange.readContext(data)
+        }
     }
 
     func send(_ action: WatchRequest.Action) {
-        guard pending == nil, WCSession.isSupported() else { return }
+        guard !activating, !exchange.pending, WCSession.isSupported() else { return }
         let session = WCSession.default
         guard session.activationState == .activated, session.isReachable else {
-            connected = false
+            exchange.offline()
             return
         }
-        let request = WatchRequest(sent: Date(), action: action)
-        guard let data = try? JSONEncoder().encode(request) else { return }
-        let id = UUID()
-        pending = id
-        if action != .refresh { issue = nil }
-        session.sendMessageData(data, replyHandler: { [weak self] reply in
-            Task { @MainActor in self?.finish(id, reply: reply) }
-        }, errorHandler: { [weak self] _ in
-            Task { @MainActor in self?.finish(id, reply: nil) }
-        })
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(15))
-            self?.finish(id, reply: nil)
+        exchange.send(action) { data, handlers in
+            session.sendMessageData(data, replyHandler: handlers.reply, errorHandler: handlers.failure)
         }
-    }
-
-    private func finish(_ id: UUID, reply: Data?) {
-        guard pending == id else { return }
-        pending = nil
-        guard let reply, let snapshot = try? JSONDecoder().decode(WatchSkiDay.self, from: reply) else {
-            connected = false
-            issue = "Geen bevestiging. Controleer je iPhone."
-            return
-        }
-        connected = true
-        if snapshot.sent >= (day?.sent ?? .distantPast) { day = snapshot }
-        if let message = snapshot.message { issue = message }
-        else if issue == "Geen bevestiging. Controleer je iPhone." { issue = nil }
     }
 }
 
@@ -93,7 +71,7 @@ private struct SkiDayFace: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 9) {
-                if let day = phone.day, Calendar.current.isDateInToday(day.sent) {
+                if let day = phone.exchange.day, Calendar.current.isDateInToday(day.sent) {
                     summary(day)
                 } else {
                     Label("Skikaart", systemImage: "figure.skiing.downhill")
@@ -101,20 +79,20 @@ private struct SkiDayFace: View {
                         .foregroundStyle(.cyan)
                     Text("Open Skikaart op je iPhone. Je iPhone neemt het spoor op.")
                 }
-                if let issue = phone.issue {
+                if let issue = phone.exchange.issue {
                     Text(issue).font(.footnote).foregroundStyle(.orange)
                 }
                 Button {
                     phone.activate()
                 } label: {
-                    Label(phone.pending == nil ? "Ververs" : "Ophalen…", systemImage: "arrow.clockwise")
+                    Label(!phone.exchange.pending ? "Ververs" : "Ophalen…", systemImage: "arrow.clockwise")
                         .frame(maxWidth: .infinity)
                 }
-                .disabled(phone.pending != nil)
+                .disabled(phone.exchange.pending)
             }
             .padding(.horizontal, 4)
         }
-        .onChange(of: phone.day?.sent) { _, _ in now = Date() }
+        .onChange(of: phone.exchange.day?.sent) { _, _ in now = Date() }
         .task(id: phase) {
             guard phase == .active else { return }
             phone.activate()
@@ -145,7 +123,7 @@ private struct SkiDayFace: View {
     }
 
     @ViewBuilder private func summary(_ day: WatchSkiDay) -> some View {
-        let fresh = day.current(at: now) && phone.connected
+        let fresh = day.current(at: now) && phone.exchange.connected
         if fresh, let start = day.started {
             HStack {
                 Image(systemName: "record.circle.fill").foregroundStyle(.red)
@@ -179,12 +157,12 @@ private struct SkiDayFace: View {
         if fresh {
             if let started = day.started {
                 Button("Stop", role: .destructive) { confirmation = .stop(session: started) }
-                    .disabled(phone.pending != nil)
+                    .disabled(phone.exchange.pending)
             } else {
                 Button("Start skidag") { confirmation = .start(sharing: day.sharing) }
                     .buttonStyle(.glassProminent)
                     .tint(.blue)
-                    .disabled(phone.pending != nil)
+                    .disabled(phone.exchange.pending)
             }
             if let meeting = day.visibleMeeting(at: now) {
                 Divider()
@@ -194,7 +172,7 @@ private struct SkiDayFace: View {
                 if let id = meeting.id {
                     Button(meeting.coming ? "Toezegging intrekken" : "Ik kom eraan") {
                         phone.send(.respond(meeting: id, coming: !meeting.coming))
-                    }.disabled(phone.pending != nil)
+                    }.disabled(phone.exchange.pending)
                 }
             }
         } else {

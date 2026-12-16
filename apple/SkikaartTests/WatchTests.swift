@@ -37,3 +37,65 @@ struct WatchTests {
         #expect(restored == idle)
     }
 }
+
+extension WatchTests {
+    @MainActor @Test func refreshHandlesBackgroundResponseAndDuplicateTaps() async throws {
+        let link = WatchExchange()
+        let response = try JSONEncoder().encode(day)
+        var callbacks: WatchResponseHandlers?
+        let task = link.send(.refresh) { _, handlers in callbacks = handlers }
+        let handlers = try #require(callbacks)
+        let second = link.send(.refresh) { _, _ in Issue.record("Dubbel verzoek") }
+        #expect(second == nil)
+        await Task.detached {
+            handlers.reply(response)
+            handlers.failure(URLError(.cancelled))
+        }.value
+        await task?.value
+        #expect(!link.pending)
+        #expect(link.connected)
+        #expect(link.day == day)
+        #expect(link.issue == nil)
+    }
+
+    @MainActor @Test func failedRefreshKeepsFiguresAndCanRetry() async throws {
+        let link = WatchExchange()
+        let response = try JSONEncoder().encode(day)
+        link.readContext(response)
+        let failure = link.send(.refresh) { _, handlers in
+            Task.detached { handlers.failure(URLError(.notConnectedToInternet)) }
+        }
+        await failure?.value
+        #expect(!link.connected)
+        #expect(!link.pending)
+        #expect(link.issue != nil)
+        #expect(link.day?.meters == day.meters)
+        let malformed = link.send(.refresh) { _, handlers in handlers.reply(Data()) }
+        await malformed?.value
+        #expect(!link.connected)
+        let retry = link.send(.refresh) { _, handlers in
+            Task.detached { handlers.reply(response) }
+        }
+        await retry?.value
+        #expect(link.connected)
+        #expect(link.issue == nil)
+    }
+
+    @MainActor @Test func lateRefreshNeverFinishesTheNextRequest() async throws {
+        let link = WatchExchange()
+        var old: WatchResponseHandlers?
+        let timeout = link.send(.refresh, timeout: .milliseconds(5)) { _, handlers in old = handlers }
+        await timeout?.value
+        #expect(!link.pending)
+        #expect(link.issue != nil)
+        let late = try #require(old)
+        let response = try JSONEncoder().encode(day)
+        let next = link.send(.refresh) { _, handlers in
+            late.reply(response)
+            handlers.failure(URLError(.cancelled))
+        }
+        await next?.value
+        #expect(!link.connected)
+        #expect(link.day == nil)
+    }
+}
