@@ -48,3 +48,10 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 1. Open Zillertal Arena, maak het gebied favoriet en download de kaart. Sluit het gebied. Je ziet nu op de kaart de snelkoppeling naar Zillertal Arena met de offline status. Tik erop om verder te gaan.
 2. Probeer de grotere kaartknoppen en pistefilters buiten. Controleer het gebiedsoverzicht in lichte en donkere modus. Vergroot de tekst in iOS en controleer of Route, Download en Waar ben ik? bereikbaar blijven.
 3. Open onder Skidag een opgenomen dag met meerdere GPS-punten. Tik op de deelknop. Controleer de datum, afstand en duur in het voorbeeld. De afbeelding bevat geen plaatsnaam, GPS-spoor of familiegegevens. Sluit het deelmenu zonder te verzenden.
+
+## 2.14.0 · Een lange skidag en offline kaarten
+
+1. Noteer je batterijpercentage. Start buiten een skidag, loop minstens een halfuur met je scherm op slot en ontgrendel. Controleer het spoor en de laatste GPS-meting. Noteer de duur en het batterijpercentage. Stop via de kaart en vergelijk de eindcijfers met de opnieuw geopende dag.
+2. Start nog een korte proef. Wacht op meerdere meetpunten, sluit de app geforceerd en open opnieuw. Je eerdere spoor moet zichtbaar zijn. Kies zelf of je wilt hervatten. Tijdens de onderbreking komen er geen punten bij.
+3. Download Zillertal Arena op wifi. Start daarna ‘Bijwerken’ en sluit de app tijdens ‘Kaart downloaden’. Zet vliegtuigstand aan, zet wifi uit en open opnieuw. Controleer of de eerdere kaart bruikbaar blijft. Zoek Filzsteinalm en bekijk het hoogteprofiel van de blauwe 85.
+4. Zet wifi weer aan en werk de kaart bij. Bij een onderbreking moet je opnieuw kunnen proberen. Houd de app open tot je ‘Offline bewaard’ ziet.

@@ -54,6 +54,9 @@ public final class OfflineStore: NSObject {
     private let files: FileStore
     private var isRemoving = false
     private var activePackId: String?
+    private var watchdog: Task<Void, Never>?
+    private var lastProgress = ContinuousClock.now
+    private var completedResources: UInt64 = 0
     private var activePackContinuation: CheckedContinuation<Int64, Error>?
 
     public init(files: FileStore = .shared) {
@@ -74,9 +77,41 @@ public final class OfflineStore: NSObject {
     }
 
     public func loadRecords() async {
-        if let saved: [String: OfflineRecord] = await files.readJSON(Self.recordsPath, as: [String: OfflineRecord].self) {
-            records = saved
+        guard progress == nil, !isRemoving else { return }
+        isRemoving = true
+        defer { isRemoving = false }
+        guard let saved = await files.readJSON(Self.recordsPath, as: [String: OfflineRecord].self),
+              !saved.isEmpty else { return }
+        // MapLibre laadt de catalogus asynchroon. Een nil-catalogus zegt niets over de bestanden.
+        let storage = MLNOfflineStorage.shared
+        for _ in 0..<40 where storage.packs == nil {
+            try? await Task.sleep(for: .milliseconds(50))
         }
+        guard let packs = storage.packs else {
+            records = saved.filter { $0.value.complete }
+            return
+        }
+        let available = Set(packs.compactMap { pack -> String? in
+            guard pack.state != .invalid else { return nil }
+            return (try? JSONDecoder().decode(PackContextPayload.self, from: pack.context))?.packId
+        })
+        var usable: [String: OfflineRecord] = [:]
+        for (areaID, item) in saved {
+            if let pending = item.pendingPackId, pending != item.packId {
+                await removeNativePack(packId: pending)
+            }
+            if item.complete, available.contains(item.packId) {
+                usable[areaID] = item.withPendingPack(nil)
+                if item.pendingPackId != nil {
+                    errorByArea[areaID] = "De update werd onderbroken. Je eerdere kaart is nog beschikbaar."
+                }
+            } else {
+                if !item.complete, !item.packId.isEmpty { await removeNativePack(packId: item.packId) }
+                errorByArea[areaID] = "De offline kaart ontbreekt of de download werd onderbroken. Download opnieuw op wifi."
+            }
+        }
+        records = usable
+        if saved != usable { try? await files.writeJSON(usable, to: Self.recordsPath) }
     }
 
     public func record(for areaId: String) -> OfflineRecord? {
@@ -126,18 +161,7 @@ public final class OfflineStore: NSObject {
         }
         var validOld: OfflineRecord?
         if let existing, existing.complete, !existing.packId.isEmpty {
-            validOld = OfflineRecord(
-                areaId: existing.areaId,
-                name: existing.name,
-                packId: existing.packId,
-                savedAt: existing.savedAt,
-                bytes: existing.bytes,
-                complete: true,
-                placesOk: existing.placesOk,
-                demTotal: existing.demTotal,
-                demFailed: existing.demFailed,
-                pendingPackId: nil
-            )
+            validOld = existing.withPendingPack(nil)
         } else if let existing, !existing.packId.isEmpty {
             await removeNativePack(packId: existing.packId)
         }
@@ -159,24 +183,17 @@ public final class OfflineStore: NSObject {
             }
 
             // 2. MapLibre offline kaartpakket (nieuw pakket naast het oude)
-            if let validOld {
-                let withPending = OfflineRecord(
-                    areaId: validOld.areaId,
-                    name: validOld.name,
-                    packId: validOld.packId,
-                    savedAt: validOld.savedAt,
-                    bytes: validOld.bytes,
-                    complete: true,
-                    placesOk: validOld.placesOk,
-                    demTotal: validOld.demTotal,
-                    demFailed: validOld.demFailed,
-                    pendingPackId: newPackId
-                )
-                try await persistRecord(withPending)
-            }
-
+            // Bewaar ook het eerste pakket vóór het downloaden. Onvoltooide pakketten
+            // blijven buiten de zichtbare lijst en worden na een herstart opgeruimd.
+            var journal = records
+            journal[area.id] = validOld?.withPendingPack(newPackId) ?? OfflineRecord(
+                areaId: area.id, name: area.n, packId: newPackId, savedAt: 0, bytes: 0,
+                complete: false, placesOk: placesOk, demTotal: demTotal, demFailed: demFailed, pendingPackId: nil
+            )
+            try await files.writeJSON(journal, to: Self.recordsPath)
+            let style = try await core.nativeBaseStyleJSON()
             progress = OfflineProgressState(areaId: area.id, mode: .full, phase: .map, percent: 0, bytes: 0)
-            let bytes = try await downloadMapPack(area: area, bounds: padded, packId: newPackId, core: core)
+            let bytes = try await downloadMapPack(area: area, bounds: padded, packId: newPackId, style: style)
 
             let completed = OfflineRecord(
                 areaId: area.id,
@@ -206,6 +223,7 @@ public final class OfflineStore: NSObject {
                 try? await persistRecord(validOld)
                 errorByArea[area.id] = "Bijwerken is niet gelukt (\(error.localizedDescription)). Je eerder bewaarde versie blijft gewoon werken."
             } else {
+                try? await files.writeJSON(records, to: Self.recordsPath)
                 errorByArea[area.id] = "Bewaren is niet helemaal gelukt (\(error.localizedDescription)). Probeer het opnieuw met een goede verbinding."
             }
             UINotificationFeedbackGenerator().notificationOccurred(.error)
@@ -304,9 +322,9 @@ public final class OfflineStore: NSObject {
 
     // MARK: - MapLibre MLNOfflineStorage
 
-    private func downloadMapPack(area: SkiArea, bounds: [Double], packId: String, core: SkiCore) async throws -> Int64 {
-        let baseStyleJSON = try await core.nativeBaseStyleJSON()
-        try await files.writeString(baseStyleJSON, to: "style-offline-base.json")
+    func downloadMapPack(area: SkiArea, bounds: [Double], packId: String, style: String,
+                         stallTimeout: Duration = .seconds(90)) async throws -> Int64 {
+        try await files.writeString(style, to: "style-offline-base.json")
         let styleURL = await files.url(for: "style-offline-base.json")
 
         let coordBounds = MLNCoordinateBounds(
@@ -322,15 +340,38 @@ public final class OfflineStore: NSObject {
         let contextData = try JSONEncoder().encode(PackContextPayload(packId: packId, areaId: area.id, name: area.n))
 
         activePackId = packId
+        completedResources = 0
+        lastProgress = .now
+        watchdog = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let deadline = self?.lastProgress.advanced(by: stallTimeout) else { return }
+                do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+                guard let self, self.activePackId == packId else { return }
+                if self.lastProgress.advanced(by: stallTimeout) <= .now {
+                    self.finishActivePack(with: .failure(NSError(
+                        domain: "OfflineStore", code: -3,
+                        userInfo: [NSLocalizedDescriptionKey: "Geen voortgang. Controleer je verbinding en probeer opnieuw."]
+                    )))
+                    return
+                }
+            }
+        }
         return try await withCheckedThrowingContinuation { continuation in
             self.activePackContinuation = continuation
             MLNOfflineStorage.shared.addPack(for: region, withContext: contextData) { [weak self] pack, error in
                 let errMsg = error?.localizedDescription
                 let hasPack = pack != nil
                 pack?.resume()
-                if !hasPack {
-                    Task { @MainActor [weak self] in
-                        self?.finishActivePack(with: .failure(NSError(
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    guard self.activePackId == packId else {
+                        if hasPack, !self.records.values.contains(where: { $0.packId == packId }) {
+                            await self.removeNativePack(packId: packId)
+                        }
+                        return
+                    }
+                    if !hasPack {
+                        self.finishActivePack(with: .failure(NSError(
                             domain: "OfflineStore",
                             code: -1,
                             userInfo: [NSLocalizedDescriptionKey: errMsg ?? "Kon offline kaartpakket niet aanmaken."]
@@ -364,6 +405,8 @@ public final class OfflineStore: NSObject {
 
     private func finishActivePack(with result: Result<Int64, Error>) {
         guard let cont = activePackContinuation else { return }
+        watchdog?.cancel()
+        watchdog = nil
         activePackContinuation = nil
         activePackId = nil
         cont.resume(with: result)
@@ -386,6 +429,10 @@ public final class OfflineStore: NSObject {
 
         Task { @MainActor [weak self] in
             guard let self, self.activePackId == packId else { return }
+            if UInt64(completed) > self.completedResources || bytes > (self.progress?.bytes ?? 0) {
+                self.completedResources = UInt64(completed)
+                self.lastProgress = .now
+            }
             self.progress = OfflineProgressState(areaId: areaId, mode: .full, phase: .map, percent: pct, bytes: bytes)
             if state == .complete || (expected > 0 && completed >= expected && prog.maximumResourcesExpected == expected) {
                 self.finishActivePack(with: .success(bytes))
@@ -411,5 +458,14 @@ public final class OfflineStore: NSObject {
                 userInfo: [NSLocalizedDescriptionKey: message]
             )))
         }
+    }
+}
+
+
+private extension OfflineRecord {
+    func withPendingPack(_ pending: String?) -> OfflineRecord {
+        OfflineRecord(areaId: areaId, name: name, packId: packId, savedAt: savedAt, bytes: bytes,
+                      complete: complete, placesOk: placesOk, demTotal: demTotal, demFailed: demFailed,
+                      pendingPackId: pending)
     }
 }
