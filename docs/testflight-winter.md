@@ -87,6 +87,6 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 
 1. Tik in Familie op ‘Afstanden bijwerken’. Met een recente positie van een ander lid zie je de hemelsbrede afstand. Je eigen keuze voor live delen verandert niet.
 2. Tik in een skigebied naast een lid op ‘Route’. Controleer de meettijd en kies zo nodig een beginpunt. De route volgt de persoon niet live. Stop op het andere toestel met delen en wacht drie minuten. De oude positie blijft herkenbaar en de routeknop verdwijnt.
-3. Maak een afspraak voor vandaag bij een lift of hut in Zillertal Arena. Kies ‘Route hierheen’. Kies thuis handmatig een andere piste als beginpunt. Controleer bij een geldige route de aankomsttijd en het verschil met de afspraak.
+3. Zoek de lift Ebenfeld X-Press in Zillertal Arena. Maak bij het dalstation een afspraak voor later vandaag. Kies in Familie ‘Route hierheen’ en vul Isskogelbahn in als beginpunt. Reken op circa 11 minuten. Controleer de aankomsttijd en het verschil met de afspraak.
 4. Zet ‘Meld binnen 200 m’ aan en sta meldingen toe. Laat iemand ‘Ik kom eraan’ kiezen en met live delen aan bij de afspraak een GPS-meting opnemen. Verwacht bij bereik één melding, ook na opnieuw verversen. Wijzig de afspraak en controleer dat de schakelaar uit staat.
 5. Test kort in vliegtuigmodus zonder wifi. Trek de familielijst omlaag om te verversen. Controleer de waarschuwing en het herstel via ‘Opnieuw proberen’. Test ook ‘Ververs’ en een snelbericht op de Watch.

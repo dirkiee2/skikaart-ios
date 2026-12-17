@@ -1,6 +1,6 @@
-# Gegevensinventaris Skikaart 2.16.0
+# Gegevensinventaris Skikaart 2.18.0
 
-Bijgewerkt op 16 december 2026 voor iOS 2.16.0 en watchOS 26 en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/7734200/worker).
+Bijgewerkt op 16 december 2026 voor iOS 2.18.0 en watchOS 26 en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/7734200/worker).
 De controles hieronder gaan over het gedrag in de broncode, de automatische tests en de privacymanifesten van de ondertekende distributiebuild.
 
 ## 1. Familiegroep (server: Cloudflare Worker + Durable Object per groep)

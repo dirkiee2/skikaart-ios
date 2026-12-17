@@ -15,11 +15,18 @@ Stand van de [controle in App Store Connect](https://github.com/dirkiee2/skikaar
 
 De [supportpagina](https://ski-app.skikaart.workers.dev/support) en het [privacybeleid](https://ski-app.skikaart.workers.dev/privacy) waren op 16 december bereikbaar. Beide bevatten een contactlink.
 
+## Watch en familie op de berg
+
+- [Build 68, versie 2.17.0](https://github.com/dirkiee2/skikaart-ios/actions/runs/49893458194) is intern beschikbaar met Nederlandse instructies. De [124 Swift-tests](https://github.com/dirkiee2/skikaart-ios/actions/runs/49887735580) omvatten ook het controleren van verouderde metingen, richting en de groepskeuze bij een snelbericht.
+- [Build 72, versie 2.18.0](https://github.com/dirkiee2/skikaart-ios/actions/runs/49983320823) is intern beschikbaar. Voor deze versie slaagden [130 Swift-tests](https://github.com/dirkiee2/skikaart-ios/actions/runs/49889907241) en [een bedieningstest in donkere modus](https://github.com/dirkiee2/skikaart-ios/actions/runs/49889947207) met Xcode 26.6 (17F113) op macos-26-arm64. De bedieningstest controleerde routeplanning en omdraaien op een gesimuleerde iPhone 16e met iOS 26.2.
+- De controle met SkiCore, de export van 14 december en 16 hoogtetegels leverde voor vijf trajecten in Zillertal Arena een route op met zowel ‘Snelste’ als ‘Alleen blauw’. Van Isskogelbahn naar het dalstation van Ebenfeld X-Press was de berekende tijd in beide gevallen circa 11 minuten.
+- Volg op twee echte toestellen de [teststappen](../testflight-winter.md). Controleer vooral de trilling op de actieve Watch, het vervallen van afstanden, toestemming per afspraak en het ontvangen van de melding bij een meting binnen 200 meter. Test ook terwijl de iPhone vergrendeld een skidag opneemt.
+
 ## Herstelversie 2.16.1 (63)
 
 - [TestFlight](https://github.com/dirkiee2/skikaart-ios/actions/runs/49882177289) bevestigt 2.16.1 (63) voor de interne groep met Nederlandse instructies.
 - [121 Swift-tests](https://github.com/dirkiee2/skikaart-ios/actions/runs/49878069195) geslaagd. De nieuwe tests simuleren antwoorden op de achtergrond, dubbel tikken, time-outs en herstel na een fout bij ‘Ververs’. De precieze oorzaak op de Series 8 is onbevestigd. Er was geen gedeeld TestFlight-crashrapport voor build 54.
-- Praktijktest op de Series 8 nodig. Probeer ‘Ververs’ met de iPhone actief, vergrendeld en tijdelijk onbereikbaar. Controleer ook opnieuw verbinden, starten en stoppen.
+- De gebruiker heeft bevestigd dat de Watch-app weer werkt. Probeer bij elke nieuwe versie ‘Ververs’ met de iPhone actief, vergrendeld en tijdelijk onbereikbaar. Controleer ook opnieuw verbinden, starten en stoppen.
 
 ## Controles voor Apple Watch en Garmin
 
