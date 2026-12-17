@@ -1,4 +1,4 @@
-# App Store-metadata Skikaart 2.18.0
+# App Store-metadata Skikaart 2.18.1
 
 Zie de [gegevensinventaris](gegevensinventaris.md) en het [privacybeleid](privacybeleid.md).
 Controleer de contactgegevens, privacyverklaring en leeftijdsclassificatie vóór indiening in App Store Connect.

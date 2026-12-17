@@ -15,6 +15,14 @@ Stand van de [controle in App Store Connect](https://github.com/dirkiee2/skikaar
 
 De [supportpagina](https://ski-app.skikaart.workers.dev/support) en het [privacybeleid](https://ski-app.skikaart.workers.dev/privacy) waren op 16 december bereikbaar. Beide bevatten een contactlink.
 
+## Overstap op Xcode 27
+
+De [ondertekende build 2.18.1 (77)](https://github.com/dirkiee2/skikaart-ios/actions/runs/49990867440) is met Xcode 27.1 gemaakt en [intern beschikbaar met Nederlandse teststappen](https://github.com/dirkiee2/skikaart-ios/actions/runs/49992925876). De minimumversies blijven iOS 26 en watchOS 26. Zie [de migratie en mogelijke volgende functies](../xcode-27.md).
+
+- [130 Swift-tests](https://github.com/dirkiee2/skikaart-ios/actions/runs/49989111227) geslaagd. De Watch-app en koppeling met iPhone zijn aanwezig.
+- [Bedieningstest](https://github.com/dirkiee2/skikaart-ios/actions/runs/49989249948) geslaagd op iOS 27.1 in donkere modus. De test opende het scherm voor de offlinekaart van Zillertal Arena. Controleer het downloaden en gebruik in vliegtuigstand op het toestel.
+- [Elf schermafbeeldingen](https://github.com/dirkiee2/skikaart-ios/actions/runs/49989114518) op de iPhone 18 Pro Max-simulator. Afmetingen en alfakanaal zijn gecontroleerd. Beoordeel de inhoud en bronvermeldingen voor publicatie.
+
 ## Watch en familie op de berg
 
 - [Build 68, versie 2.17.0](https://github.com/dirkiee2/skikaart-ios/actions/runs/49893458194) is intern beschikbaar met Nederlandse instructies. De [124 Swift-tests](https://github.com/dirkiee2/skikaart-ios/actions/runs/49887735580) omvatten ook het controleren van verouderde metingen, richting en de groepskeuze bij een snelbericht.
