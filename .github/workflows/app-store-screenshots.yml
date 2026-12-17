@@ -22,10 +22,10 @@ concurrency:
 
 jobs:
   screenshots:
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 45
     env:
-      SIM_DEVICE_NAME: iPhone 17 Pro Max
+      SIM_DEVICE_NAME: iPhone 18 Pro Max
       EXPECT_SIZE: 1320x2868
       ZILLERTAL: ${{ inputs.zillertal }}
     steps:
@@ -38,7 +38,7 @@ jobs:
       - run: npm run build:core
       - name: Xcode-versie & XcodeGen
         run: |
-          xcodebuild -version
+          bash scripts/check-xcode.sh
           brew install xcodegen
           cd apple && xcodegen generate
       - name: Simulator aanwezig

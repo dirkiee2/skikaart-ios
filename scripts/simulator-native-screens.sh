@@ -2,7 +2,7 @@
 # Installeert de native SwiftUI-app in een iPhone-simulator en maakt licht- & donkermodus schermafdrukken
 # van alle kern-schermen (start met tabbalk, gebied + weer, piste + profiel, route, familie, skidag, lagen, bewaard, zoeken, donker).
 # Gebruik: scripts/simulator-native-screens.sh <pad/naar/Skikaart.app> <uitvoermap>
-# Optioneel: SIM_DEVICE_NAME="iPhone 17 Pro Max" kiest exact dat toestel (stopt als het ontbreekt);
+# Optioneel: SIM_DEVICE_NAME="iPhone 18 Pro Max" kiest exact dat toestel (stopt als het ontbreekt);
 #            EXPECT_SIZE=1320x2868 controleert elke afdruk op die maat en verwijdert het alfakanaal (App Store).
 set -euo pipefail
 APP="$1"

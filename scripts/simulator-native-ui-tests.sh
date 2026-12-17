@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Draait de interactieve XCUITest-suite (SkikaartUITests) op de iOS 26-simulator,
+# Draait de interactieve XCUITest-suite (SkikaartUITests) op de iOS 27-simulator,
 # neemt een schermvideo op en exporteert alle PNG-schermafdrukken + testoverzicht uit .xcresult.
 # Gebruik: scripts/simulator-native-ui-tests.sh <uitvoermap> [test_filter] [light|dark] [derived_data]
 set -euo pipefail

@@ -50,7 +50,7 @@ jobs:
 
   upload:
     if: ${{ !inputs.status_only && !inputs.notes_for_build && !inputs.crashes_for_build }}
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -80,7 +80,7 @@ jobs:
 
       - name: XcodeGen & Swift-pakketten ophalen
         run: |
-          xcodebuild -version
+          bash scripts/check-xcode.sh
           brew install xcodegen
           cd apple && xcodegen generate
           cd ..

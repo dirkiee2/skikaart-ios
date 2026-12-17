@@ -51,7 +51,9 @@ npm test             # Vitest gouden tests voor SkiCore
 npm run lint:glass   # Liquid Glass-linter (0 errors, 0 warnings)
 ```
 
-Op macOS met Xcode en XcodeGen:
+Alle Apple-builds op GitHub Actions gebruiken de runner `xcode-27`. De minimale systeemversies blijven iOS 26 en watchOS 26.
+
+Op macOS met Xcode 27 en XcodeGen:
 ```bash
 cd apple && xcodegen generate && open Skikaart.xcodeproj
 ```

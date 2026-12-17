@@ -90,3 +90,10 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 3. Zoek de lift Ebenfeld X-Press in Zillertal Arena. Maak bij het dalstation een afspraak voor later vandaag. Kies in Familie ‘Route hierheen’ en vul Isskogelbahn in als beginpunt. Reken op circa 11 minuten. Controleer de aankomsttijd en het verschil met de afspraak.
 4. Zet ‘Meld binnen 200 m’ aan en sta meldingen toe. Laat iemand ‘Ik kom eraan’ kiezen en met live delen aan bij de afspraak een GPS-meting opnemen. Verwacht bij bereik één melding, ook na opnieuw verversen. Wijzig de afspraak en controleer dat de schakelaar uit staat.
 5. Test kort in vliegtuigmodus zonder wifi. Trek de familielijst omlaag om te verversen. Controleer de waarschuwing en het herstel via ‘Opnieuw proberen’. Test ook ‘Ververs’ en een snelbericht op de Watch.
+
+## 2.18.1 · Overstap naar Xcode 27
+
+1. Werk de iPhone en Watch bij. Controleer of je bewaarde gebieden, eerdere skidagen en de instelling voor live delen behouden zijn.
+2. Open Zillertal Arena. Controleer de kaart en de knoppen in lichte en donkere modus. Plan van Isskogelbahn naar het dalstation van Ebenfeld X-Press.
+3. Open de Watch-app en tik een paar keer op ‘Ververs’. Start buiten een korte opname en stop die vanaf je Watch. Controleer het spoor op je iPhone.
+4. Open Familie en controleer een afspraak, de afstanden en een snelbericht. Noteer bij problemen ook je iOS- of watchOS-versie.
