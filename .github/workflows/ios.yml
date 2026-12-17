@@ -10,13 +10,17 @@ on:
     paths-ignore: ["**.md"]
   workflow_dispatch:
     inputs:
+      xcode_27:
+        description: Test apart op de Xcode 27-runner
+        type: boolean
+        default: false
       swift_only:
         description: Alleen de basiscontroles en Swift-tests uitvoeren
         type: boolean
         default: false
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}${{ inputs.xcode_27 && '-xcode27' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -39,7 +43,7 @@ jobs:
   swiftui:
     name: SwiftUI-app testen & schermafdrukken
     needs: check
-    runs-on: macos-latest
+    runs-on: ${{ inputs.xcode_27 && 'xcode-27' || 'macos-latest' }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -52,6 +56,9 @@ jobs:
       - name: Xcode-versie & XcodeGen
         run: |
           xcodebuild -version
+          if [[ "${{ inputs.xcode_27 }}" == "true" ]]; then
+            xcodebuild -version | grep -E '^Xcode 27([.]|$)'
+          fi
           xcodebuild -showsdks
           xcrun --sdk watchsimulator --show-sdk-version || xcodebuild -downloadPlatform watchOS
           brew install xcodegen
