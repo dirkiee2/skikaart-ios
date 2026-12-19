@@ -1,6 +1,6 @@
 # Privacybeleid Skikaart
 
-Geldig vanaf 16 december 2026
+Geldig vanaf 19 december 2026
 
 ## Wie zijn wij
 
@@ -12,11 +12,13 @@ Wij zijn verantwoordelijk voor de gegevens die de app naar onze eigen server stu
 Deze gegevens blijven op je iPhone en sturen wij nergens naartoe:
 
 - je GPS-sporen, ook als je ze uit FIT, GPX of Slopes importeert. Uit een FIT-bestand halen we alleen tijd, positie, hoogte, snelheid en GPS-nauwkeurigheid. Hartslag en serienummer bewaren we niet;
-- je favoriete skigebieden en plekken, recent bekeken gebieden en je kaartinstellingen;
+- je terugpunt per gebied, je favoriete skigebieden en plekken, recent bekeken gebieden en je kaartinstellingen;
 - offline bewaarde kaartgebieden;
-- de vragen die je stelt aan *Vraag de berg*. Die worden op je iPhone verwerkt door Apple Intelligence.
+- de vragen die je stelt aan *Vraag de berg*. De app verwerkt die op je iPhone met lokale zoekregels en, waar beschikbaar, Apple Intelligence.
 
 Je locatie gebruikt de app om je plek op de kaart te tonen en je skidag op te nemen. Na het starten van je skidag blijft de opname ook met een vergrendeld scherm actief. Deel je zelf iets via het deelmenu, bijvoorbeeld een link naar een plek, dan bepaal jij met wie.
+
+Als je het SOS-scherm opent, toont de app alleen recente metingen. Je kunt zelf een meting delen. Het openen van het scherm start geen oproep en verstuurt geen positie naar hulpdiensten. Kies je voor bellen, dan handelt de telefoon de oproep af. Eventuele locatiedeling met de familie tijdens een opname blijft werken volgens je eerdere keuze.
 
 ## Apple Watch
 

@@ -21,12 +21,20 @@ async function request(resource, params, method = 'GET', data) {
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + message + '.' + signature },
     redirect: 'error', signal: AbortSignal.timeout(20000),
   });
-  if (!response.ok) throw new Error('App Store Connect ' + resource + ' HTTP ' + response.status);
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    const details = (body.errors ?? []).map(e => [e.code, e.source?.pointer].filter(Boolean).join(' ')).join(', ');
+    throw new Error('App Store Connect ' + resource.split('/')[0] + ' HTTP ' + response.status + ' ' + details);
+  }
   return response.status === 204 ? null : response.json();
 }
 
 const { data: apps } = await request('apps', { 'filter[bundleId]': 'nl.skikaart.app' });
 if (apps.length !== 1) throw new Error('Skikaart niet eenduidig gevonden in App Store Connect');
+if (process.env.DRAFT_MODE) {
+  const {prepareDraft} = await import('./store-draft.mjs');
+  await prepareDraft(apps[0].id, request, process.env.DRAFT_MODE);
+} else {
 // Een upload in verwerking staat soms nog niet in de lijst met builds.
 try {
   const uploads = await request('apps/' + apps[0].id + '/buildUploads', {
@@ -164,4 +172,6 @@ if (process.env.CRASHES_FOR_BUILD) {
       console.log('Crashrapport niet beschikbaar', error.message.match(/HTTP \d+/)?.[0] ?? '');
     }
   }
+}
+
 }

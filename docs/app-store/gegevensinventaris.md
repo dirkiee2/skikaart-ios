@@ -1,6 +1,6 @@
-# Gegevensinventaris Skikaart 2.18.1
+# Gegevensinventaris Skikaart 2.19.0
 
-Bijgewerkt op 17 december 2026 voor iOS 2.18.1 en watchOS 26 en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/7734200/worker).
+Bijgewerkt op 19 december 2026 voor iOS 2.19.0 en watchOS 26 en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/7734200/worker).
 De controles hieronder gaan over het gedrag in de broncode, de automatische tests en de privacymanifesten van de ondertekende distributiebuild.
 
 ## 1. Familiegroep (server: Cloudflare Worker + Durable Object per groep)
@@ -41,6 +41,8 @@ Het laatste blok met GPS-punten staat tijdelijk in een lokaal bestand met de ext
 |---|---|---|
 | Skidagen en GPS-sporen, geïmporteerde `.fit`/`.gpx`/`.slopes` | `Documents/skikaart/` (`FileStore`) | nee, alleen als de gebruiker zelf iets deelt via het deelmenu (`ShareLink`: afbeelding met datum en dagcijfers of een link naar een plek of route, zonder GPS-spoor) |
 | Favorieten, recent, laaginstellingen, weergave | `UserDefaults.standard` | nee |
+| Terugpunt per skigebied | Lokale voorkeuren, naam en coördinaten | Alleen bij zelf gekozen delen van een route of plek |
+| GPS-meting voor SOS | Werkgeheugen van de iPhone, maximaal 30 seconden zichtbaar | Alleen via het gekozen deelmenu. De app belt niet automatisch. |
 | Snapshot van de lopende skidag voor widget/Live Activity | `UserDefaults(suiteName: "group.nl.skikaart.app")` | nee |
 | Familiecredentials, laatste groepsstatus, deelvoorkeur | `family.json`, `family-state.json`, `family-prefs.json` | nee (alleen het token gaat als header naar de eigen server) |
 | Offline kaartgebieden | MapLibre-offlinedatabase | nee |

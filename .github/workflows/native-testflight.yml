@@ -9,6 +9,11 @@ name: Native SwiftUI naar TestFlight
 on:
   workflow_dispatch:
     inputs:
+      draft_mode:
+        description: Alleen het besloten Nederlandse App Store-concept bijwerken
+        type: choice
+        options: [none, text]
+        default: none
       status_only:
         description: Alleen de laatste TestFlight-builds controleren, zonder upload
         type: boolean
@@ -22,13 +27,31 @@ on:
         type: string
         default: ''
 
-run-name: ${{ inputs.notes_for_build && 'TestFlight-instructies toevoegen' || inputs.crashes_for_build && 'TestFlight-crashes controleren' || inputs.status_only && 'TestFlight-status controleren' || 'Native SwiftUI naar TestFlight' }}
+run-name: ${{ inputs.draft_mode == 'text' && 'App Store-concept voorbereiden' || inputs.notes_for_build && 'TestFlight-instructies toevoegen' || inputs.crashes_for_build && 'TestFlight-crashes controleren' || inputs.status_only && 'TestFlight-status controleren' || 'Native SwiftUI naar TestFlight' }}
 
 concurrency:
   group: native-testflight
   cancel-in-progress: false
 
 jobs:
+  draft:
+    if: inputs.draft_mode == 'text'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Alleen lege teksten van het concept invullen
+        env:
+          DRAFT_MODE: ${{ inputs.draft_mode }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: node scripts/testflight-status.mjs
+
   status:
     if: inputs.status_only || inputs.notes_for_build != '' || inputs.crashes_for_build != ''
     permissions:
@@ -49,7 +72,7 @@ jobs:
         run: node scripts/testflight-status.mjs
 
   upload:
-    if: ${{ !inputs.status_only && !inputs.notes_for_build && !inputs.crashes_for_build }}
+    if: ${{ inputs.draft_mode == 'none' && !inputs.status_only && !inputs.notes_for_build && !inputs.crashes_for_build }}
     runs-on: xcode-27
     timeout-minutes: 45
     steps:

@@ -1,4 +1,4 @@
-# App Store-metadata Skikaart 2.18.1
+# App Store-metadata Skikaart 2.19.0
 
 Zie de [gegevensinventaris](gegevensinventaris.md) en het [privacybeleid](privacybeleid.md).
 Controleer de contactgegevens, privacyverklaring en leeftijdsclassificatie vóór indiening in App Store Connect.
@@ -19,7 +19,7 @@ Controleer de contactgegevens, privacyverklaring en leeftijdsclassificatie vóó
 ### Promotietekst
 
 ```
-Download je pistekaart thuis, spreek af bij een berghut en neem je skidag op. Wie wil, deelt onderweg een locatie met de familiegroep.
+Bewaar je dalstation als terugpunt, plan de route naar de lunch en bekijk na afloop je afdalingen. Ook op je Apple Watch.
 ```
 
 ### Beschrijving
@@ -30,15 +30,20 @@ Vind je volgende afdaling, plan een route naar de lunch en bekijk na afloop je s
 ZOEKEN EN BEKIJKEN
 • Zoek een skigebied, piste (op nummer of naam), lift of hut.
 • Bekijk per piste de lengte, het hoogteverschil, het steilste stuk en een hoogteprofiel, of vlieg er in 3D overheen.
-• Actueel bergweer op de top en in het dal.
+• Bekijk het bergweer op de top en in het dal.
 • Vraag de berg welke rode pistes er zijn. Je iPhone zoekt het voor je op.
 
 ROUTE PLANNEN
 • Plan een route over pistes en liften, met je voorkeur voor moeilijkheid.
+• Bewaar per gebied je eigen terugpunt, bijvoorbeeld het dalstation bij je parkeerplaats.
 • Kies bijvoorbeeld Alleen blauw. Controleer actuele openingstijden en afsluitingen op de borden in het gebied.
 
 OFFLINE OP DE BERG
 • Download de kaart, pistes, liften en hoogtes vooraf op wifi. Bij grote gebieden kan de lijst met plekken beperkt zijn. Voor actuele groepsposities, nieuw weer en de 3D-kaart heb je internet nodig.
+
+HULP OP DE BERG
+• Tik op SOS voor je recente GPS-meting en de noodnummers voor de EU en de Oostenrijkse bergredding. De app alarmeert niemand automatisch. Een oproep vereist verbinding.
+• GPS en routes zijn schattingen. Volg de aanwijzingen op de piste.
 
 MIJN SKIDAG
 • Neem je skidag op met GPS, ook als je telefoon in je zak zit.
@@ -56,10 +61,12 @@ FAMILIEGROEP
 • Maak een besloten groep en nodig je familie uit met een QR-code of groepscode.
 • Deel je positie één keer of zet live delen aan tijdens je opname. Live delen staat standaard uit.
 • Spreek een ontmoetingspunt af, laat weten dat je eraan komt en maak samen een dagplanning.
+• Bekijk afstanden en plan naar iemands laatst gemeten positie. Bij een afspraak zie je met een berekende route je geschatte aankomsttijd.
+• Kies per afspraak of je een melding wilt als een deelnemer een recente positie binnen 200 meter deelt. Hiervoor zijn bereik en een geopende app of lopende opname nodig.
 • Stuur een snelbericht zonder je locatie te delen. De beheerder kan uitnodigingscodes vernieuwen.
 • Verlaat je de groep, dan wist de server je naam, positie en gedeelde inhoud. De server bewaart tijdelijk je lid-ID, de hash van je toegangstoken en het tijdstip om je vertrek te kunnen bevestigen.
 
-Geen account, geen advertenties, geen tracking.
+Je hebt geen account nodig. Skikaart bevat geen advertenties en volgt je niet voor reclamedoeleinden.
 
 Kaartgegevens © OpenStreetMap-bijdragers, pistes en liften via OpenSkiMap, ondergrond via OpenFreeMap.
 ```
@@ -81,7 +88,7 @@ Komt overeen met `PrivacyInfo.xcprivacy` en de inventaris. **Gegevens gebruikt o
 | Identificatoren › Gebruikers-ID | ja | nee | App-functionaliteit |
 | Gebruikersinhoud › Overige gebruikersinhoud | ja | nee | App-functionaliteit |
 
-Niet verzameld: alle andere categorieën. Skidagen, GPS-sporen, favorieten, offline kaarten en *Vraag de berg* blijven op het toestel.
+Controleer voor de definitieve verklaring ook de verwerking van supportmail, meldingen en eventuele serverlogs. Skidagen, GPS-sporen, favorieten, offline kaarten en *Vraag de berg* blijven op het toestel.
 Kaartdiensten zien het IP-adres en het opgevraagde kaartgebied. Zie de inventaris onder Diensten van derden. Vergelijk de labels vóór het invullen met het Xcode-privacyrapport van de releasebuild.
 
 ## Leeftijdsclassificatie
@@ -116,10 +123,14 @@ Skikaart is a ski map app. The Dutch button names are in quotes. No account is n
 LOCATION DURING RECORDING
 The app requests When In Use location access. Starting a ski day creates a background activity session to keep recording with the screen locked. Stop recording in Skidag. Location sharing with the family is optional and separate.
 
-APPLE WATCH
+MEETINGS
 In Familie, tap "Afstanden bijwerken" to request a one-time position. This does not enable sharing. For today’s meeting, "Route hierheen" shows an ETA after planning a valid route. "Meld binnen 200 m" optionally requests notification permission for local alerts about attending members with recently shared positions.
 
+APPLE WATCH
 The optional watchOS 26 companion displays figures recorded on the paired iPhone. First grant location permission on the iPhone. Open Skikaart on the iPhone and the Watch. Tap "Start skidag" on the Watch and confirm. The iPhone records the activity. Tap "Stop" on the Watch to end it. For the meeting made in step 4, tap "Ververs" on the Watch and scroll to "Ik kom eraan".
+
+MAP AND SAFETY
+Tap SOS on the map to inspect the numbers and the GPS readout. Do not call emergency services for testing. Opening this screen does not initiate a call or transmit a location. A fix expires after 30 seconds. In Zillertal Arena open a lift, tap "Bewaar als terugpunt", confirm and return to the area. Tap "Terug" to plan a route. Choose a starting point manually when testing away from the slopes.
 
 HOW TO TEST
 1. Map: tab "Zoeken" (Search), search "Zillertal Arena", open the ski area and tap a slope to see its elevation profile.
