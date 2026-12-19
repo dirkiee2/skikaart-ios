@@ -1,0 +1,64 @@
+[
+  {
+    "type": "APP_IPHONE_67",
+    "runId": 50483466511,
+    "files": [
+      {
+        "name": "01-gebied.png",
+        "title": "Zillertal Arena",
+        "sha256": "cf33730d8cc970dedf4d9c89cc2d0fd37799febf3f195997c388c28bbd9780e3"
+      },
+      {
+        "name": "04-route.png",
+        "title": "Van piste 52 naar 85",
+        "sha256": "45029cfc3e264ed589d8633d32bbbf1818200f0f83ad43a73db558d3340dc3aa"
+      },
+      {
+        "name": "08-3d.png",
+        "title": "De berg in 3D",
+        "sha256": "2a5723338677ef9694c9876713c4e2922d079538fe1cba171466e34a86a7aded"
+      },
+      {
+        "name": "02-pistekiezer.png",
+        "title": "Piste 85 op de kaart",
+        "sha256": "2167a220a9a36a391641d2174acc77d7370cb001ae2509c32a18a49ab7eb6c8f"
+      },
+      {
+        "name": "06-weer.png",
+        "title": "Weer op de top en in het dal",
+        "sha256": "fde1ca818037da1dd061f1fb07ccd51cff014480a26d7249dbf4145bdcb3eb8c"
+      },
+      {
+        "name": "07-donker.png",
+        "title": "Donkere kaart",
+        "sha256": "7b48309647e9473e718590a55440777e022ca0f0d8cef7ec81cc83ea471ba339"
+      },
+      {
+        "name": "09-familie.png",
+        "title": "Samen een groep maken",
+        "sha256": "b8d682e96bf09d5222a07c95164c5bbdcf4c154038507e1226a4728889ab972a"
+      },
+      {
+        "name": "00-start.png",
+        "title": "Een skigebied zoeken",
+        "sha256": "e799ab9c3dd9bdc4d537224cbfb885d1ad63604b83b57e7365a561aec147e5f1"
+      }
+    ]
+  },
+  {
+    "type": "APP_WATCH_SERIES_10",
+    "runId": 50484072923,
+    "files": [
+      {
+        "name": "skidag.png",
+        "title": "Tijdens de skidag",
+        "sha256": "8219574b758a396adfbc4aad26c258d7bad6622e288fcf2d1d08fd15f6d2bdd0"
+      },
+      {
+        "name": "vandaag.png",
+        "title": "Vandaag op de piste",
+        "sha256": "69e851f40ce535467481e49fcc006458fa624d5921c57c2cea1d385b51c04c6a"
+      }
+    ]
+  }
+]

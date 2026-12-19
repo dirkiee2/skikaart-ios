@@ -24,8 +24,8 @@ export async function inspectStore(appId, get) {
     const today = new Date().toISOString().slice(0,10);
     for (const kind of ['manualPrices','automaticPrices']) {
       try {
-        const {data, included} = await get('appPriceSchedules/'+pricing.id+'/'+kind, {
-          'filter[territory]':'NLD', include:'appPricePoint', 'fields[appPricePoints]':'customerPrice',
+        const {data, included} = await get('appPriceSchedules/'+encodeURIComponent(pricing.id)+'/'+kind, {
+          'filter[territory]':'NLD', include:'appPricePoint', limit:200,
         });
         const price = data.find(({attributes: p}) => (!p.startDate || p.startDate <= today) && (!p.endDate || p.endDate > today));
         const id = price?.relationships?.appPricePoint?.data?.id;
@@ -34,13 +34,13 @@ export async function inspectStore(appId, get) {
           report('Prijs NL', Number(amount) === 0 ? 'gratis' : 'betaald');
           break;
         }
-      } catch {
-        report('Prijs NL', kind, 'niet gecontroleerd');
+      } catch (error) {
+        report('Prijs NL', kind, 'niet gecontroleerd', error.message.match(/HTTP \d{3}/)?.[0] ?? '');
       }
     }
   }
   if (markets?.id) {
-    const countries = await rows('/v2/appAvailabilities/'+markets.id+'/territoryAvailabilities', {
+    const countries = await rows('/v2/appAvailabilities/'+encodeURIComponent(markets.id)+'/territoryAvailabilities', {
       include:'territory', limit:200,
     });
     for (const code of ['NLD','BEL','AUT']) {

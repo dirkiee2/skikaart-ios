@@ -12,7 +12,7 @@ on:
       draft_mode:
         description: Alleen het besloten Nederlandse App Store-concept bijwerken
         type: choice
-        options: [none, text]
+        options: [none, text, images]
         default: none
       status_only:
         description: Alleen de laatste TestFlight-builds controleren, zonder upload
@@ -27,7 +27,7 @@ on:
         type: string
         default: ''
 
-run-name: ${{ inputs.draft_mode == 'text' && 'App Store-concept voorbereiden' || inputs.notes_for_build && 'TestFlight-instructies toevoegen' || inputs.crashes_for_build && 'TestFlight-crashes controleren' || inputs.status_only && 'TestFlight-status controleren' || 'Native SwiftUI naar TestFlight' }}
+run-name: ${{ inputs.draft_mode == 'images' && 'App Store-beelden voorbereiden' || inputs.draft_mode == 'text' && 'App Store-concept voorbereiden' || inputs.notes_for_build && 'TestFlight-instructies toevoegen' || inputs.crashes_for_build && 'TestFlight-crashes controleren' || inputs.status_only && 'TestFlight-status controleren' || 'Native SwiftUI naar TestFlight' }}
 
 concurrency:
   group: native-testflight
@@ -35,16 +35,30 @@ concurrency:
 
 jobs:
   draft:
-    if: inputs.draft_mode == 'text'
+    if: inputs.draft_mode == 'text' || inputs.draft_mode == 'images'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Alleen lege teksten van het concept invullen
+      - name: Geselecteerde simulatorbeelden ophalen
+        if: inputs.draft_mode == 'images'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for type in APP_IPHONE_67 APP_WATCH_SERIES_10; do
+            run_id=$(jq -er --arg type "$type" '.[] | select(.type == $type) | .runId' docs/app-store/screens.json)
+            [[ "$run_id" =~ ^[0-9]+$ ]]
+            name=App-Store-schermafbeeldingen
+            if [[ "$type" == APP_WATCH_SERIES_10 ]]; then name=App-Store-Watch; fi
+            gh run download "$run_id" --name "$name" --dir "selected-shots/$type"
+          done
+      - name: Besloten concept voorbereiden
         env:
           DRAFT_MODE: ${{ inputs.draft_mode }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
