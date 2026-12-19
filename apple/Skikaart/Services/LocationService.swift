@@ -7,7 +7,7 @@ import Observation
 @Observable
 public final class LocationService: NSObject {
     public private(set) var authorizationStatus: CLAuthorizationStatus
-    private var lastFix: CLLocation?
+    private(set) var lastFix: CLLocation?
     public var lastCoordinate: CLLocationCoordinate2D? {
         guard showsUserLocation, let lastFix, Self.usable(lastFix) else { return nil }
         return lastFix.coordinate

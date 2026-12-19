@@ -229,6 +229,7 @@ public final class AppModel {
 
     // Tabbladen & modale presentatie (iOS 26 Liquid Glass TabView)
     public enum MapSheetKind: String, Identifiable, Sendable {
+        case safety
         case area
         case layers
 

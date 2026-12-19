@@ -9,6 +9,7 @@ struct PlaceActionsSection: View {
     let lon: Double
     let lat: Double
 
+    var canReturn = true
     @State private var showMeetPicker = false
     @State private var meetDate = Date().addingTimeInterval(30 * 60)
     @State private var savingMeet = false
@@ -63,6 +64,11 @@ struct PlaceActionsSection: View {
             }
             .padding(.vertical, 2)
 
+            if canReturn, let area = model.activeArea {
+                ReturnPointControl(model: model, areaID: area.id,
+                                   candidate: ReturnPoint(areaID: area.id, label: name, lon: lon, lat: lat))
+                    .id(area.id)
+            }
             if showMeetPicker {
                 VStack(alignment: .leading, spacing: 10) {
                     DatePicker("Vandaag om", selection: $meetDate, displayedComponents: .hourAndMinute)

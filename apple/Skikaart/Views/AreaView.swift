@@ -34,6 +34,7 @@ struct AreaView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     areaStats
                     actionRow
+                    ReturnPointControl(model: model, areaID: area.id).id(area.id)
 
                     if let whereRes = model.whereAmIResult {
                         HStack(spacing: 10) {

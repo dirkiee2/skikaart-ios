@@ -97,3 +97,10 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 2. Open Zillertal Arena. Controleer de kaart en de knoppen in lichte en donkere modus. Plan van Isskogelbahn naar het dalstation van Ebenfeld X-Press.
 3. Open de Watch-app en tik een paar keer op ‘Ververs’. Start buiten een korte opname en stop die vanaf je Watch. Controleer het spoor op je iPhone.
 4. Open Familie en controleer een afspraak, de afstanden en een snelbericht. Noteer bij problemen ook je iOS- of watchOS-versie.
+
+## 2.19.0 · Hulp op de berg en terugpunt
+
+1. Tik op de kaart op SOS. Controleer de nummers en de landen zonder een oproep te plaatsen. Bel nooit een noodnummer om te testen.
+2. Tik buiten op GPS bijwerken. Controleer de meettijd en nauwkeurigheid. Wacht 30 seconden. Een oude positie hoort te verdwijnen. Probeer het ook zonder internet en zonder locatietoegang.
+3. Zoek de Isskogelbahn in Zillertal Arena. Kies bij het dalstation ‘Bewaar als terugpunt’ en bevestig. Open het gebied opnieuw. Tik op ‘Terug’ en kies thuis zelf een beginpunt binnen het gebied.
+4. Controleer dat een ander gebied zijn eigen terugpunt heeft. Verwijder het terugpunt in het gebiedsoverzicht. Live delen moet onveranderd blijven.

@@ -5,6 +5,7 @@ struct MapControlsView: View {
     let hasCustomLayers: Bool
     let hasActiveArea: Bool
     let onLayers: () -> Void
+    let onSafety: () -> Void
     let onLocate: () -> Void
     let onRecenterArea: () -> Void
     let on3D: () -> Void
@@ -18,6 +19,17 @@ struct MapControlsView: View {
                     layersButton
                     locateButton
                 }
+
+                Button(action: onSafety) {
+                    Text("SOS").font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundStyle(.red).frame(width: 50, height: 50).contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffectID("safety", in: controlsNamespace)
+                .accessibilityLabel("SOS, hulp op de berg")
+                .accessibilityHint("Toont noodnummers en je GPS-positie. Belt niemand bij openen.")
+                .accessibilityIdentifier("map.safety")
 
                 Button(action: on3D) {
                     Text("3D")

@@ -75,6 +75,8 @@ struct MapScreen: View {
                         if !model.isMapSheetPresented, !model.isRunPickerVisible, model.viewingTrackDate == nil {
                             if model.activeArea == nil {
                                 startButton
+                            } else if let area = model.activeArea {
+                                ReturnPointControl(model: model, areaID: area.id, compact: true).id(area.id)
                             }
                             if let meet = model.family.state?.meet, meet.isToday {
                                 Button {
@@ -186,6 +188,7 @@ struct MapScreen: View {
                     onLayers: {
                         model.activeMapSheet = .layers
                     },
+                    onSafety: { model.activeMapSheet = .safety },
                     onLocate: {
                         Task { await model.locateUser() }
                     },
@@ -237,6 +240,8 @@ struct MapScreen: View {
                         )
                         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                         .presentationDragIndicator(.visible)
+                case .safety:
+                    MountainSafetyView(location: model.location)
                 case .layers:
                     MapLayersSheet(model: model)
                         .presentationDetents([.medium, .large])
