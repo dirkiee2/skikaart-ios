@@ -1,27 +1,20 @@
 # Skikaart voor de App Store
 
-Stand van 19 december 2026 op `codex/skikaart-winter`. In [App Store Connect](https://appstoreconnect.apple.com/apps) staat een besloten concept. Er is niets ter beoordeling ingediend.
+Stand van 19 december 2026 op `codex/skikaart-winter`. In [App Store Connect](https://appstoreconnect.apple.com/apps) staat een besloten concept met handmatige vrijgave. Er is niets ter beoordeling ingediend.
 
-## Versie 2.19.0
+## Versie 2.20.0
 
-- De kaart heeft een SOS-scherm met de nummers 112 en 140, een tijdstip en de nauwkeurigheid van een recente GPS-meting. Een meting vervalt na 30 seconden. Een terugpunt blijft op de iPhone per gebied bewaard.
-- [133 Swift-tests in 25 suites](https://github.com/dirkiee2/skikaart-ios/actions/runs/50484294509) met Xcode 27.1 geslaagd, inclusief controle op de gekoppelde Watch-app. Ook de 20 lokale tests, TypeScript en de Liquid Glass-controle slaagden.
-- De [bedieningstest op iOS 27.1](https://github.com/dirkiee2/skikaart-ios/actions/runs/50483953788) opende het noodscherm zonder bellen. Na bewaren en opnieuw starten stond Dalstation Isskogelbahn in de routeplanner. De test gebruikte een gesimuleerde locatie buiten Zillertal Arena en controleerde geen berekende terugroute.
-- [Build 84](https://github.com/dirkiee2/skikaart-ios/actions/runs/50485259114) is ondertekend en [intern beschikbaar met Nederlandse instructies](https://github.com/dirkiee2/skikaart-ios/actions/runs/50486334976). Zie de [teststappen](../testflight-winter.md). Appicoon, App Group en vier privacymanifesten zijn gecontroleerd.
+- De [familieserver](https://github.com/dirkiee2/Ski-app/commit/b3993bb) filtert nieuwe teksten en schermt leden wederzijds af. [182 tests en de webbuild](https://github.com/dirkiee2/Ski-app/actions/runs/50487232142) zijn geslaagd. Cloudflare heeft de versie gepubliceerd. Op de live server gaf een tijdelijke groep na blokkeren 2, 2 en 3 zichtbare leden en na deblokkeren drie keer 3. Alle drie de testleden hebben de groep weer verlaten. Er zijn geen echte posities gebruikt.
+- Blokkeren geldt per lidmaatschap. Het is geen bescherming tegen iemand die met een andere identiteit opnieuw lid wordt. Reeds ontvangen gegevens kunnen zichtbaar blijven. De woordenlijst is een eerste filter. Controleer de afhandeling van meldingen en gebruik zo nodig de beheerdersfunctie om iemand te verwijderen en de uitnodiging te vernieuwen.
+- De [privacyverklaring](https://ski-app.skikaart.workers.dev/privacy) en [supportpagina](https://ski-app.skikaart.workers.dev/support) zijn gepubliceerd. De inhoud van beide pagina’s is byte voor byte vergeleken met de bestanden in `web/`.
+- [135 Swift-tests](https://github.com/dirkiee2/skikaart-ios/actions/runs/50487149422) met Xcode 27.1 geslaagd, inclusief de controle van de Watch-koppeling. Ook 21 lokale tests, TypeScript en de Liquid Glass-controle slaagden. De [bedieningstest in donkere modus](https://github.com/dirkiee2/skikaart-ios/actions/runs/50487334490) controleerde starten, stoppen vanaf de kaart, het sluiten van het dagspoor en het invoeren van gegevens in Familie. De bediening van Blokkeer op echte toestellen staat nog open.
+- [Build 91](https://github.com/dirkiee2/skikaart-ios/actions/runs/50488181232) is [intern beschikbaar met Nederlandse instructies](https://github.com/dirkiee2/skikaart-ios/actions/runs/50490123574). Zie de [teststappen](../testflight-winter.md). Er zijn geen externe testers uitgenodigd.
+- [Apple heeft de vier contactvelden en de reviewnotities bevestigd](https://github.com/dirkiee2/skikaart-ios/actions/runs/50488015736). [Controle winkelversie](https://github.com/dirkiee2/skikaart-ios/actions/runs/50490083676). Beschrijving en instructies zijn bijgewerkt. De acht iPhone- en twee Watch-beelden van 2.19 blijven bruikbaar voor de afgebeelde schermen. Controleer ze bij wijzigingen opnieuw.
+- Controleer de [laatste stappen](laatste-controle.md), [winkelteksten](metadata.md) en [gegevensinventaris](gegevensinventaris.md). De Nederlandse prijs en verkooplanden zijn via de API niet bevestigd. Bevestig rechten van derden, privacy, leeftijd, overeenkomsten, handelaarsstatus en export. Selecteer de eindbuild na de toesteltest.
 
-## Winkelversie in voorbereiding
+## Eerdere test van versie 2.19.0
 
-| Onderdeel | Stand | Voor de indiening |
-|---|---|---|
-| iOS-versie | 2.19.0, handmatige vrijgave, geen gekoppelde build | Kies pas na de laatste toesteltest de definitieve build. Controleer het versienummer en zo nodig het copyright. |
-| App-informatie | Nederlands, Navigatie en Sport, ondertitel en privacy-URL ingevuld | Controleer de [winkeltekst](metadata.md) na de laatste wijzigingen. |
-| Versie-informatie | Promotietekst, beschrijving, trefwoorden, support-URL en copyright ingevuld | Controleer de twee webpagina’s en publiceer de goedgekeurde teksten op de bestaande adressen. |
-| Schermafbeeldingen | [Acht iPhone- en twee Watch-beelden](https://github.com/dirkiee2/skikaart-ios/actions/runs/50486155819) verwerkt en gecontroleerd | Controleer de weergave en bronvermeldingen in App Store Connect. |
-| App Review | Engelse testinstructies ingevuld. Contact ontbreekt | Vul voornaam, achternaam, e-mailadres en internationaal telefoonnummer in. Gebruik voor tests een fictieve groep. |
-| Juridisch en winkel | Prijsregeling aanwezig. De API gaf HTTP 404 voor de Nederlandse prijs en beschikbaarheid. | Bevestig prijs en landen, overeenkomsten, EU-handelaarsstatus, rechten van derden, leeftijd, privacy en export. |
-| TestFlight | Eén interne tester met automatische toegang | Geen extra testers uitgenodigd. Test de familiefuncties met twee toestellen. |
-
-[Concept en categorieën](https://github.com/dirkiee2/skikaart-ios/actions/runs/50483705634) · [Controle bij Apple](https://github.com/dirkiee2/skikaart-ios/actions/runs/50486265908) · [Laatste controle](laatste-controle.md) · [Gegevensinventaris](gegevensinventaris.md)
+De [bedieningstest](https://github.com/dirkiee2/skikaart-ios/actions/runs/50483953788) controleerde het SOS-scherm zonder bellen en het opgeslagen terugpunt van de Isskogelbahn na herstart. Gebruik voor de volledige terugroute een beginpunt in Zillertal Arena.
 
 ## Selectie van de beelden
 
@@ -31,9 +24,9 @@ De [volgorde en controlesommen](screens.json) horen bij de tien originele bestan
 
 ## Planning voor de eindversie
 
-1. **Eerst** de mogelijke risico’s rond blokkeren en filteren in familiegroepen oplossen. Controleer intussen de rechten op kaarten en weergegevens, de privacyantwoorden en de bereikbaarheid van support.
+1. **Eerst** blokkeren en de tekstfilter op de toestellen controleren. Controleer intussen de rechten op kaarten en weergegevens, de privacyantwoorden en de bereikbaarheid van support.
 2. **Op de eindbuild** de toesteltest doen. Gebruik dezelfde iPhone en Watch als op vakantie, importeer een echte Garmin-activiteit en test de volledige offlinekaart van Zillertal Arena na een herstart.
-3. **Vóór verzending** de [supportpagina](https://ski-app.skikaart.workers.dev/support) en het [privacybeleid](https://ski-app.skikaart.workers.dev/privacy) vergelijken met de bijgewerkte concepten in `web/`. Controleer ook de definitieve afbeeldingen en notities. Een nieuwe marketingversie vraagt om een gelijk versienummer in App Store Connect.
+3. **Vóór verzending** de [supportpagina](https://ski-app.skikaart.workers.dev/support) en het [privacybeleid](https://ski-app.skikaart.workers.dev/privacy) vergelijken met de gepubliceerde bestanden in `web/`. Controleer ook de definitieve afbeeldingen en notities. Een nieuwe marketingversie vraagt om een gelijk versienummer in App Store Connect.
 4. **Bij indiening** de juiste build selecteren, Apple-waarschuwingen oplossen en de handmatige vrijgave nogmaals controleren. Blijf tijdens de beoordeling bereikbaar. Blijf TestFlight gebruiken zolang de winkelversie nog niet beschikbaar is.
 
 ## Overstap op Xcode 27
