@@ -15,6 +15,11 @@ export async function inspectStore(appId, get) {
       return null;
     }
   }
+  const app = await rows('apps/' + appId, { 'fields[apps]': 'contentRightsDeclaration' });
+  report('Inhoud van derden', app?.attributes?.contentRightsDeclaration ?? 'geen verklaring bevestigd');
+  const [pricing, markets] = await Promise.all(['appPriceSchedule','appAvailabilityV2']
+    .map(key => rows('apps/' + appId + '/relationships/' + key)));
+  report('Prijsregeling', pricing?.id ? 'aanwezig' : 'niet bevestigd', '· beschikbaarheidsinstellingen', markets?.id ? 'aanwezig' : 'niet bevestigd');
   const versions = await rows('apps/' + appId + '/appStoreVersions', {
     'filter[platform]': 'IOS', limit: 5,
     'fields[appStoreVersions]': 'versionString,appStoreState,copyright',
@@ -49,6 +54,9 @@ export async function inspectStore(appId, get) {
   }
   const infos = await rows('apps/' + appId + '/appInfos', { include: 'primaryCategory' });
   for (const info of infos ?? []) {
+    const rating = await rows('appInfos/' + info.id + '/ageRatingDeclaration');
+    const indicators = ['messagingAndChat','sharedLocation','userGeneratedContent','healthOrWellnessTopics'];
+    report('Leeftijdsverklaring', ...indicators.map(key => key + '=' + (rating?.attributes?.[key] ?? 'open')));
     report('App-informatie', info.attributes.appStoreState, info.relationships?.primaryCategory?.data ? 'categorie aanwezig' : 'controleer categorie');
     const locales = await rows('appInfos/' + info.id + '/appInfoLocalizations', {
       'fields[appInfoLocalizations]': 'locale,name,subtitle,privacyPolicyUrl',
