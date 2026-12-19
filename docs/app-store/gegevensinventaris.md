@@ -78,7 +78,7 @@ Geen analytics, geen advertenties, geen tracking-SDK's, geen inlog.
   Alle vier zijn gekoppeld aan de gebruiker, worden niet gebruikt om te volgen en dienen voor app-functionaliteit.
   Controleer de actuele voorwaarden van de kaart- en weerdiensten vóór indiening.
 
-De [controle van de ondertekende IPA van build 54](https://github.com/dirkiee2/skikaart-ios/actions/runs/49872394325) vond vier manifesten. App, widget, Apple Watch en MapLibre verklaren alle vier geen tracking. Het manifest van de app noemt vier gegevenstypen, de andere drie noemen er nul. Het Xcode-privacyrapport en de feitelijke gegevensstromen blijven de basis voor de definitieve antwoorden.
+De [controle van de ondertekende IPA van build 84](https://github.com/dirkiee2/skikaart-ios/actions/runs/50485259114) vond vier manifesten. App, widget, Apple Watch en MapLibre verklaren alle vier geen tracking. Het manifest van de app noemt vier gegevenstypen, de andere drie noemen er nul. Het Xcode-privacyrapport en de feitelijke gegevensstromen blijven de basis voor de definitieve antwoorden.
 
 ## Nog te bevestigen
 
