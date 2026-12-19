@@ -43,3 +43,12 @@ test('bestaande tekst behouden, geen verzending, geen dubbele notities', async (
   assert.equal(version.attributes.releaseType,'MANUAL');
   assert.equal(writes.filter(p=>p==='appStoreReviewDetails').length,1);
 });
+
+test('geen afbeeldingen toevoegen bij een andere versie of na indiening',async()=>{
+  for (const state of ['PREPARE_FOR_SUBMISSION','WAITING_FOR_REVIEW']) {
+    const {request,version,writes}=mock(state);
+    if (state==='WAITING_FOR_REVIEW') version.attributes.versionString=fields().version;
+    await assert.rejects(prepareDraft('test',request,'images'));
+    assert.equal(writes.length,0);
+  }
+});

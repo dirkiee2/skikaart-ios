@@ -18,15 +18,43 @@ export async function inspectStore(appId, get) {
   const app = await rows('apps/' + appId, { 'fields[apps]': 'contentRightsDeclaration' });
   report('Inhoud van derden', app?.attributes?.contentRightsDeclaration ?? 'geen verklaring bevestigd');
   const [pricing, markets] = await Promise.all(['appPriceSchedule','appAvailabilityV2']
-    .map(key => rows('apps/' + appId + '/relationships/' + key)));
+    .map(key => rows('apps/' + appId + '/' + key)));
   report('Prijsregeling', pricing?.id ? 'aanwezig' : 'niet bevestigd', '· beschikbaarheidsinstellingen', markets?.id ? 'aanwezig' : 'niet bevestigd');
+  if (pricing?.id) {
+    const today = new Date().toISOString().slice(0,10);
+    for (const kind of ['manualPrices','automaticPrices']) {
+      try {
+        const {data, included} = await get('appPriceSchedules/'+pricing.id+'/'+kind, {
+          'filter[territory]':'NLD', include:'appPricePoint', 'fields[appPricePoints]':'customerPrice',
+        });
+        const price = data.find(({attributes: p}) => (!p.startDate || p.startDate <= today) && (!p.endDate || p.endDate > today));
+        const id = price?.relationships?.appPricePoint?.data?.id;
+        const amount = included?.find(p=>p.type==='appPricePoints' && p.id===id)?.attributes?.customerPrice;
+        if (typeof amount === 'string' && amount.trim() && Number.isFinite(Number(amount))) {
+          report('Prijs NL', Number(amount) === 0 ? 'gratis' : 'betaald');
+          break;
+        }
+      } catch {
+        report('Prijs NL', kind, 'niet gecontroleerd');
+      }
+    }
+  }
+  if (markets?.id) {
+    const countries = await rows('/v2/appAvailabilities/'+markets.id+'/territoryAvailabilities', {
+      include:'territory', limit:200,
+    });
+    for (const code of ['NLD','BEL','AUT']) {
+      const country = countries?.find(c=>c.relationships?.territory?.data?.id===code);
+      report('Beschikbaarheid',code,country?.attributes?.available ?? 'onbekend');
+    }
+  }
   const versions = await rows('apps/' + appId + '/appStoreVersions', {
     'filter[platform]': 'IOS', limit: 5,
-    'fields[appStoreVersions]': 'versionString,appStoreState,copyright',
+    'fields[appStoreVersions]': 'versionString,appStoreState,copyright,releaseType',
   });
   if (versions?.length === 0) report('Nog geen iOS-versie');
   for (const {id, attributes: v} of versions ?? []) {
-    report('iOS', v.versionString, v.appStoreState, check(v, ['copyright']));
+    report('iOS', v.versionString, v.appStoreState, v.releaseType, check(v, ['copyright']));
     if (!['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'METADATA_REJECTED', 'REJECTED'].includes(v.appStoreState)) continue;
     const prefix = 'appStoreVersions/' + id + '/';
     const locales = await rows(prefix + 'appStoreVersionLocalizations', {

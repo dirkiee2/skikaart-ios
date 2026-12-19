@@ -69,7 +69,7 @@ De Skikaart bevat geen advertenties, geen analysesoftware en geen tracking. Je h
 ## Je rechten
 
 Je hebt recht op inzage, correctie en verwijdering van je gegevens, en op bezwaar tegen het gebruik ervan. De snelste manier om je
-familiegegevens te wissen is *Groep verlaten*. Lukt dat niet, mail dan dirkvanduijvenbode48@gmail.com met je groepscode. We reageren binnen
+familiegegevens te wissen is *Groep verlaten*. Lukt dat niet, mail dan dirkvanduijvenbode48@gmail.com. Stuur geen uitnodigingscode of QR-code mee. We reageren binnen
 30 dagen. Ben je het niet met ons eens, dan kun je een klacht indienen bij de Autoriteit Persoonsgegevens.
 
 ## Wijzigingen
