@@ -109,6 +109,21 @@ private struct SkiDayFace: View {
         }
         .task(id: phase) {
             guard phase == .active else { return }
+            #if targetEnvironment(simulator)
+            if let sample = UserDefaults.standard.string(forKey: "skiStoreSample"),
+               ["skidag", "vandaag"].contains(sample) {
+                let active = sample == "skidag"
+                now = Date()
+                let data = WatchSkiDay(sent: now, started: active ? now.addingTimeInterval(-4560) : nil,
+                                       lastFix: active ? now : nil, meters: active ? 8640 : 24500,
+                                       descents: active ? 5 : 14, vertical: active ? 1460 : 3940,
+                                       sharing: false, speedKmh: active ? 22 : nil, altitude: active ? 1842 : nil)
+                if let encoded = try? JSONEncoder().encode(data) {
+                    _ = phone.exchange.send(.refresh) { _, handlers in handlers.reply(encoded) }
+                }
+                return
+            }
+            #endif
             phone.activate()
             while !Task.isCancelled {
                 now = Date()
