@@ -12,12 +12,8 @@ on:
       draft_mode:
         description: Alleen het besloten Nederlandse App Store-concept bijwerken
         type: choice
-        options: [none, text, images, contact, reply]
+        options: [none, text, images]
         default: none
-      sealed_reply:
-        description: Alleen versleutelde contactgegevens voor de tijdelijke sleutel van de actieve job
-        type: string
-        default: ''
       status_only:
         description: Alleen de laatste TestFlight-builds controleren, zonder upload
         type: boolean
@@ -31,35 +27,17 @@ on:
         type: string
         default: ''
 
-run-name: ${{ inputs.draft_mode == 'contact' && 'App Review-contact invullen' || inputs.draft_mode == 'reply' && 'Versleuteld antwoord leveren' || inputs.draft_mode == 'images' && 'App Store-beelden voorbereiden' || inputs.draft_mode == 'text' && 'App Store-concept voorbereiden' || inputs.notes_for_build && 'TestFlight-instructies toevoegen' || inputs.crashes_for_build && 'TestFlight-crashes controleren' || inputs.status_only && 'TestFlight-status controleren' || 'Native SwiftUI naar TestFlight' }}
+run-name: ${{ inputs.draft_mode == 'images' && 'App Store-beelden voorbereiden' || inputs.draft_mode == 'text' && 'App Store-concept voorbereiden' || inputs.notes_for_build && 'TestFlight-instructies toevoegen' || inputs.crashes_for_build && 'TestFlight-crashes controleren' || inputs.status_only && 'TestFlight-status controleren' || 'Native SwiftUI naar TestFlight' }}
 
 concurrency:
-  group: ${{ inputs.draft_mode == 'reply' && github.run_id || 'native-testflight' }}
+  group: native-testflight
   cancel-in-progress: false
 
 jobs:
-  reply:
-    if: inputs.draft_mode == 'reply'
-    runs-on: ubuntu-latest
-    permissions: {}
-    steps:
-      - name: Controleer versleuteld antwoord
-        env:
-          SEALED: ${{ inputs.sealed_reply }}
-        run: |
-          [[ "$SEALED" =~ ^[0-9]+:[a-zA-Z0-9+/]{512}$ ]] || exit 1
-          printf '%s' "${SEALED#*:}" | base64 -d > reply.bin
-          echo "destination=${SEALED%%:*}" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: reply-${{ env.destination }}
-          path: reply.bin
-          retention-days: 1
-
   draft:
-    if: inputs.draft_mode == 'text' || inputs.draft_mode == 'images' || inputs.draft_mode == 'contact'
+    if: inputs.draft_mode == 'text' || inputs.draft_mode == 'images'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 5
     permissions:
       contents: read
       actions: read
@@ -67,32 +45,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Tijdelijke sleutel aanmaken
-        if: inputs.draft_mode == 'contact'
-        run: |
-          umask 077
-          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$RUNNER_TEMP/one.pem" 2>/dev/null
-          openssl pkey -in "$RUNNER_TEMP/one.pem" -pubout -out public.pem
-      - uses: actions/upload-artifact@v4
-        if: inputs.draft_mode == 'contact'
-        with:
-          name: contact-public
-          path: public.pem
-          retention-days: 1
-      - name: Wacht op versleuteld antwoord
-        if: inputs.draft_mode == 'contact'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for i in {1..60}; do
-            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=reply-$GITHUB_RUN_ID" --jq '.artifacts[0].workflow_run.id // empty')
-            if [[ "$id" =~ ^[0-9]+$ ]]; then
-              gh run download "$id" --name "reply-$GITHUB_RUN_ID" --dir "$RUNNER_TEMP"
-              exit 0
-            fi
-            sleep 8
-          done
-          exit 1
       - name: Geselecteerde simulatorbeelden ophalen
         if: inputs.draft_mode == 'images'
         env:
@@ -113,10 +65,6 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: node scripts/testflight-status.mjs
-
-      - name: Tijdelijke sleutel verwijderen
-        if: always() && inputs.draft_mode == 'contact'
-        run: rm -f "$RUNNER_TEMP/one.pem" "$RUNNER_TEMP/reply.bin"
 
   status:
     if: inputs.status_only || inputs.notes_for_build != '' || inputs.crashes_for_build != ''
