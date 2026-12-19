@@ -584,3 +584,31 @@ final class SkikaartUITests: XCTestCase {
             "Kiezer toonde \(carousel.value as? String ?? "?") in plaats van \(piste26) (vorige keer: \(previous))")
     }
 }
+
+extension SkikaartUITests {
+    @MainActor
+    func test16_emergencySheetAndReturnPoint() {
+        let map = launchApp(start: "kaart/47.237,12.124,13.7")
+        tapWhenReady(map.buttons["map.safety"], in: map)
+        // Nooit een noodnummer bellen, ook niet via de simulator.
+        XCTAssertTrue(map.buttons["rescue.112"].waitForExistence(timeout: 10))
+        XCTAssertTrue(map.buttons["rescue.140"].exists)
+        capture("18-noodscherm", app: map)
+        map.terminate()
+
+        let area = "gebied/bbbfaa27816f"
+        let lift = launchApp(start: area + "/lift/sa34341a3c6")
+        tapWhenReady(lift.buttons["return.set"], in: lift, timeout: 35)
+        tapWhenReady(lift.buttons["Bewaar op deze iPhone"], in: lift, timeout: 8)
+        XCTAssertTrue(lift.buttons["return.set"].waitForExistence(timeout: 5))
+        lift.terminate()
+
+        let overview = launchApp(start: area)
+        let button = overview.buttons["return.route"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 25))
+        XCTAssertTrue(button.label.contains("Isskogelbahn"))
+        tapWhenReady(button, in: overview)
+        XCTAssertTrue(overview.buttons["route.toButton"].waitForExistence(timeout: 20))
+        capture("19-terugpunt", app: overview)
+    }
+}
