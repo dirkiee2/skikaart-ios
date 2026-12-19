@@ -5,6 +5,10 @@ name: App Store-schermafbeeldingen
 on:
   workflow_dispatch:
     inputs:
+      watch_only:
+        description: Alleen de Apple Watch-beelden maken
+        type: boolean
+        default: false
       zillertal:
         description: Maak de Nederlandse reeks in Zillertal Arena
         type: boolean
@@ -17,11 +21,12 @@ on:
       - scripts/png-store-ready.py
 
 concurrency:
-  group: app-store-screenshots-${{ github.ref }}
+  group: app-store-screenshots-${{ github.ref }}-${{ inputs.watch_only || false }}
   cancel-in-progress: true
 
 jobs:
   screenshots:
+    if: ${{ !inputs.watch_only }}
     runs-on: xcode-27
     timeout-minutes: 45
     env:
@@ -71,6 +76,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:core
       - name: Watch-app bouwen en simulatorbeeld vastleggen
         run: |
           bash scripts/check-xcode.sh
