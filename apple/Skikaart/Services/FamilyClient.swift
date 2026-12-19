@@ -72,6 +72,7 @@ public struct FamilyState: Codable, Sendable, Equatable {
     public let members: [FamilyMember]
     public let meet: FamilyMeet?
     public var plan: [FamilyPlanItem]
+    public var blockedIds: [String]? = nil
     public var adminId: String? = nil
     public var invitation: String? = nil
     public var isAdmin: Bool { adminId == you }
@@ -156,6 +157,10 @@ public actor FamilyClient {
         struct Body: Encodable { let meetingId: String; let coming: Bool }
         try await requestVoid(path: "/\(creds.code)/respond", method: "PUT",
                               body: Body(meetingId: meetingId, coming: coming), auth: creds)
+    }
+
+    func block(creds: FamilyCredentials, id: String, enabled: Bool) async throws {
+        try await requestVoid(path: "/\(creds.code)/block/\(id)", method: "PUT", body: ["enabled": enabled], auth: creds)
     }
 
     func quick(creds: FamilyCredentials, kind: FamilyQuickKind?) async throws {

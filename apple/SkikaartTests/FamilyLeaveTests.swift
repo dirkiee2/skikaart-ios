@@ -378,3 +378,24 @@ extension FamilyLeaveTests {
         #expect(!model.shareLocation)
     }
 }
+
+extension FamilyLeaveTests {
+    @Test func blockInvalidatesOldStateWhenRefreshFails() async throws {
+        let model = try await memberModel(["PUT block/m2": .json(200, "{}"), "GET state": .failure(.notConnectedToInternet)])
+        let before = model.membershipSession
+        await model.perform(.block("m2", true))
+        #expect(FamilyStubRegistry.shared.count("PUT block/m2") == 1)
+        #expect(model.membershipSession != before)
+        #expect(model.state == nil)
+        #expect(model.refreshFailed)
+        #expect(model.creds != nil)
+    }
+
+    @Test func offlineBlockIsNotConfirmed() async throws {
+        let model = try await memberModel(["PUT block/m2": .failure(.notConnectedToInternet)])
+        await model.perform(.block("m2", true))
+        #expect(model.actionError != nil)
+        #expect(model.state?.you == "m1")
+        #expect(!model.shareLocation)
+    }
+}

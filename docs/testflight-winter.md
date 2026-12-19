@@ -104,3 +104,10 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 2. Tik buiten op GPS bijwerken. Controleer de meettijd en nauwkeurigheid. Wacht 30 seconden. Een oude positie hoort te verdwijnen. Probeer het ook zonder internet en zonder locatietoegang.
 3. Zoek de Isskogelbahn in Zillertal Arena. Kies bij het dalstation ‘Bewaar als terugpunt’ en bevestig. Open het gebied opnieuw. Tik op ‘Terug’ en kies thuis zelf een beginpunt binnen het gebied.
 4. Controleer dat een ander gebied zijn eigen terugpunt heeft. Verwijder het terugpunt in het gebiedsoverzicht. Live delen moet onveranderd blijven.
+
+## 2.20.0 · Blokkeren in Familie
+
+1. Maak een tijdelijke groep met fictieve namen. Veeg bij Wie is waar een ander lid naar links en kies Blokkeer. Noteer de vier tekens in de bevestiging. Controleer na verversen op beide iPhones dat de ander verdwijnt, ook op de kaart en na Ververs op de Watch.
+2. Controleer met een derde lid dat de rest van de groep blijft werken. Test zonder echte privégegevens. Eerder ontvangen gegevens kunnen op andere apparaten blijven staan.
+3. Heropen de app. Controleer Geblokkeerde leden. Zet live delen zo nodig uit en deblokkeer. Eerdere gedeelde locaties kunnen weer zichtbaar worden. Een wederzijdse blokkade blijft werken totdat beiden deblokkeren.
+4. Test zonder internet. Een mislukte blokkade moet een fout geven. Meld ongewenst gedrag zo nodig vóór het blokkeren. Verstuur geen testmelding.

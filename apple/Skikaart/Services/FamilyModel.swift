@@ -258,6 +258,7 @@ public final class FamilyModel {
     enum GroupAction {
         case respond(String, Bool)
         case quick(FamilyQuickKind?)
+        case block(String, Bool)
         case rotate
     }
 
@@ -275,6 +276,17 @@ public final class FamilyModel {
                 try await client.respond(creds: creds, meetingId: id, coming: coming)
             case let .quick(kind):
                 try await client.quick(creds: creds, kind: kind)
+            case let .block(id, enabled):
+                guard id != creds.memberId else { return }
+                try await client.block(creds: creds, id: id, enabled: enabled)
+                guard self.creds == creds, !isLeaving else { return }
+                // Geen oude kaart of meldingen terugzetten wanneer het volgende ophalen mislukt.
+                refreshID = UUID()
+                membershipSession = UUID()
+                state = nil
+                lastRefresh = nil
+                rebuildMapOverlay()
+                await files.delete("family-state.json")
             case .rotate:
                 try await client.rotateInvite(creds: creds)
             }
@@ -417,9 +429,11 @@ public final class FamilyModel {
 
         if now - lastNotificationPoll > 90_000 {
             lastNotificationPoll = now
+            let session = membershipSession
             Task { [weak self, client] in
                 guard let events = try? await client.fetchNotifications(creds: creds) else { return }
                 await MainActor.run { [weak self] in
+                    guard self?.membershipSession == session else { return }
                     self?.deliverLocalNotifications(events)
                 }
             }

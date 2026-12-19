@@ -17,6 +17,12 @@ struct FamilyView: View {
     @State private var locating = false
     @State private var missingLocation = false
     @State private var confirmLeave = false
+    @State private var changeBlock: BlockChoice?
+    private struct BlockChoice: Identifiable {
+        let id: String
+        let label: String
+        let enabled: Bool
+    }
     @State private var memberToRemove: FamilyMember?
     @Environment(\.openURL) private var openURL
 
@@ -44,6 +50,18 @@ struct FamilyView: View {
                 // Verlaten blijft bereikbaar, ook als de groepsgegevens niet laden.
                 leaveSection
             }
+        }
+        .confirmationDialog(changeBlock?.label ?? "", isPresented: Binding(
+            get: { changeBlock != nil }, set: { if !$0 { changeBlock = nil } }
+        ), titleVisibility: .visible, presenting: changeBlock) { choice in
+            Button(choice.enabled ? "Blokkeer lid" : "Deblokkeer", role: .destructive) {
+                Task { await fam.perform(.block(choice.id, choice.enabled)) }
+            }
+            Button("Annuleer", role: .cancel) {}
+        } message: { choice in
+            Text(choice.enabled
+                 ? "Na bevestiging door de server zien jullie elkaars locatie, berichten en plannen niet meer bij verversen. Eerdere gegevens kunnen op apparaten blijven staan. De blokkade geldt voor dit lidmaatschap. Andere leden blijven je zien als je deelt."
+                 : "Jullie kunnen elkaars bijdragen en gedeelde locaties weer zien, ook eerdere metingen. Controleer eerst of je locatie delen aan wilt laten.")
         }
         .sheet(isPresented: $showInvitation) {
             if let code = fam.state?.inviteCode { FamilyInviteView(code: code) }
@@ -285,6 +303,7 @@ struct FamilyView: View {
                 }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     if !isYou {
+                        if st.blockedIds != nil { blockButton(m) }
                         if st.isAdmin {
                             Button(role: .destructive) { memberToRemove = m } label: {
                                 Label("Verwijder", systemImage: "person.fill.xmark")
@@ -301,6 +320,7 @@ struct FamilyView: View {
                 }
                 .contextMenu {
                     if !isYou {
+                        if st.blockedIds != nil { blockButton(m) }
                         Button {
                             report(m)
                         } label: {
@@ -339,6 +359,16 @@ struct FamilyView: View {
             }
             Text("Afstanden zijn hemelsbreed. Bijwerken verandert je deelkeuze niet. Route gebruikt de laatst gemeten positie en volgt iemand niet live.")
             Text("Veeg een lid naar links om ongewenst gedrag te melden. De beheerder kan ook leden verwijderen.")
+        }
+
+        if let ids = st.blockedIds, !ids.isEmpty {
+            Section("Geblokkeerde leden") {
+                ForEach(ids, id: \.self) { id in
+                    Button("Deblokkeer lid · \(id.suffix(4))") {
+                        changeBlock = BlockChoice(id: id, label: "Lid \(id.suffix(4)) deblokkeren?", enabled: false)
+                    }.disabled(fam.updatingGroup)
+                }
+            }
         }
 
         Section("Dagplanning") {
@@ -530,6 +560,16 @@ struct FamilyView: View {
                 Text("Je naam, positie, ontmoetingspunten, planning en berichten worden van de server gewist. Je kunt later opnieuw meedoen met de groepscode.")
             }
         }
+    }
+
+    private func blockButton(_ member: FamilyMember) -> some View {
+        Button {
+            changeBlock = BlockChoice(id: member.id, label: "\(member.name) · \(member.id.suffix(4)) blokkeren?", enabled: true)
+        } label: {
+            Label("Blokkeer", systemImage: "hand.raised.fill")
+        }
+        .disabled(fam.updatingGroup)
+        .accessibilityIdentifier("family.member.block")
     }
 
     private func report(_ member: FamilyMember) {
