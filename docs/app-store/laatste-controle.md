@@ -26,12 +26,12 @@ Open de iOS-versie van Skikaart in [App Store Connect](https://appstoreconnect.a
 | Ouderlijk toezicht en leeftijdscontrole | Er is geen ingebouwde leeftijdscontrole. Groepsbeheer is geen ouderlijk toezicht. |
 | Advertenties, gokspellen en onbeperkte browser | Geen in deze versie. |
 
-Apple berekent de leeftijdsclassificatie uit de antwoorden. Controleer vooral [richtlijn 1.2](https://developer.apple.com/app-store/review/guidelines/#user-generated-content) over ongewenste inhoud. Melden en het verwijderen van een lid door een beheerder zijn aanwezig. Individueel blokkeren en filtering van vrije invoer moeten apart beoordeeld worden. Een besloten groep garandeert geen vrijstelling. Test het supportproces en de beloofde reactie binnen 24 uur.
+Apple berekent de leeftijdsclassificatie uit de antwoorden. Controleer vooral [richtlijn 1.2](https://developer.apple.com/app-store/review/guidelines/#user-generated-content) over ongewenste inhoud. Melden en het verwijderen van een lid door een beheerder zijn aanwezig. Test ook de blokkades en de woordenlijst op de definitieve versie. Een besloten groep garandeert geen vrijstelling. Test het supportproces en de beloofde reactie binnen 24 uur.
 
 ## Privacy en hulp
 
 - Vergelijk [de inventaris](gegevensinventaris.md) met de uiteindelijke gegevensverwerking, waaronder supportmail, meldingen, eventuele logopslag bij Cloudflare en locatieverwerking door kaartdiensten. Controleer naast naam, precieze locatie, gebruikers-ID en gebruikersinhoud of contactgegevens of andere typen moeten worden toegevoegd.
-- Werk de [privacypagina](https://ski-app.skikaart.workers.dev/privacy) en [supportpagina](https://ski-app.skikaart.workers.dev/support) bij met de gecontroleerde concepten in de map web. Vervang de ingangsdatum door de werkelijke publicatiedatum. Controleer de pagina's ook via Bewaard in de app.
+- Vergelijk de [privacypagina](https://ski-app.skikaart.workers.dev/privacy) en [supportpagina](https://ski-app.skikaart.workers.dev/support) met de bestanden in de map web. Controleer de datum bij wijzigingen. Controleer de pagina's ook via Bewaard in de app.
 - Controleer de toegankelijkheidsclaims met VoiceOver, grote tekst en verhoogd contrast. Vul alleen door tests bevestigde ondersteuning in.
 
 ## Laatste ronde op toestellen
@@ -46,7 +46,7 @@ Apple berekent de leeftijdsclassificatie uit de antwoorden. Controleer vooral [r
 
 ### Groepsveiligheid
 
-Behandel het ontbreken van individueel blokkeren en inhoudsfiltering als een risico vóór indiening. De beheerder kan iemand verwijderen en elk lid kan misbruik melden. De functie `cleanText` in de gecontroleerde familieserver beperkt de lengte van vrije tekst. Dat voorkomt geen beledigende inhoud.
+Vanaf versie 2.20 kan een lid iemand blokkeren. De server filtert nieuwe teksten met een woordenlijst. De lijst is beperkt en kan legitieme tekst weigeren of misbruik missen. Test de werking met de definitieve versie. Meld een lid vóór het blokkeren, want daarna verdwijnt de rij. Een blokkade geldt voor het huidige lidmaatschap. Vraag de beheerder zo nodig iemand te verwijderen en de uitnodiging te vernieuwen.
 
 - Laat ook een gewoon lid blokkeren en de blokkade opheffen. Controleer op drie toestellen dat de derde persoon de groep kan blijven gebruiken. Test ook kaart, afspraak, reacties, snelle berichten, meldingen, Watch en eerder opgeslagen gegevens na een herstart.
 - Controleer de zichtbaarheid van de eigen locatie voor een geblokkeerd lid op de server. Alleen lokaal verbergen beschermt een gedeelde positie niet. Leg de gevolgen uit voordat iemand opnieuw deelt.

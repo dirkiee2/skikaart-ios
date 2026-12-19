@@ -1,4 +1,5 @@
 // Alleen een nog niet ingediende, Nederlandse iOS-vermelding. Nooit indienen of publiceren.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 
@@ -34,7 +35,8 @@ export async function prepareDraft(appId, request, mode) {
   const prefix = 'apps/' + appId + '/';
   const version = one(await read(prefix+'appStoreVersions',{'filter[platform]':'IOS'}),
     v => v.attributes.appStoreState === 'PREPARE_FOR_SUBMISSION');
-  assert.ok(['1.0', f.version].includes(version.attributes.versionString),'Ander versienummer, geen wijzigingen');
+  const update219 = version.attributes.versionString === '2.19.0' && f.version === '2.20.0';
+  assert.ok(update219 || ['1.0', f.version].includes(version.attributes.versionString),'Ander versienummer, geen wijzigingen');
   const app = one(await read(prefix+'appInfos',{include:'primaryCategory,secondaryCategory'}),
     i => i.attributes.appStoreState === 'PREPARE_FOR_SUBMISSION' || i.attributes.state === 'PREPARE_FOR_SUBMISSION');
   const locale = i => i.attributes.locale === 'nl-NL';
@@ -55,9 +57,16 @@ export async function prepareDraft(appId, request, mode) {
     for(const [key,value] of Object.entries(attributes)) assert.ok(result.attributes[key] === value,'Controleer '+key);
     report(item.type, changed ? 'opgeslagen en gecontroleerd' : 'behouden');
   };
+  // Alleen de exacte eigen teksten van het vorige concept mogen worden bijgewerkt.
+  const previous = {
+    notes:'f57d71b6940202a498f5d8f1d5f3c36b59f2565842fb8c9a2eb4d8bff9a9848a',
+    description:'1f2d3958b2d1c12539af2db4c290a9eda798dae3dd4964f121519c704525d9a1',
+  };
   function empty(item, values) {
     return Object.fromEntries(Object.entries(values).filter(([key,value]) => {
       const current = item.attributes[key];
+      if (f.version === '2.20.0' && current && previous[key] &&
+          createHash('sha256').update(current).digest('hex') === previous[key]) return true;
       if (current?.trim() && current !== value) report('afwijkende bestaande tekst behouden', key);
       return !current?.trim();
     }));

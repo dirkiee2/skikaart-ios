@@ -1,6 +1,6 @@
-# Gegevensinventaris Skikaart 2.19.0
+# Gegevensinventaris Skikaart 2.20.0
 
-Bijgewerkt op 19 december 2026 voor iOS 2.19.0 en watchOS 26 en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/7734200/worker).
+Bijgewerkt op 19 december 2026 voor iOS 2.20.0 en watchOS 26 en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/b3993bb/worker).
 De controles hieronder gaan over het gedrag in de broncode, de automatische tests en de privacymanifesten van de ondertekende distributiebuild.
 
 ## 1. Familiegroep (server: Cloudflare Worker + Durable Object per groep)
@@ -13,6 +13,7 @@ Alleen leden met een geldig `lid-id.token` kunnen de groep lezen of schrijven. D
 | Naam (≤ 30 tekens) | `createGroup` / `joinGroup` | `members[].name` | alle leden | tot vertrek, of 30 dagen zonder activiteit | **ja** | Contactgegevens › *Naam* |
 | Groepsnaam "Skivakantie van <naam>" | `FamilyModel.createGroup` | `group.name` | alle leden | tot de maker vertrekt of de groep verdwijnt | **ja**, bij de standaardnaam verdwijnt het naamdeel | *Naam* (zit in de groepsnaam) |
 | Lid-ID en tokenhash | server bij meedoen | `members[].id`, `tokenHash` | id: alle leden (in `state`) | tot vertrek in het ledenoverzicht | **ja**, met de hieronder beschreven uitzondering | Identificatoren › *Gebruikers-ID* |
+| Blokkades | Keuze van het lid | blocked als lijst van lid-ID’s | Alleen eigen blokkades, wederzijdse afscherming op de server | Tot deblokkeren of vertrek van een van beide leden | Ja | Gebruikers-ID, app-functionaliteit |
 | Uitnodigingscode | groep aanmaken of code vernieuwen | groepscode met na vernieuwing een extra willekeurig deel | groepsleden en hun genodigden | tot vernieuwing of opheffing | bij verwijdering vernieuwd, bij vrijwillig vertrek ongewijzigd | groepsgegeven |
 | Vertrekbevestiging | server na vertrek of verwijdering | `left[]` met lid-ID, tokenhash en tijd, zonder naam | server | maximaal 100 vermeldingen, na 30 dagen bij de volgende opruimronde gewist of bij het opheffen van de groep | blijft tijdelijk voor herhaalde wisverzoeken | Identificatoren › *Gebruikers-ID* |
 | Livepositie (lon/lat afgerond op 1e-5, nauwkeurigheid, tijd) | `sendPosition` tijdens skidag-opname, alleen als *Locatie delen* aan staat | `members[].pos` | alle leden | na 12 uur niet meer getoond; de opruimtimer (elke 6 uur) wist hem binnen ± 18 uur | **ja** | Locatie › *Precieze locatie* |

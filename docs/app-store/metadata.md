@@ -64,6 +64,7 @@ FAMILIEGROEP
 • Bekijk afstanden en plan naar iemands laatst gemeten positie. Bij een afspraak zie je met een berekende route je geschatte aankomsttijd.
 • Kies per afspraak of je een melding wilt als een deelnemer een recente positie binnen 200 meter deelt. Hiervoor zijn bereik en een geopende app of lopende opname nodig.
 • Stuur een snelbericht zonder je locatie te delen. De beheerder kan uitnodigingscodes vernieuwen.
+• Meld ongewenst gedrag of blokkeer een lid. Na verversen zien jullie elkaars bijdragen en gedeelde locaties niet meer. Een blokkade geldt voor het huidige lidmaatschap.
 • Verlaat je de groep, dan wist de server je naam, positie en gedeelde inhoud. De server bewaart tijdelijk je lid-ID, de hash van je toegangstoken en het tijdstip om je vertrek te kunnen bevestigen.
 
 Je hebt geen account nodig. Skikaart bevat geen advertenties en volgt je niet voor reclamedoeleinden.
@@ -97,7 +98,7 @@ Kaartdiensten zien het IP-adres en het opgevraagde kaartgebied. Zie de inventari
 - Onbeperkte webtoegang: **Nee**. De app opent alleen eigen links en het privacybeleid in Safari.
 - Door gebruikers gemaakte inhoud en berichten: **Ja, beperkt.** De familiegroep is besloten en alleen te openen met een QR-code of groepscode. Leden zien
   elkaars naam, ontmoetingspunt, planningsitems en korte berichten bij een gedeelde plek (maximaal 160 tekens). Er is geen openbare inhoud.
-- **Richtlijn 1.2 (besloten):** elk lid kan een ander lid melden (e-mail aan support met groepscode en lid) en de beheerder kan een lid uit de groep verwijderen.
+- **Richtlijn 1.2 (besloten):** de server filtert nieuwe teksten met een woordenlijst. Elk lid kan een ander lid blokkeren of melden (e-mail aan support met groepscode en lid) en de beheerder kan een lid uit de groep verwijderen.
   Verwijderen wist ook alle bijdragen van dat lid. Een lid veeg je in *Familie › Wie is waar* naar links, of je houdt het lang ingedrukt.
   Support beoordeelt meldingen binnen 24 uur. Vermeld dit in de reviewnotities.
 
@@ -141,7 +142,7 @@ HOW TO TEST
    - Optional second device: tap "Toon QR-code" on the first phone. Scan the code on the second phone with Skikaart installed. Enter a different fictional name and tap "Doe mee".
    - Location sharing is OFF by default: "Deel mijn locatie met de familie" (Share my location) in the same screen.
    - "Groep verlaten" (Leave group) deletes the member's name, position, meeting points, plan items and messages from the server. A temporary record of the member ID, token hash and departure time allows the server to confirm repeated deletion requests. It is purged during the next cleanup after 30 days or when the group is deleted.
-   - Swipe left on another member (or long-press) to "Meld" (report by e-mail to support, reviewed within 24 hours) or, as the group administrator, "Verwijder" (removes their contributions and rotates the invitation code). The first remaining member takes over administration if the creator leaves.
+   - Swipe left on a member to report ("Meld", e-mail reviewed within 24 hours), block ("Blokkeer") or remove (admin only, invitation rotates). Blocking hides both memberships' contributions from each other after refresh. Undo under "Geblokkeerde leden". The server filters new text for abusive words and threats.
    - "Stuur snelbericht" shares a preset status for 30 minutes without sharing location. "Ik kom eraan" confirms attendance for the current meeting only.
    To share once, open an area, tap "Waar ben ik?" and then tap "Deel één keer met familie".
 5. "Vraag de berg" (Ask the mountain) in "Zoeken" runs on-device with Apple Foundation Models on Apple Intelligence devices, and falls back to on-device keyword search on other devices.

@@ -41,6 +41,8 @@ Je iPhone berekent afstanden uit locaties die al beschikbaar zijn. Met *Afstande
 
 Per afspraak kun je een lokale melding aanzetten voor groepsleden die hebben toegezegd en een recente locatie delen binnen 200 meter. De melding kan hun naam op je toegangsscherm tonen. De keuze blijft alleen in het geheugen van de app en vervalt bij een nieuwe afspraak, bij vertrek uit de groep of uiterlijk 30 minuten na de afspraak. De controle gebruikt de bestaande groepsgegevens tijdens gebruik van de app of de opname van een skidag.
 
+**Blokkeren.** Als je iemand blokkeert, bewaart de server het lid-ID van die persoon bij jouw lidmaatschap. Na verversen ontvangen jullie elkaars profiel, positie, berichten, afspraken en planning niet meer. Andere groepsleden blijven die bijdragen zien. Eerder ontvangen gegevens en meldingen kunnen op apparaten blijven staan. De server wist de blokkade bij deblokkeren, vertrek van een van beide leden of verwijdering van de groep. Na deblokkeren kunnen ook eerdere bijdragen weer zichtbaar worden. De blokkade geldt niet voor een nieuw lidmaatschap. De server controleert nieuwe teksten met een woordenlijst op beledigingen en bedreigingen. Dit filter kan fouten maken.
+
 **Wissen.** Met *Familie › Groep verlaten* wis je je naam, positie, ontmoetingspunten, planningsitems en meldingen van de server.
 Haalt de beheerder je uit de groep, dan worden je gegevens op dezelfde manier gewist.
 Om een herhaald verzoek om te vertrekken te kunnen bevestigen, bewaren we alleen je lid-ID, de hash van je toegangstoken en het tijdstip van vertrek in een apart register. Na 30 dagen worden ze bij de eerstvolgende opruimronde gewist.
