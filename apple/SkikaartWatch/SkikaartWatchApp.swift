@@ -74,7 +74,7 @@ private struct SkiDayFace: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: 6) {
                 if let day = phone.exchange.day, Calendar.current.isDateInToday(day.sent) {
                     summary(day)
                 } else {
@@ -200,10 +200,10 @@ private struct SkiDayFace: View {
         }.font(.headline).minimumScaleFactor(0.75)
         if fresh && day.recentFix(at: now) {
             ViewThatFits(in: .horizontal) {
-                HStack { liveNumbers(day) }
+                HStack(spacing: 10) { liveNumbers(day) }.fixedSize(horizontal: true, vertical: false)
                 VStack(alignment: .leading) { liveNumbers(day) }
             }
-            .font(.subheadline.monospacedDigit())
+            .font(.footnote.monospacedDigit())
         }
         if fresh {
             if let started = day.started {
@@ -256,7 +256,12 @@ private struct SkiDayFace: View {
             Text("\(speed) km/u").foregroundStyle(.cyan)
         }
         if let altitude = day.altitude {
-            Label("\(altitude) m", systemImage: "mountain.2")
+            HStack(spacing: 4) {
+                Image(systemName: "mountain.2").imageScale(.small)
+                Text("\(altitude) m").lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Hoogte \(altitude) meter")
         }
     }
 
