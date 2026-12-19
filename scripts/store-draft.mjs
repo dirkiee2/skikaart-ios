@@ -1,5 +1,5 @@
 // Alleen een nog niet ingediende, Nederlandse iOS-vermelding. Nooit indienen of publiceren.
-import { createHash } from 'node:crypto';
+import { createHash, privateDecrypt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 
@@ -43,6 +43,23 @@ export async function prepareDraft(appId, request, mode) {
   const vpath = 'appStoreVersions/'+version.id+'/';
   const loc = one(await read(vpath+'appStoreVersionLocalizations'),locale);
   const info = one(await read('appInfos/'+app.id+'/appInfoLocalizations'),locale);
+  if (mode === 'contact') {
+    assert.equal(version.attributes.versionString, f.version);
+    const review = await read(vpath+'appStoreReviewDetail');
+    const keys = ['contactFirstName','contactLastName','contactEmail','contactPhone'];
+    const dir = process.env.RUNNER_TEMP;
+    const values = JSON.parse(privateDecrypt({key: readFileSync(dir+'/one.pem'),oaepHash:'sha256'},
+      readFileSync(dir+'/reply.bin')).toString());
+    assert.ok(Array.isArray(values) && values.length===4 && values.every(v=>typeof v==='string' && v.trim()));
+    assert.ok(keys.every((k,i)=>!review.attributes[k] || review.attributes[k]===values[i]),'Ander contact aanwezig');
+    const attrs = Object.fromEntries(keys.map((k,i)=>[k,values[i]]));
+    const type = 'appStoreReviewDetails';
+    await request(type+'/'+review.id,{},'PATCH',{type,id:review.id,attributes:{...attrs,notes:f.notes}});
+    const saved = await read(vpath+'appStoreReviewDetail');
+    assert.ok(keys.every((k,i)=>saved.attributes[k]===values[i]) && saved.attributes.notes===f.notes,'Controleer contactgegevens');
+    report('Alle vier contactvelden en reviewnotities bevestigd');
+    return;
+  }
   if (mode === 'images') {
     assert.equal(version.attributes.versionString, f.version);
     const {uploadScreens} = await import('./store-images.mjs');
