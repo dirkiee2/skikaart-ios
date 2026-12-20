@@ -46,6 +46,7 @@ public final class FamilyModel {
         positionSession = UUID()
         sendTask?.cancel()
         sendTask = nil
+        positionRetry = PositionRetry()
         lastSentPos = nil
         lastDelivery = nil
         deliveryFailed = false
@@ -59,6 +60,7 @@ public final class FamilyModel {
     private let files: FileStore
     private var isSceneActive = true
     private var pollTask: Task<Void, Never>?
+    private var positionRetry = PositionRetry()
     private var lastSentPos: (ts: Double, lon: Double, lat: Double)?
     private var lastNotificationPoll: Double = 0
     private var lastNotifiedEventId: Int = 0
@@ -83,7 +85,7 @@ public final class FamilyModel {
         shareLocation = prefs?.memberId == savedCreds.memberId ? (prefs?.share ?? false) : false
         creds = savedCreds
         if let cached: FamilyState = await files.readJSON("family-state.json", as: FamilyState.self),
-           cached.group.code == savedCreds.code {
+           cached.group.code == savedCreds.code, cached.you == savedCreds.memberId {
             state = cached
             rebuildMapOverlay()
         }
@@ -148,12 +150,13 @@ public final class FamilyModel {
             guard requestID == refreshID, self.creds == creds, !isLeaving else { return }
             lastRefresh = Date()
             refreshFailed = false
+            let changed = state != fresh
             state = fresh
             notifyArrivals(in: fresh)
             errorMessage = nil
             isLoading = false
             rebuildMapOverlay()
-            try? await files.writeJSON(fresh, to: "family-state.json")
+            if changed { try? await files.writeJSON(fresh, to: "family-state.json") }
         } catch {
             guard requestID == refreshID, self.creds == creds, !isLeaving, !Task.isCancelled else { return }
             refreshFailed = true
@@ -391,7 +394,7 @@ public final class FamilyModel {
     public func handleTrackedPoint(_ point: TrackPoint) {
         guard let creds, !isLeaving else { return }
         let now = Date().timeIntervalSince1970 * 1000.0
-        if shareLocation, sendTask == nil {
+        if shareLocation, sendTask == nil, positionRetry.ready(at: .now) {
             let moved: Double
             if let last = lastSentPos {
                 moved = CLLocation(latitude: last.lat, longitude: last.lon)
@@ -401,19 +404,21 @@ public final class FamilyModel {
             }
             let elapsed = lastSentPos.map { now - $0.ts } ?? .infinity
             if lastSentPos == nil || elapsed > 60_000 || (moved > 40 && elapsed > 15_000) {
-                let acc = point.acc.map { Int($0.rounded()) }
+                let acc = point.acc.flatMap { (0...100_000).contains($0) ? Int($0.rounded()) : nil }
                 let session = positionSession
                 sendTask = Task { [weak self, client] in
                     guard !Task.isCancelled else { return }
                     do {
                         try await client.sendPosition(creds: creds, lon: point.lon, lat: point.lat, acc: acc)
                         guard let self, self.positionSession == session, self.creds == creds else { return }
+                        self.positionRetry = PositionRetry()
                         self.lastSentPos = (now, point.lon, point.lat)
                         self.lastDelivery = Date()
                         self.deliveryFailed = false
                         self.sendTask = nil
                     } catch {
                         guard let self, self.positionSession == session else { return }
+                        self.positionRetry.failed(at: .now)
                         self.deliveryFailed = true
                         self.sendTask = nil
                     }
@@ -457,11 +462,13 @@ public final class FamilyModel {
 
     private func startPolling() {
         pollTask?.cancel()
+        guard isSceneActive else { return }
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 self?.rebuildMapOverlay()
                 await self?.refresh()
-                try? await Task.sleep(for: .seconds(20))
+                let delay = self?.refreshFailed == true ? 60 : (ProcessInfo.processInfo.isLowPowerModeEnabled ? 40 : 20)
+                try? await Task.sleep(for: .seconds(delay))
             }
         }
     }
@@ -548,5 +555,20 @@ public final class FamilyModel {
             familyGeoJSON = MapSourcesSnapshot.emptyGeoJSON
         }
         activeMapMemberCount = activeCount
+    }
+}
+
+// Geen wachtrij van posities. Na herstel wordt alleen het nieuwste GPS-punt aangeboden.
+struct PositionRetry {
+    private var seconds = 5
+    private var next: ContinuousClock.Instant?
+
+    func ready(at now: ContinuousClock.Instant) -> Bool {
+        next.map { now >= $0 } ?? true
+    }
+
+    mutating func failed(at now: ContinuousClock.Instant) {
+        next = now.advanced(by: .seconds(seconds))
+        seconds = min(60, seconds * 2)
     }
 }

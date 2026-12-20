@@ -399,3 +399,30 @@ extension FamilyLeaveTests {
         #expect(!model.shareLocation)
     }
 }
+
+extension FamilyLeaveTests {
+    @Test func noPositionStormWithoutSignal() async throws {
+        let model = try await memberModel(["POST position": .failure(.notConnectedToInternet)])
+        model.setShareLocation(true)
+        let point = TrackPoint(t: Date().timeIntervalSince1970 * 1000, lon: 12, lat: 47, alt: nil, speed: nil, acc: 8)
+        for _ in 0..<50 {
+            model.handleTrackedPoint(point)
+            await model.sendTask?.value
+        }
+        #expect(FamilyStubRegistry.shared.count("POST position") == 1)
+        #expect(model.deliveryFailed)
+        model.setShareLocation(false)
+    }
+
+    @Test func retryDelayHasCeiling() {
+        var policy = PositionRetry()
+        var now = ContinuousClock.now
+        for seconds in [5, 10, 20, 40, 60, 60] {
+            #expect(policy.ready(at: now))
+            policy.failed(at: now)
+            now = now.advanced(by: .seconds(seconds))
+            #expect(!policy.ready(at: now.advanced(by: .milliseconds(-1))))
+            #expect(policy.ready(at: now))
+        }
+    }
+}

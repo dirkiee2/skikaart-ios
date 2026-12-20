@@ -28,6 +28,11 @@ public actor PlaceStore {
         self.session = session
     }
 
+    func hasVerifiedPlaces(_ id: String) async -> Bool {
+        let cached = await files.readJSON("places-v2/\(id).json", as: CachedAreaPlaces.self)
+        return cached?.verified == true
+    }
+
     public func loadPlaces(area: SkiArea, core: SkiCore) async -> [Poi] {
         await loadPlacesResult(area: area, core: core).pois
     }

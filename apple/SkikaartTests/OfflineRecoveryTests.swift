@@ -72,3 +72,32 @@ struct OfflineRecoveryTests {
         #expect(after == old)
     }
 }
+
+extension OfflineRecoveryTests {
+    @Test func checkReadsDiskEvenWhenTileIsStillInMemory() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = FileStore(rootURL: root)
+        let dem = DEMStore(files: files, session: session())
+        let box = [0.0, -0.01, 0.001, -0.009]
+        _ = await dem.preloadTiles(for: box)
+        let first = await dem.checkDisk(for: box)
+        #expect(first.total == 1 && first.failed == 0)
+        try await files.writeString("kapot", to: "dem/12-2048-2048.png")
+        let bad = await dem.checkDisk(for: box)
+        #expect(bad.failed == 1)
+        let retry = await dem.preloadTiles(for: box, requireDisk: true)
+        #expect(retry.failed == 0)
+        let final = await dem.checkDisk(for: box)
+        #expect(final.failed == 0)
+    }
+
+    @Test func oneProgressScaleAcrossMapAndData() {
+        func percent(_ phase: OfflinePhase, _ value: Int) -> Int {
+            OfflineProgressState(areaId: "test", mode: .full, phase: phase, percent: value, bytes: 0).displayedPercent
+        }
+        #expect(percent(.data, 100) == 15)
+        #expect(percent(.map, 0) == 15)
+        #expect(percent(.map, 100) == 99)
+    }
+}

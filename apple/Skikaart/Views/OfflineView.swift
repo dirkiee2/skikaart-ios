@@ -40,15 +40,6 @@ struct OfflineView: View {
                             Label(err, systemImage: "exclamationmark.triangle.fill")
                                 .font(.footnote)
                                 .foregroundStyle(SkikaartColor.warn)
-                            Button("Opnieuw proberen") {
-                                if record?.isPartial == true {
-                                    model.retryActiveAreaOfflineMissing()
-                                } else {
-                                    model.saveActiveAreaOffline()
-                                }
-                            }
-                            .buttonStyle(.glass)
-                            .tint(.primary)
                         }
                         .padding(.vertical, 4)
                     }
@@ -56,13 +47,33 @@ struct OfflineView: View {
 
                 actionsSection(area: area)
 
-                Section("Wat wordt bewaard?") {
-                    Label("Basiskaart en reliëf (zoom 10–15)", systemImage: "map")
-                    Label("Alle pistes, liften en namen", systemImage: "figure.skiing.downhill")
-                    Label("Hutten en restaurants rond pistes en liften", systemImage: "fork.knife")
-                    Label("Hoogtetegels voor profielen en routeplanner", systemImage: "mountain.2")
+                if let rec = record, activeProgress == nil {
+                    Section {
+                        component("Basiskaart en reliëf", ready: rec.complete)
+                        component("Pistes en liften", ready: rec.slopesMissing != true)
+                        component("Hutten en restaurants", ready: rec.placesOk == true)
+                        component("Hoogtetegels", ready: rec.demFailed == 0 && rec.demTotal != nil)
+                        Button {
+                            Task { await model.offline.checkSaved(area) }
+                        } label: {
+                            Label("Controleer offlinekaart", systemImage: "checkmark.magnifyingglass")
+                                .frame(minHeight: 44)
+                        }
+                        .disabled(model.offline.checking != nil || model.offline.progress != nil)
+                        .accessibilityIdentifier("offline.check")
+                    } header: {
+                        Text(model.offline.verified.contains(area.id) ? "Lokaal gecontroleerd" : "Bij laatste opslag")
+                    } footer: {
+                        Text("Controle zonder internet. We kijken of het kaartpakket aanwezig is en lezen de pistes, plekken en hoogtetegels op je iPhone.")
+                    }
+                } else if record == nil {
+                    Section("In de download") {
+                        Label("Basiskaart en reliëf (zoom 10–15)", systemImage: "map")
+                        Label("Pistes en liften", systemImage: "figure.skiing.downhill")
+                        Label("Hutten en restaurants", systemImage: "fork.knife")
+                        Label("Hoogtes voor profielen en routes", systemImage: "mountain.2")
+                    }.font(.subheadline)
                 }
-                .font(.subheadline)
                 Section("Voor vertrek") {
                     Text("Test de kaart in vliegtuigstand. Open een piste, bekijk het hoogteprofiel en zoek je ontmoetingspunt.")
                     Text("Voor nieuwe familieposities, weer en 3D heb je internet nodig. In grote gebieden bewaren we de plekken rond de pistes in het midden. Verder weg kunnen plekken ontbreken.")
@@ -85,6 +96,17 @@ struct OfflineView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
+    private func component(_ name: String, ready: Bool) -> some View {
+        Label {
+            Text(name)
+        } icon: {
+            Image(systemName: ready ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .foregroundStyle(ready ? SkikaartColor.ok : SkikaartColor.warn)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(ready ? "Bewaard" : "Controleer of vul aan")
+    }
+
     private func statusSection(area: SkiArea) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 12) {
@@ -92,6 +114,7 @@ struct OfflineView: View {
                     statusIcon
                     VStack(alignment: .leading, spacing: 2) {
                         Text(statusTitle(area: area))
+                            .monospacedDigit()
                             .font(.headline)
                         Text(statusSubtitle(area: area))
                             .font(.subheadline)
@@ -110,7 +133,7 @@ struct OfflineView: View {
 
     @ViewBuilder
     private var statusIcon: some View {
-        if activeProgress != nil {
+        if activeProgress != nil || model.offline.checking == area?.id {
             ProgressView()
                 .frame(width: 32, height: 32)
         } else if record?.isFull == true {
@@ -132,13 +155,14 @@ struct OfflineView: View {
     }
 
     private func statusTitle(area: SkiArea) -> String {
+        if model.offline.checking == area.id { return "Bestanden controleren…" }
         if let prog = activeProgress {
             if prog.mode == .missing {
-                return "Ontbrekende gegevens ophalen… \(prog.percent)%"
+                return "Ontbrekende gegevens ophalen… \(prog.displayedPercent)%"
             }
             return prog.phase == .data
-                ? "Pistes en hoogtes… \(prog.percent)%"
-                : "Kaart downloaden… \(prog.percent)%"
+                ? "Pistes en hoogtes… \(prog.displayedPercent)%"
+                : "Kaart downloaden… \(prog.displayedPercent)%"
         }
         if record?.isFull == true { return "Offline bewaard" }
         if record?.isPartial == true { return "Gedeeltelijk offline bewaard" }
@@ -157,7 +181,7 @@ struct OfflineView: View {
             return "Op \(date) · \(formatMB(rec.bytes)) · kaart, pistes, plekken en hoogtes"
         }
         if let rec = record, rec.isPartial {
-            return "Kaart en pistes zijn bewaard. Nog aan te vullen zijn de \(rec.issues.joined(separator: " en "))."
+            return "Nog aan te vullen zijn de \(rec.issues.joined(separator: " en "))."
         }
         let est = OfflineStore.estimateMB(for: area)
         return "Voor op de berg zonder bereik · ongeveer \(est) MB (aanrader op wifi)."
@@ -165,7 +189,9 @@ struct OfflineView: View {
 
     private func actionsSection(area: SkiArea) -> some View {
         Section {
-            if activeProgress != nil {
+            if model.offline.checking != nil {
+                Text("De lokale controle loopt…")
+            } else if activeProgress != nil {
                 Text("Bezig met bewaren…")
                     .foregroundStyle(.secondary)
             } else if let other = model.offline.progress {

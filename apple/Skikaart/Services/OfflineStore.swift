@@ -21,6 +21,8 @@ public struct OfflineProgressState: Sendable, Equatable {
     public let percent: Int
     public let bytes: Int64
 
+    public var displayedPercent: Int { min(99, Int((overallFraction * 100).rounded())) }
+
     public var overallFraction: Double {
         if mode == .missing {
             return min(1.0, max(0.0, Double(percent) / 100.0))
@@ -53,6 +55,8 @@ public final class OfflineStore: NSObject {
 
     private let files: FileStore
     private var isRemoving = false
+    private(set) var checking: String?
+    private(set) var verified: Set<String> = []
     private var activePackId: String?
     private var watchdog: Task<Void, Never>?
     private var lastProgress = ContinuousClock.now
@@ -77,7 +81,7 @@ public final class OfflineStore: NSObject {
     }
 
     public func loadRecords() async {
-        guard progress == nil, !isRemoving else { return }
+        guard progress == nil, checking == nil, !isRemoving else { return }
         isRemoving = true
         defer { isRemoving = false }
         guard let saved = await files.readJSON(Self.recordsPath, as: [String: OfflineRecord].self),
@@ -145,10 +149,11 @@ public final class OfflineStore: NSObject {
         placeStore: PlaceStore,
         demStore: DEMStore
     ) async {
-        guard progress == nil, !isRemoving else {
+        guard progress == nil, checking == nil, !isRemoving else {
             errorByArea[area.id] = "Er loopt al een andere bewerking. Probeer het daarna opnieuw."
             return
         }
+        verified.remove(area.id)
         errorByArea[area.id] = nil
         let existing = records[area.id]
         progress = OfflineProgressState(areaId: area.id, mode: .full, phase: .data, percent: 0, bytes: 0)
@@ -174,7 +179,7 @@ public final class OfflineStore: NSObject {
 
             let padded = Self.paddedBounds(for: area)
             let areaId = area.id
-            let (demTotal, demFailed) = await demStore.preloadTiles(for: padded, maxConcurrent: 6) { done, total in
+            let (demTotal, demFailed) = await demStore.preloadTiles(for: padded, maxConcurrent: 6, requireDisk: true) { done, total in
                 let pct = Int((Double(done) / Double(max(1, total)) * 100.0).rounded())
                 Task { @MainActor [weak self] in
                     guard let self, self.progress?.areaId == areaId, self.progress?.phase == .data else { return }
@@ -238,7 +243,7 @@ public final class OfflineStore: NSObject {
         placeStore: PlaceStore,
         demStore: DEMStore
     ) async {
-        guard progress == nil, !isRemoving else {
+        guard progress == nil, checking == nil, !isRemoving else {
             errorByArea[area.id] = "Er loopt al een andere bewerking. Probeer het daarna opnieuw."
             return
         }
@@ -247,6 +252,7 @@ public final class OfflineStore: NSObject {
             return
         }
 
+        verified.remove(area.id)
         errorByArea[area.id] = nil
         progress = OfflineProgressState(areaId: area.id, mode: .missing, phase: .data, percent: 0, bytes: 0)
 
@@ -260,7 +266,7 @@ public final class OfflineStore: NSObject {
             if demFailed > 0 || existing.demTotal == nil {
                 let padded = Self.paddedBounds(for: area)
                 let areaId = area.id
-                let res = await demStore.preloadTiles(for: padded, maxConcurrent: 6) { done, total in
+                let res = await demStore.preloadTiles(for: padded, maxConcurrent: 6, requireDisk: true) { done, total in
                     let pct = Int((Double(done) / Double(max(1, total)) * 100.0).rounded())
                     Task { @MainActor [weak self] in
                         guard let self, self.progress?.areaId == areaId, self.progress?.phase == .data else { return }
@@ -293,8 +299,44 @@ public final class OfflineStore: NSObject {
         }
     }
 
+    // Alleen lokale opslag lezen. Geen kaarttegels verversen of ontbrekende bestanden ophalen.
+    func checkSaved(_ area: SkiArea) async {
+        let id = area.id
+        guard progress == nil, checking == nil, !isRemoving, let rec = records[id] else { return }
+        checking = id
+        defer { checking = nil }
+        verified.remove(id)
+        guard let packs = MLNOfflineStorage.shared.packs else {
+            errorByArea[id] = "De kaartlijst wordt geladen. Controleer straks opnieuw."
+            return
+        }
+        guard packs.contains(where: { pack in
+            guard pack.state != .invalid else { return false }
+            return (try? JSONDecoder().decode(PackContextPayload.self, from: pack.context))?.packId == rec.packId
+        }) else {
+            errorByArea[id] = "Het kaartpakket ontbreekt. Download de kaart opnieuw."
+            records.removeValue(forKey: id)
+            try? await files.writeJSON(records, to: Self.recordsPath)
+            return
+        }
+        let slopes = try? await AreaStore(files: files).loadAreaData(areaId: id, localOnly: true)
+        let places = await PlaceStore(files: files).hasVerifiedPlaces(id)
+        let tiles = await DEMStore(files: files).checkDisk(for: Self.paddedBounds(for: area))
+        let result = OfflineRecord(areaId: id, name: rec.name, packId: rec.packId, savedAt: rec.savedAt,
+            bytes: rec.bytes, complete: true, placesOk: places, demTotal: tiles.total, demFailed: tiles.failed,
+            pendingPackId: nil, slopesMissing: slopes == nil)
+        do {
+            try await persistRecord(result)
+            verified.insert(id)
+            errorByArea[id] = nil
+        } catch {
+            records[id] = result
+            errorByArea[id] = "Controle uitgevoerd, maar het resultaat kon niet worden bewaard."
+        }
+    }
+
     public func removeArea(_ areaId: String) async {
-        guard progress == nil, !isRemoving else {
+        guard progress == nil, checking == nil, !isRemoving else {
             errorByArea[areaId] = "Wacht tot de lopende bewerking klaar is."
             return
         }
@@ -317,6 +359,7 @@ public final class OfflineStore: NSObject {
             }
         }
         records = next
+        verified.remove(areaId)
         errorByArea.removeValue(forKey: areaId)
     }
 
@@ -466,6 +509,6 @@ private extension OfflineRecord {
     func withPendingPack(_ pending: String?) -> OfflineRecord {
         OfflineRecord(areaId: areaId, name: name, packId: packId, savedAt: savedAt, bytes: bytes,
                       complete: complete, placesOk: placesOk, demTotal: demTotal, demFailed: demFailed,
-                      pendingPackId: pending)
+                      pendingPackId: pending, slopesMissing: slopesMissing)
     }
 }

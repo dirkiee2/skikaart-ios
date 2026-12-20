@@ -42,6 +42,7 @@ public final class DEMStore: Sendable {
     public func preloadTiles(
         for bbox: [Double],
         maxConcurrent: Int = 6,
+        requireDisk: Bool = false,
         onProgress: (@Sendable (Int, Int) -> Void)? = nil
     ) async -> (total: Int, failed: Int) {
         let coords = Self.tileCoords(for: bbox, zoom: Self.zoom)
@@ -67,7 +68,7 @@ public final class DEMStore: Sendable {
                 }
                 active += 1
                 group.addTask {
-                    await self.ensureTileLoaded(x: x, y: y)
+                    await self.ensureTileLoaded(x: x, y: y, requireDisk: requireDisk)
                 }
             }
             for await ok in group {
@@ -95,10 +96,23 @@ public final class DEMStore: Sendable {
 
     // MARK: - Interne decodering & interpolatie
 
-    private func ensureTileLoaded(x: Int, y: Int) async -> Bool {
+    func checkDisk(for bbox: [Double]) async -> (total: Int, failed: Int) {
+        let coords = Self.tileCoords(for: bbox)
+        var failed = 0
+        for (x,y) in coords {
+            guard let data = await files.readData("dem/\(Self.zoom)-\(x)-\(y).png"),
+                  Self.decodeTerrariumPNG(data) != nil else {
+                failed += 1
+                continue
+            }
+        }
+        return (coords.count, failed)
+    }
+
+    private func ensureTileLoaded(x: Int, y: Int, requireDisk: Bool = false) async -> Bool {
         let key = "\(Self.zoom)-\(x)-\(y)"
         let alreadyCached = cache.withLock { $0[key] != nil }
-        if alreadyCached { return true }
+        if alreadyCached && !requireDisk { return true }
 
         let relPath = "dem/\(key).png"
         if let pngData = await files.readData(relPath), let heights = Self.decodeTerrariumPNG(pngData) {

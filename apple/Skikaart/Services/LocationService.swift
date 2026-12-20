@@ -14,13 +14,14 @@ public final class LocationService: NSObject {
     }
 
     nonisolated static func usable(_ fix: CLLocation) -> Bool {
-        fix.horizontalAccuracy >= 0 && fix.horizontalAccuracy <= 100 && abs(fix.timestamp.timeIntervalSinceNow) < 30
+        CLLocationCoordinate2DIsValid(fix.coordinate) && (0...100).contains(fix.horizontalAccuracy) && (-5..<30).contains(-fix.timestamp.timeIntervalSinceNow)
     }
     public var showsUserLocation: Bool {
         authorizationStatus == .authorizedWhenInUse || authorizationStatus == .authorizedAlways
     }
 
     private let manager = CLLocationManager()
+    private var timeout: Task<Void, Never>?
     private var pendingContinuation: CheckedContinuation<CLLocationCoordinate2D?, Never>?
 
     public override init() {
@@ -41,8 +42,13 @@ public final class LocationService: NSObject {
             return loc.coordinate
         }
         return await withCheckedContinuation { continuation in
-            if let old = pendingContinuation {
-                old.resume(returning: nil)
+            timeout?.cancel()
+            pendingContinuation?.resume(returning: nil)
+            timeout = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(12)) } catch { return }
+                guard !Task.isCancelled else { return }
+                self?.manager.stopUpdatingLocation()
+                self?.finishPending(with: nil)
             }
             pendingContinuation = continuation
             if status == .notDetermined {
@@ -54,6 +60,8 @@ public final class LocationService: NSObject {
     }
 
     private func finishPending(with fix: CLLocation?) {
+        timeout?.cancel()
+        timeout = nil
         lastFix = fix
         if let cont = pendingContinuation {
             pendingContinuation = nil

@@ -307,9 +307,12 @@ public struct OfflineRecord: Codable, Sendable, Equatable, Identifiable {
     public let demFailed: Int?
     public let pendingPackId: String?
 
+    public var slopesMissing: Bool? = nil
+
     public var issues: [String] {
         guard complete else { return [] }
         var out: [String] = []
+        if slopesMissing == true { out.append("pistes en liften") }
         if placesOk == false {
             out.append("plekken")
         }

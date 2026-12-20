@@ -111,3 +111,10 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 2. Controleer met een derde lid dat de rest van de groep blijft werken. Test zonder echte privégegevens. Eerder ontvangen gegevens kunnen op andere apparaten blijven staan.
 3. Heropen de app. Controleer Geblokkeerde leden. Zet live delen zo nodig uit en deblokkeer. Eerdere gedeelde locaties kunnen weer zichtbaar worden. Een wederzijdse blokkade blijft werken totdat beiden deblokkeren.
 4. Test zonder internet. Een mislukte blokkade moet een fout geven. Meld ongewenst gedrag zo nodig vóór het blokkeren. Verstuur geen testmelding.
+
+## 2.21.0 · Offlinecontrole en minder netwerkverkeer
+
+1. Download Zillertal Arena op wifi. Controleer of de voortgang van gegevens naar kaart doorloopt en wacht op de bevestiging. Open het offlinescherm en kies ‘Controleer offlinekaart’.
+2. Sluit de app, zet vliegtuigstand aan en open het gebied opnieuw. Herhaal de controle. Bekijk piste 85 en het hoogteprofiel. Ontbreekt iets, kies op wifi ‘Vul ontbrekende delen aan’.
+3. Maak buiten een korte opname met de iPhone vergrendeld. Zet vliegtuigstand even aan en weer uit. Controleer het spoor na stoppen. Bij live delen kan het na herstel tot een minuut duren voordat een nieuw punt wordt verstuurd.
+4. Probeer de terugroute zonder GPS-bereik en kies handmatig een startpunt. Controleer bij grote tekst of de onderdelen van de offlinekaart leesbaar zijn.
