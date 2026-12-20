@@ -22,20 +22,20 @@ export async function inspectStore(appId, get) {
   report('Prijsregeling', pricing?.id ? 'aanwezig' : 'niet bevestigd', '· beschikbaarheidsinstellingen', markets?.id ? 'aanwezig' : 'niet bevestigd');
   if (pricing?.id) {
     const today = new Date().toISOString().slice(0,10);
-    for (const kind of ['manualPrices','automaticPrices']) {
+    for (const [region,kind] of [['NLD','manualPrices'],['BEL','automaticPrices']]) {
       try {
         const {data, included} = await get('appPriceSchedules/'+encodeURIComponent(pricing.id)+'/'+kind, {
-          'filter[territory]':'NLD', include:'appPricePoint', limit:200,
+          'filter[territory]':region, include:'appPricePoint', limit:200,
         });
         const price = data.find(({attributes: p}) => (!p.startDate || p.startDate <= today) && (!p.endDate || p.endDate > today));
         const id = price?.relationships?.appPricePoint?.data?.id;
         const amount = included?.find(p=>p.type==='appPricePoints' && p.id===id)?.attributes?.customerPrice;
         if (typeof amount === 'string' && amount.trim() && Number.isFinite(Number(amount))) {
-          report('Prijs NL', Number(amount) === 0 ? 'gratis' : 'betaald');
-          break;
+          report('Prijs',region, Number(amount) === 0 ? 'gratis' : 'betaald');
+          continue;
         }
       } catch (error) {
-        report('Prijs NL', kind, 'niet gecontroleerd', error.message.match(/HTTP \d{3}/)?.[0] ?? '');
+        report('Prijs',region, kind, 'niet gecontroleerd', error.message.match(/HTTP \d{3}/)?.[0] ?? '');
       }
     }
   }
@@ -69,7 +69,11 @@ export async function inspectStore(appId, get) {
       });
       if (sets?.length === 0) report(loc.locale, 'geen schermafbeeldingen');
       for (const set of sets ?? []) {
-        report(loc.locale, set.attributes.screenshotDisplayType, 'schermafbeeldingen',
+        const images = await rows('appScreenshotSets/'+set.id+'/appScreenshots', {
+          'fields[appScreenshots]':'assetDeliveryState',limit:20,
+        });
+        report(loc.locale, set.attributes.screenshotDisplayType,'verwerkt',
+               images?.filter(i=>i.attributes.assetDeliveryState?.state==='COMPLETE').length ?? 'onbekend','van',
                set.relationships?.appScreenshots?.data?.length ?? 'onbekend');
       }
     }

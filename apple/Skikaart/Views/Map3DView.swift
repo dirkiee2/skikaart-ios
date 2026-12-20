@@ -74,7 +74,7 @@ struct Map3DView: View {
                 }
             }
         }
-        .task {
+        .task(id: reloadTrigger) {
             guard html == nil else { return }
             let images = Map3DPage.imageDataURLs(dark: presentation.isDark)
             let presentation = presentation
@@ -225,7 +225,7 @@ enum Map3DPage {
       });
     }
     function start() {
-      if (!window.maplibregl) { post("error", "Kon de 3D-kaart niet laden. 3D werkt alleen met internet."); return; }
+      if (!window.maplibregl) { reported = true; post("error", "Kon de 3D-kaart niet laden. 3D werkt alleen met internet."); return; }
       preloadImages().then(function (loaded) {
         var style = JSON.parse(document.getElementById("style").textContent);
         var map = new maplibregl.Map({
@@ -247,7 +247,7 @@ enum Map3DPage {
         map.on("styleimagemissing", function (e) { addImage(e.id); });
         map.on("style.load", function () { Object.keys(loaded).forEach(addImage); });
         map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
-        var reported = false;
+
         map.on("load", function () {
           reported = true;
           post("loaded", "");
@@ -255,9 +255,20 @@ enum Map3DPage {
           if (attrib) attrib.classList.remove("maplibregl-compact-show");
         });
         map.on("error", function (e) { post("log", (e && e.error && e.error.message) || "kaartfout"); });
-        setTimeout(function () { if (!reported) { reported = true; post("loaded", ""); } }, 15000);
+      }).catch(function () {
+        if (!reported) {
+          reported = true;
+          post("error", "3D kon niet starten. Probeer opnieuw of open de gewone kaart.");
+        }
       });
     }
+    var reported = false;
+    setTimeout(function () {
+      if (!reported) {
+        reported = true;
+        post("error", "Het laden duurt te lang. Controleer je verbinding of gebruik de gedownloade 2D-kaart.");
+      }
+    }, 15000);
     start();
     </script>
     </body>
