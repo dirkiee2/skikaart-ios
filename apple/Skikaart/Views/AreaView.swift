@@ -481,6 +481,7 @@ struct AreaView: View {
                                 LiftListRow(lift: lift)
                             }
                             .tint(.primary)
+                            .accessibilityIdentifier("area.lift.\(lift.id)")
                         }
                     }
                 }
@@ -505,6 +506,7 @@ struct AreaView: View {
                                 PoiListRow(poi: poi)
                             }
                             .tint(.primary)
+                            .accessibilityIdentifier("area.place.\(poi.id)")
                         }
                     }
                 }

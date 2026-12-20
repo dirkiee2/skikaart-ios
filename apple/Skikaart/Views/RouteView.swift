@@ -347,6 +347,7 @@ struct RouteView: View {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(totalMinutes) min")
+                            .accessibilityIdentifier("route.totalMinutes")
                             .font(.title2.bold())
                             .monospacedDigit()
                         Text("\(liftCount) \(liftCount == 1 ? "lift" : "liften") · \(formatDist(skiMeters)) skiën")

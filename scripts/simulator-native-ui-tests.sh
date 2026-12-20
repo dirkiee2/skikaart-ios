@@ -64,7 +64,10 @@ TEST_ARGS=(
   -resultBundlePath "$RESULT_BUNDLE"
 )
 if [ -n "$FILTER" ]; then
-  TEST_ARGS+=("-only-testing:$FILTER")
+  IFS=',' read -ra FILTERS <<< "$FILTER"
+  for test_id in "${FILTERS[@]}"; do
+    TEST_ARGS+=("-only-testing:$test_id")
+  done
 fi
 
 LOG_START="$(date '+%Y-%m-%d %H:%M:%S')"
