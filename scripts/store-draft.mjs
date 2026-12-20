@@ -18,7 +18,7 @@ export function fields() {
   const privacyPolicyUrl = row('Privacybeleid-URL');
   assert.equal(supportUrl, 'https://ski-app.skikaart.workers.dev/support');
   assert.equal(privacyPolicyUrl, 'https://ski-app.skikaart.workers.dev/privacy');
-  return {version, copyright:row('Copyright'), info:{subtitle, privacyPolicyUrl},
+  return {version, name:row('Naam'), copyright:row('Copyright'), info:{subtitle, privacyPolicyUrl},
     listing:{promotionalText,description,keywords,supportUrl}, notes};
 }
 

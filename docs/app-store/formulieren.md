@@ -2,7 +2,7 @@
 
 ## App-privacy
 
-Open [App Store Connect](https://appstoreconnect.apple.com/apps) → Skikaart → App-privacy → Aan de slag of Wijzig. Kies **Ja, we verzamelen gegevens**. Reken ook optionele functies en dienstverleners mee. De antwoorden hieronder zijn een voorbereid concept. Apple neemt de antwoorden uit een privacymanifest niet automatisch over in de winkel.
+Open [App Store Connect](https://appstoreconnect.apple.com/apps) → Skikaart NL → App-privacy → Aan de slag of Wijzig. Kies **Ja, we verzamelen gegevens**. Reken ook optionele functies en dienstverleners mee. De antwoorden hieronder zijn een voorbereid concept. Apple neemt de antwoorden uit een privacymanifest niet automatisch over in de winkel.
 
 Kies voor **iedere rij** uitsluitend *App-functionaliteit* (App Functionality), **gekoppeld aan de identiteit van de gebruiker** (Yes) en **gebruikt voor tracking** (No). Laat advertentiedoeleinden, analyses, personalisatie en andere doeleinden uit.
 
@@ -41,9 +41,9 @@ Laat de overige typen uit voor de beschreven configuratie. De iPhone bewaart ski
 ## Al in het concept
 
 - **Prijs en beschikbaarheid.** Gratis voor Nederlandse en Belgische App Store-accounts. Nieuwe regio’s staan uit. Een Nederlands of Belgisch account kan de app in Oostenrijk gebruiken. Een Oostenrijks winkelaccount kan hem daar niet downloaden.
-- **App-informatie.** Skikaart, Nederlands, Navigatie en Sport. Nederlandse beschrijving, trefwoorden, subtitel, promotietekst, copyright, [support](https://ski-app.skikaart.workers.dev/support) en privacy. Geen marketing-URL nodig. Acht iPhone- en twee Watch-beelden zijn verwerkt.
+- **App-informatie.** De winkelnaam is Skikaart NL. Op de iPhone heet de app Skikaart. Nederlands, Navigatie en Sport. Nederlandse beschrijving, trefwoorden, subtitel, promotietekst, copyright, [support](https://ski-app.skikaart.workers.dev/support) en privacy. Geen marketing-URL nodig. Acht iPhone- en twee Watch-beelden zijn verwerkt.
 - **App Review.** Contact en Engelstalige instructies zijn aanwezig. Geen login, demoaccount of bijlage vereist voor de beschreven test. Blijf bereikbaar en behandel meldingen binnen de toegezegde 24 uur.
-- **Leeftijd.** Ja voor berichten en locatie delen. Geen brede verspreiding van gebruikersinhoud volgens de [leeftijdsdefinitie](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/). Geen openbare feed. Voor privéberichten blijven moderatie, melden en blokkeren relevant. Geen trainingsadvies of medische behandeling. Overige toepasselijke inhoudsvragen nee of geen. Geen Kids-categorie of handmatige leeftijdsverhoging voorgesteld. Apple berekent de leeftijd.
+- **Leeftijd.** Ja voor berichten en locatie delen. Geen brede verspreiding van gebruikersinhoud volgens de [leeftijdsdefinitie](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/). Geen openbare feed. Voor privéberichten blijven moderatie, melden en blokkeren relevant. Geen trainingsadvies of medische behandeling. Overige toepasselijke inhoudsvragen nee of geen. Geen Kids-categorie of handmatige leeftijdsverhoging voorgesteld. Apple geeft voor het huidige concept 4+ aan.
 - **Export.** De app verklaart ITSAppUsesNonExemptEncryption = false. Bij de vraag naar niet-vrijgestelde encryptie is het antwoord nee. HTTP-verkeer naar externe diensten gebruikt HTTPS via het systeem. Bij een vraag naar eigen of aanvullend geïmplementeerde encryptie-algoritmen past *None of the algorithms mentioned above* zolang alleen systeemencryptie wordt gebruikt.
 - **Vrijgave.** Handmatig. Selecteer na de toestelproef de definitieve verwerkte build en beoordeel Apple-waarschuwingen. Toevoegen aan beoordeling, indienen en na goedkeuring uitbrengen zijn afzonderlijke stappen.
 

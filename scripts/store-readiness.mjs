@@ -108,8 +108,7 @@ export async function inspectStore(appId, get) {
       'fields[appInfoLocalizations]': 'locale,name,subtitle,privacyPolicyUrl',
     });
     for (const {attributes: loc} of locales ?? []) {
-      if (loc.locale==='nl-NL' && /skikaart/i.test(loc.name) && /^[^@0-9\r\n]{1,30}$/.test(loc.name)) report('Winkelnaam',loc.name);
-      if (loc.locale==='nl-NL') compare(loc,{name:'Skikaart',...expected.info});
+      if (loc.locale==='nl-NL') compare(loc,{name:expected.name,...expected.info});
       report(loc.locale, check(loc, ['name','subtitle','privacyPolicyUrl']));
     }
   }

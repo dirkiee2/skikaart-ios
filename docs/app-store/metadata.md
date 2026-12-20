@@ -7,7 +7,7 @@ Controleer de contactgegevens, privacyverklaring en leeftijdsclassificatie vóó
 
 | Veld | Waarde |
 |---|---|
-| Naam | Skikaart |
+| Naam | Skikaart NL |
 | Ondertitel | Pistekaart, route & skidag |
 | Primaire categorie | Navigatie |
 | Secundaire categorie | Sport |
