@@ -117,19 +117,22 @@ public actor PlaceStore {
         guard !missing.isEmpty else { return (result, complete) }
         guard let template = await resolveVectorTemplate() else { return (result, false) }
 
-        await withTaskGroup(of: (String, [Poi]?).self) { group in
+        await withTaskGroup(of: (String, [Poi]?, Int).self) { group in
             var active = 0
+            var bytes = 0
             for tile in missing {
                 let (z, x, y) = (tile[0], tile[1], tile[2])
                 let key = "\(z)/\(x)/\(y)"
-                if active >= 8 {
-                    if let (doneKey, batch) = await group.next() {
+                if active >= 4 {
+                    if let (doneKey, batch, size) = await group.next() {
+                        bytes += size
                         if let batch {
                             tileCache[doneKey] = batch
                             result.append(contentsOf: batch)
                         } else { complete = false }
                     }
                     active -= 1
+                    if bytes >= 9_000_000 { complete = false; break }
                 }
                 active += 1
                 group.addTask { [session] in
@@ -137,18 +140,19 @@ public actor PlaceStore {
                         .replacingOccurrences(of: "{z}", with: "\(z)")
                         .replacingOccurrences(of: "{x}", with: "\(x)")
                         .replacingOccurrences(of: "{y}", with: "\(y)")
-                    guard let url = URL(string: urlStr) else { return (key, nil) }
+                    guard let url = URL(string: urlStr) else { return (key, nil, 0) }
                     var req = URLRequest(url: url)
+                    req.setValue("Skikaart/2.22 (nl.skikaart.app)", forHTTPHeaderField: "User-Agent")
                     req.timeoutInterval = 12
                     guard let (data, resp) = try? await session.data(for: req),
                           let http = resp as? HTTPURLResponse,
                           http.statusCode == 200, !data.isEmpty,
-                          http.mimeType != "text/html" else { return (key, nil) }
+                          http.mimeType != "text/html" else { return (key, nil, 0) }
                     let parsed = try? await core.poisFromTile(data: data, z: z, x: x, y: y)
-                    return (key, parsed)
+                    return (key, parsed, data.count)
                 }
             }
-            for await (doneKey, batch) in group {
+            for await (doneKey, batch, _) in group {
                 if let batch {
                     tileCache[doneKey] = batch
                     result.append(contentsOf: batch)
@@ -175,6 +179,7 @@ public actor PlaceStore {
         if let vectorTemplate { return vectorTemplate }
         guard let url = URL(string: "https://tiles.openfreemap.org/planet") else { return nil }
         var req = URLRequest(url: url)
+        req.setValue("Skikaart/2.22 (nl.skikaart.app)", forHTTPHeaderField: "User-Agent")
         req.timeoutInterval = 10
         guard let (data, _) = try? await session.data(for: req),
               let json = try? JSONDecoder().decode(TileJSONResponse.self, from: data),

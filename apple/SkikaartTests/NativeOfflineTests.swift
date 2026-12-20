@@ -12,6 +12,16 @@ private actor TileRequests {
 struct NativeOfflineTests {
     private final class ResourceBundle: NSObject {}
 
+    @MainActor @Test func downloadBudget() {
+        let arena = [11.83345, 47.097545, 12.21175, 47.354555]
+        #expect(OfflineStore.downloadZoom(for: arena) == 15)
+        for z in 10...14 {
+            #expect(DEMStore.tileCount(for: arena, zoom: z) == DEMStore.tileCoords(for: arena, zoom: z).count)
+        }
+        #expect(OfflineStore.downloadZoom(for: [11, 47, 12, 48]) < 14)
+        #expect(OfflineStore.downloadZoom(for: [-170, -60, 170, 60]) < 10)
+    }
+
     @MainActor @Test func downloadReopenAndDetectLostMap() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

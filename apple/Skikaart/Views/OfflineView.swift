@@ -68,7 +68,7 @@ struct OfflineView: View {
                     }
                 } else if record == nil {
                     Section("In de download") {
-                        Label("Basiskaart en reliëf (zoom 10–15)", systemImage: "map")
+                        Label("Basiskaart en reliëf (zoom 10–\(OfflineStore.downloadZoom(for: OfflineStore.paddedBounds(for: area))))", systemImage: "map")
                         Label("Pistes en liften", systemImage: "figure.skiing.downhill")
                         Label("Hutten en restaurants", systemImage: "fork.knife")
                         Label("Hoogtes voor profielen en routes", systemImage: "mountain.2")

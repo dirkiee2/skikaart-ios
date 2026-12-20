@@ -20,6 +20,13 @@ public final class DEMStore: Sendable {
     }
 
     /// Berekent de zoom-12 tegelcoördinaten voor een `[w, s, e, n]` bounding box.
+    static func tileCount(for bbox: [Double], zoom: Int) -> Int {
+        guard bbox.count == 4 else { return 0 }
+        let a = lonLatToTile(lon: bbox[0], lat: bbox[3], zoom: zoom)
+        let b = lonLatToTile(lon: bbox[2], lat: bbox[1], zoom: zoom)
+        return (abs(b.0 - a.0) + 1) * (abs(b.1 - a.1) + 1)
+    }
+
     public static func tileCoords(for bbox: [Double], zoom: Int = DEMStore.zoom) -> [(x: Int, y: Int)] {
         guard bbox.count == 4 else { return [] }
         let (txMin, tyMin) = lonLatToTile(lon: bbox[0], lat: bbox[3], zoom: zoom)

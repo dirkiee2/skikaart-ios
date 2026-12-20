@@ -131,14 +131,24 @@ public final class OfflineStore: NSObject {
         return [w - px, s - py, e + px, n + py]
     }
 
-    /// Ruwe grootteschatting in MB (vectortegels ±25 kB, reliëf ±60 kB per tegel).
+    // OpenFreeMap levert vectoren t/m z14. MapLibre vergroot deze bij z15.
+    // Ruimte voor reliëf, lettertypes, plekken en lopende aanvragen.
+    static func downloadZoom(for bounds: [Double]) -> Int {
+        var tiles = 0
+        for z in Int(minZoom)...14 {
+            tiles += DEMStore.tileCount(for: bounds, zoom: z)
+            if tiles > 520 { return z - 1 }
+        }
+        return Int(maxZoom)
+    }
+
     public static func estimateMB(for area: SkiArea) -> Int {
         let bbox = paddedBounds(for: area)
-        var tiles = 0
-        for z in Int(minZoom)...Int(maxZoom) {
-            tiles += DEMStore.tileCoords(for: bbox, zoom: z).count
+        var kb = 0
+        for z in Int(minZoom)...max(Int(minZoom), min(14, downloadZoom(for: bbox))) {
+            kb += DEMStore.tileCount(for: bbox, zoom: z) * (z <= 13 ? 85 : 25)
         }
-        return max(5, Int((Double(tiles) * 85.0 / 1024.0).rounded()))
+        return max(5, Int((Double(kb) / 1000).rounded()))
     }
 
     /// Bewaart kaart, pistes, plekken en hoogtetegels voor een skigebied.
@@ -367,6 +377,11 @@ public final class OfflineStore: NSObject {
 
     func downloadMapPack(area: SkiArea, bounds: [Double], packId: String, style: String,
                          stallTimeout: Duration = .seconds(90)) async throws -> Int64 {
+        let zoom = Self.downloadZoom(for: bounds)
+        guard zoom >= Int(Self.minZoom) else {
+            throw NSError(domain: "OfflineStore", code: -4,
+                          userInfo: [NSLocalizedDescriptionKey: "Kies een kleiner gebied voor de offlinekaart."])
+        }
         try await files.writeString(style, to: "style-offline-base.json")
         let styleURL = await files.url(for: "style-offline-base.json")
 
@@ -378,7 +393,7 @@ public final class OfflineStore: NSObject {
             styleURL: styleURL,
             bounds: coordBounds,
             fromZoomLevel: Self.minZoom,
-            toZoomLevel: Self.maxZoom
+            toZoomLevel: Double(zoom)
         )
         let contextData = try JSONEncoder().encode(PackContextPayload(packId: packId, areaId: area.id, name: area.n))
 
@@ -472,6 +487,13 @@ public final class OfflineStore: NSObject {
 
         Task { @MainActor [weak self] in
             guard let self, self.activePackId == packId else { return }
+            if bytes >= 36_000_000 || completed >= 2_500 {
+                self.finishActivePack(with: .failure(NSError(
+                    domain: "OfflineStore", code: -5,
+                    userInfo: [NSLocalizedDescriptionKey: "Deze kaart is te groot voor offlinegebruik. Kies een kleiner gebied."]
+                )))
+                return
+            }
             if UInt64(completed) > self.completedResources || bytes > (self.progress?.bytes ?? 0) {
                 self.completedResources = UInt64(completed)
                 self.lastProgress = .now
