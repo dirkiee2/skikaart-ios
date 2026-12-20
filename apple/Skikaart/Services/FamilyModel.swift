@@ -60,6 +60,7 @@ public final class FamilyModel {
     private let files: FileStore
     private var isSceneActive = true
     private var pollTask: Task<Void, Never>?
+    private var storedState: FamilyState?
     private var positionRetry = PositionRetry()
     private var lastSentPos: (ts: Double, lon: Double, lat: Double)?
     private var lastNotificationPoll: Double = 0
@@ -86,6 +87,7 @@ public final class FamilyModel {
         creds = savedCreds
         if let cached: FamilyState = await files.readJSON("family-state.json", as: FamilyState.self),
            cached.group.code == savedCreds.code, cached.you == savedCreds.memberId {
+            storedState = cached
             state = cached
             rebuildMapOverlay()
         }
@@ -150,13 +152,20 @@ public final class FamilyModel {
             guard requestID == refreshID, self.creds == creds, !isLeaving else { return }
             lastRefresh = Date()
             refreshFailed = false
-            let changed = state != fresh
             state = fresh
             notifyArrivals(in: fresh)
             errorMessage = nil
             isLoading = false
             rebuildMapOverlay()
-            if changed { try? await files.writeJSON(fresh, to: "family-state.json") }
+            if storedState != fresh {
+                do {
+                    try await files.writeJSON(fresh, to: "family-state.json")
+                    if self.creds == creds, requestID == refreshID { storedState = fresh }
+                } catch {
+                    // Laat een volgend succesvol verzoek de opslag opnieuw proberen.
+                    storedState = nil
+                }
+            }
         } catch {
             guard requestID == refreshID, self.creds == creds, !isLeaving, !Task.isCancelled else { return }
             refreshFailed = true
@@ -286,6 +295,7 @@ public final class FamilyModel {
                 // Geen oude kaart of meldingen terugzetten wanneer het volgende ophalen mislukt.
                 refreshID = UUID()
                 membershipSession = UUID()
+                storedState = nil
                 state = nil
                 lastRefresh = nil
                 rebuildMapOverlay()
@@ -506,6 +516,7 @@ public final class FamilyModel {
         pollTask = nil
         creds = nil
         actionError = nil
+        storedState = nil
         state = nil
         shareLocation = false
         endPositionSession()

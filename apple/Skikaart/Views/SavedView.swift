@@ -73,7 +73,7 @@ struct SavedView: View {
                 Text("Offline kaarten")
             } footer: {
                 if !offlineRecordsSorted.isEmpty {
-                    Text("Totaal \(formatMB(totalOfflineBytes)) op dit toestel. Veeg naar links om bij te werken of te verwijderen.")
+                    Text("Totaal \(formatMB(totalOfflineBytes)) op dit toestel. Tik op een gebied om de bestanden te controleren. Veeg naar links voor bijwerken of verwijderen.")
                 }
             }
 
@@ -202,7 +202,12 @@ struct SavedView: View {
                             .font(.body.weight(.medium))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
-                        if rec.isPartial {
+                        if model.offline.checking == rec.areaId {
+                            Text("Bestanden controleren…").font(.subheadline)
+                        } else if model.offline.verified.contains(rec.areaId), rec.isFull {
+                            Label("Lokaal gecontroleerd", systemImage: "checkmark")
+                                .font(.subheadline).foregroundStyle(SkikaartColor.ok)
+                        } else if rec.isPartial {
                             Text("Deels offline · vul aan op wifi")
                                 .font(.subheadline)
                                 .foregroundStyle(SkikaartColor.warn)

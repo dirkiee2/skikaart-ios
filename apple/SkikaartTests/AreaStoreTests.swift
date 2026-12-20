@@ -20,3 +20,19 @@ struct AreaStoreTests {
         #expect(area.dataJSON.contains("downhill"))
     }
 }
+
+extension AreaStoreTests {
+    @Test func firstLaunchHasZillertalFromBackup() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [TileStub.self]
+        let session = URLSession(configuration: config)
+        let store = AreaStore(files: FileStore(rootURL: root), session: session)
+        let index = try await store.loadIndex()
+        #expect(index.fromCache)
+        #expect(index.areas.contains { $0.id == "bbbfaa27816f" })
+        let slopes = try await store.loadAreaData(areaId: "bbbfaa27816f", preferCache: true)
+        #expect(slopes.fromCache)
+    }
+}

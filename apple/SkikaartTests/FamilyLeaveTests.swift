@@ -426,3 +426,15 @@ extension FamilyLeaveTests {
         }
     }
 }
+
+extension FamilyLeaveTests {
+    @Test func previousMembershipCacheStaysHidden() async throws {
+        _ = try await memberModel([:])
+        try await files.writeJSON(FamilyCredentials(code: "ABC-DEF", memberId: "m2", token: "tok2", name: "Bram"), to: "family.json")
+        let next = FamilyModel(files: files, client: client)
+        next.setSceneActive(false)
+        await next.loadInitialState()
+        #expect(next.state == nil)
+        #expect(next.creds?.memberId == "m2")
+    }
+}

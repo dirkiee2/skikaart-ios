@@ -268,7 +268,7 @@ struct FamilyView: View {
             } else if !model.track.isRecording {
                 Text("Delen staat klaar. Start een skidag om je positie door te geven.")
             } else if fam.deliveryFailed {
-                Text("Verzenden mislukt. Bij een nieuwe GPS-meting proberen we het opnieuw.")
+                Text("Positie niet verzonden. Bij nieuwe GPS-metingen proberen we het opnieuw. De wachttijd loopt op tot één minuut.")
             } else if let last = fam.lastDelivery {
                 Text("Laatste positie verzonden om \(last, style: .time).")
             } else {

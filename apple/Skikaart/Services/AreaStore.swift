@@ -28,23 +28,23 @@ public actor AreaStore {
 
     public func loadIndex() async throws -> LoadedIndex {
         let path = "ski-areas.json"
-        if let cached = await files.readData(path),
-           let parsed = parseIndex(data: cached) {
-            // Achtergrondverversing zonder de start te vertragen.
-            Task { [weak self] in
-                await self?.refreshIndexSilently()
+        if let cached = await files.readData(path), let parsed = parseIndex(data: cached) {
+            let modified = await files.modificationDate(path)
+            if let modified, (0..<21_600).contains(-modified.timeIntervalSinceNow) {
+                return LoadedIndex(areas: parsed.areas, areasJSON: parsed.areasJSON, fromCache: true)
             }
-            return LoadedIndex(areas: parsed.areas, areasJSON: parsed.areasJSON, fromCache: false)
-        }
-        do {
-            let data = try await fetchData(AppConstants.webBase.appendingPathComponent("data/ski-areas.json"))
-            guard let parsed = parseIndex(data: data) else { throw URLError(.cannotDecodeContentData) }
-            try? await files.writeData(data, to: path)
-            return LoadedIndex(areas: parsed.areas, areasJSON: parsed.areasJSON, fromCache: false)
-        } catch {
-            guard let data = bundled("index"), let parsed = parseIndex(data: data) else { throw error }
+            Task { [weak self] in await self?.refreshIndexSilently() }
             return LoadedIndex(areas: parsed.areas, areasJSON: parsed.areasJSON, fromCache: true)
         }
+        // Ook bij een trage verbinding direct zoeken. De nieuwe index geldt vanaf de volgende start.
+        if let data = bundled("index"), let parsed = parseIndex(data: data) {
+            Task { [weak self] in await self?.refreshIndexSilently() }
+            return LoadedIndex(areas: parsed.areas, areasJSON: parsed.areasJSON, fromCache: true)
+        }
+        let data = try await fetchData(AppConstants.webBase.appendingPathComponent("data/ski-areas.json"))
+        guard let parsed = parseIndex(data: data) else { throw URLError(.cannotDecodeContentData) }
+        try? await files.writeData(data, to: path)
+        return LoadedIndex(areas: parsed.areas, areasJSON: parsed.areasJSON, fromCache: false)
     }
 
     private func bundled(_ id: String) -> Data? {
@@ -75,7 +75,7 @@ public actor AreaStore {
     public func loadAreaData(areaId: String, preferCache: Bool = false, localOnly: Bool = false) async throws -> LoadedAreaJSON {
         let path = "areas/\(areaId).json"
         let cached = Self.validatedArea(await files.readData(path))
-        if (preferCache || localOnly), let cached {
+        if (preferCache || localOnly), let cached = cached ?? Self.validatedArea(bundled(areaId)) {
             return LoadedAreaJSON(dataJSON: cached, fromCache: true)
         }
         do {
