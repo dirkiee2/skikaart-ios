@@ -1,6 +1,21 @@
 # Skikaart voor de App Store
 
-Stand van 19 december 2026 op `codex/skikaart-winter`. In [App Store Connect](https://appstoreconnect.apple.com/apps) staat een besloten concept met handmatige vrijgave. Er is niets ter beoordeling ingediend.
+Stand van 20 december 2026 op `codex/skikaart-winter`. In [App Store Connect](https://appstoreconnect.apple.com/apps) staat een besloten concept met handmatige vrijgave. Er is niets ter beoordeling ingediend.
+
+## Versie 2.21.0
+
+- De [ondertekende build 99](https://github.com/dirkiee2/skikaart-ios/actions/runs/50626574769) is met Xcode 27.1 gemaakt. [Interne TestFlight-toegang en Nederlandse instructies](https://github.com/dirkiee2/skikaart-ios/actions/runs/50627854607) zijn bevestigd. [Het besloten concept](https://github.com/dirkiee2/skikaart-ios/actions/runs/50626539686) is bijgewerkt naar 2.21.0 met behoud van contact en teksten. Vrijgave blijft handmatig.
+- [141 Swift-tests in 25 suites](https://github.com/dirkiee2/skikaart-ios/actions/runs/50625670404), 21 lokale tests, TypeScript en de Liquid Glass-controle slaagden. Bij 50 snel opeenvolgende GPS-punten zonder bereik volgde één verzendpoging. De wachttijd na een fout loopt op van 5 tot maximaal 60 seconden. Een nieuwe meting is vereist voor een nieuwe poging. Energiebesparing verlengt de normale groepsverversing van 20 tot 40 seconden. Na een mislukte verversing wordt 60 seconden gewacht.
+- Een losse GPS-aanvraag stopt na 12 seconden. De opname van de skidag gebruikt een eigen locatiebeheerder. Ongewijzigde groepsgegevens worden niet steeds opnieuw opgeslagen. De gebiedsindex opent lokaal en een recente index wordt zes uur hergebruikt.
+- [De bedieningstest](https://github.com/dirkiee2/skikaart-ios/actions/runs/50625469011) opende de download van Zillertal Arena op de simulator. De lokale bestandscontrole zoekt het kaartpakket in de MapLibre-catalogus en controleert leesbaarheid van pistegegevens, plekken en hoogtetegels. Individuele basiskaarttegels zijn niet doorgelicht. De test met een klein kaartpakket vond ontbrekende gegevens na herstart. Een andere test herkende en herstelde een beschadigde hoogtetegel die nog in het geheugen stond.
+- De lokale routeproef gebruikte 16 hoogtetegels en dezelfde export als de meegeleverde reservegegevens. Vijf trajecten leverden elk een route op met Snelste en Alleen blauw. Van Isskogelbahn naar Ebenfeld X-Press was de berekende tijd in beide gevallen 11 minuten. Dit is geen actuele informatie over sluitingen of liftstatus.
+
+### Praktijktest van build 99
+
+1. Download Zillertal Arena op wifi. Open Bewaard en kies het gebied. Tik op Controleer offlinekaart. Let op de vier onderdelen en herstel ontbrekende bestanden op wifi.
+2. Sluit de app, zet de vliegtuigstand aan en zet ook wifi uit. Open de app opnieuw, controleer de bestanden en zoom in bij Gerlos. Bekijk piste 85 en het hoogteprofiel. Plan handmatig van de Isskogelbahn naar Ebenfeld X-Press.
+3. Maak twee vergelijkbare wandelingen van minimaal 30 minuten met het scherm vergrendeld. Noteer batterijpercentage voor en na, temperatuur, duur, eventuele gaten in het spoor en de laatste meettijd. Gebruik dezelfde Watch en instellingen voor live delen. Vergelijk de normale stand en energiebesparing. Een simulator geeft geen betrouwbare meting van batterijduur.
+4. Onderbreek tijdens een afzonderlijke wandeling kort de verbinding. Controleer op een tweede toestel of na herstel alleen de nieuwe positie wordt gedeeld. Controleer Ververs op de Series 8 en stop de opname. Gebruik een testgroep en controleer de deelvoorkeur.
 
 ## Versie 2.20.0
 
