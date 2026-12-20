@@ -84,4 +84,22 @@ export async function prepareDraft(appId, request, mode) {
   assert.ok(reviewInfo?.attributes?.notes?.trim(),'Reviewnotities ontbreken');
   report('Reviewnotities aanwezig. Ontbrekende velden', ['contactFirstName','contactLastName','contactEmail','contactPhone']
     .filter(key=>!reviewInfo.attributes[key]).join(', ') || 'geen');
+  if (f.version === '2.22.0') {
+    const path = 'appInfos/'+app.id+'/ageRatingDeclaration';
+    const rating = await read(path);
+    assert.equal(rating.type, 'ageRatingDeclarations');
+    const answers = JSON.parse(readFileSync('docs/app-store/leeftijd.json','utf8'));
+    const entries = Object.entries(answers);
+    if (entries.some(([key,val])=>rating.attributes[key] != null && rating.attributes[key] !== val)) {
+      report('Bestaande afwijkende leeftijdsantwoorden behouden. Handmatig controleren.');
+      return;
+    }
+    const attributes = Object.fromEntries(entries.filter(([key])=>rating.attributes[key] == null));
+    if (Object.keys(attributes).length) {
+      await request(rating.type+'/'+rating.id, {}, 'PATCH', {type:rating.type,id:rating.id,attributes});
+    }
+    const verifiedRating = await read(path);
+    for(const [key,value] of entries) assert.equal(verifiedRating.attributes[key],value,key);
+    report('Leeftijdsantwoorden gecontroleerd', entries.length);
+  }
 }

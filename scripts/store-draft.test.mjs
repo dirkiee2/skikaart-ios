@@ -11,6 +11,7 @@ function mock(state) {
     'appInfos/2/appInfoLocalizations':[app],'appStoreVersions/1/appStoreVersionLocalizations':[locale],
     'appStoreVersions/1/appStoreReviewDetail':null};
   for (const row of [version,info,locale,app]) db[row.type+'/'+row.id]=row;
+  const age=db['appInfos/2/ageRatingDeclaration']=db['ageRatingDeclarations/6']={type:'ageRatingDeclarations',id:'6',attributes:{}};
   const writes=[];
   const request = async (path,params,method='GET',body) => {
     if(method==='POST' && path==='appStoreReviewDetails'){
@@ -26,7 +27,7 @@ function mock(state) {
     }
     return {data:db[path]};
   };
-  return {request,version,locale,writes};
+  return {request,version,locale,writes,age};
 }
 
 test('geen wijzigingen bij een ingediende versie', async () => {
@@ -59,4 +60,18 @@ test('bijwerken van het winterconcept behoudt handmatig bewerkte tekst', async (
   await prepareDraft('test',request,'text');
   assert.equal(version.attributes.versionString,fields().version);
   assert.equal(locale.attributes.description,'Eigen tekst');
+});
+
+test('leeftijd alleen in leeg concept, geen override, geen overschrijving',async()=>{
+  for (const conflict of [true,false]) {
+    const {request,age,writes}=mock('PREPARE_FOR_SUBMISSION');
+    if(conflict) age.attributes.sharedLocation=false;
+    await prepareDraft('test',request,'text');
+    await prepareDraft('test',request,'text');
+    assert.equal(writes.filter(p=>p===age.type+'/6').length,conflict?0:1);
+    assert.equal(age.attributes.sharedLocation,!conflict);
+    assert.equal(age.attributes.messagingAndChat,conflict?undefined:true);
+    assert.equal(age.attributes.ageRatingOverrideV2,undefined);
+    assert.equal(age.attributes.kidsAgeBand,undefined);
+  }
 });
