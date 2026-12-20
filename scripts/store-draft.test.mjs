@@ -75,3 +75,11 @@ test('leeftijd alleen in leeg concept, geen override, geen overschrijving',async
     assert.equal(age.attributes.kidsAgeBand,undefined);
   }
 });
+
+test('geen marktinstellingen bij een andere versie of automatische uitgave',async()=>{
+  const {request,version,writes}=mock('PREPARE_FOR_SUBMISSION');
+  await assert.rejects(prepareDraft('test',request,'markets'));
+  version.attributes.versionString=fields().version;
+  await assert.rejects(prepareDraft('test',request,'markets'));
+  assert.equal(writes.length,0);
+});

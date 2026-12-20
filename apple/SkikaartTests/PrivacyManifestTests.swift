@@ -40,6 +40,7 @@ struct PrivacyManifestTests {
             "NSPrivacyCollectedDataTypeEmailsOrTextMessages",
             "NSPrivacyCollectedDataTypeEmailAddress",
             "NSPrivacyCollectedDataTypeCustomerSupport",
+            "NSPrivacyCollectedDataTypeOtherDiagnosticData",
         ])
         for entry in collected {
             #expect(entry["NSPrivacyCollectedDataTypeLinked"] as? Bool == true)

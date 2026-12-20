@@ -13,11 +13,11 @@ const signature = sign('sha256', Buffer.from(message), {
   key: process.env.ASC_KEY_P8, dsaEncoding: 'ieee-p1363',
 }).toString('base64url');
 
-async function request(resource, params, method = 'GET', data) {
+async function request(resource, params, method = 'GET', data, included) {
   const url = new URL(resource, 'https://api.appstoreconnect.apple.com/v1/');
   url.search = new URLSearchParams(params);
   const response = await fetch(url, {
-    method, body: data ? JSON.stringify({ data }) : undefined,
+    method, body: data ? JSON.stringify({ data, included }) : undefined,
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + message + '.' + signature },
     redirect: 'error', signal: AbortSignal.timeout(20000),
   });

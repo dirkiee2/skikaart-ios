@@ -64,7 +64,7 @@ De lokale FIT-lezer verwerkt onder meer tijdstempels en de tijdzone van de activ
 | OpenFreeMap (`tiles.openfreemap.org`) | kaarttegels en plaatsnamen | IP-adres, bekeken kaartgebied | nee |
 | AWS S3 `elevation-tiles-prod` | hoogtetegels | IP-adres, bekeken gebied | nee |
 | Open-Meteo (`api.open-meteo.com`) | weer voor het skigebied | IP-adres, coördinaten van het **skigebied** (`WeatherStore`, `area.p`) | nee |
-| unpkg / jsDelivr | `maplibre-gl@5` voor de 3D-weergave (WKWebView) | IP-adres | nee |
+| unpkg / jsDelivr | `maplibre-gl@5` voor de webweergave en oudere versies. De 3D-gebiedskaart gebruikt vanaf 2.22 lokaal gebundelde software | IP-adres | nee |
 | MapLibre Native 7.1.0 (SDK) | – | geen telemetrie | nee volgens de SDK-documentatie |
 
 Geen analytics, geen advertenties, geen tracking-SDK's, geen inlog.
@@ -72,14 +72,16 @@ Geen analytics, geen advertenties, geen tracking-SDK's, geen inlog.
 ## 4. Gevolgen voor Apple
 
 - **Privacymanifest (app):** geen tracking, `NSPrivacyTrackingDomains` leeg. `UserDefaults` met redenen `CA92.1` en `1C8F.1`.
-  Verzamelde typen: `PreciseLocation`, `Name`, `UserID` en `OtherUserContent`. Alle typen zijn gekoppeld aan de gebruiker,
+  Verzamelde typen: `PreciseLocation`, `Name`, `UserID`, `OtherUserContent`, `EmailsOrTextMessages`, `EmailAddress`, `CustomerSupport` en `OtherDiagnosticData`. Alle typen zijn gekoppeld aan de gebruiker,
   worden niet voor tracking gebruikt en hebben als doel `AppFunctionality`.
 - **Privacymanifest (widget):** geen tracking, geen verzamelde gegevens. `UserDefaults` met reden `1C8F.1`.
 - **Privacylabels in App Store Connect:** *Precieze locatie*, *Naam*, *Gebruikers-ID* en *Overige gebruikersinhoud*.
-  Alle vier zijn gekoppeld aan de gebruiker, worden niet gebruikt om te volgen en dienen voor app-functionaliteit.
+  Ook *E-mails of tekstberichten*, *E-mailadres*, *Klantenservice* en *Andere diagnostische gegevens*. Alle acht zijn gekoppeld aan de gebruiker, worden niet gebruikt om te volgen en dienen voor app-functionaliteit.
   Controleer de actuele voorwaarden van de kaart- en weerdiensten vóór indiening.
 
-De [controle van de ondertekende IPA van build 91](https://github.com/dirkiee2/skikaart-ios/actions/runs/50488181232) vond vier manifesten. App, widget, Apple Watch en MapLibre verklaren alle vier geen tracking. Het manifest van de app noemt vier gegevenstypen, de andere drie noemen er nul. Het Xcode-privacyrapport en de feitelijke gegevensstromen blijven de basis voor de definitieve antwoorden.
+Bestandsdatums in de eigen container vallen onder C617.1. Open-Meteo kan technische logs met IP en coördinaten van het gekozen skigebied 90 dagen bewaren. We behandelen deze als gekoppeld omdat anonimisering vóór ontvangst niet is gegarandeerd. Zie [formulieren](formulieren.md).
+
+Historisch. De [controle van de ondertekende IPA van build 91](https://github.com/dirkiee2/skikaart-ios/actions/runs/50488181232) vond vier manifesten. App, widget, Apple Watch en MapLibre verklaren alle vier geen tracking. Het manifest van de app noemt vier gegevenstypen, de andere drie noemen er nul. Het Xcode-privacyrapport en de feitelijke gegevensstromen blijven de basis voor de definitieve antwoorden.
 
 ## Nog te bevestigen
 

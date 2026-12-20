@@ -15,6 +15,7 @@ Controleer de contactgegevens, privacyverklaring en leeftijdsclassificatie vóó
 | Support-URL | https://ski-app.skikaart.workers.dev/support |
 | Copyright | 2026 Dirk van Duijvenbode |
 | Prijs | Gratis |
+| Winkels | Nederland en België |
 
 ### Promotietekst
 
@@ -88,6 +89,10 @@ Komt overeen met `PrivacyInfo.xcprivacy` en de inventaris. **Gegevens gebruikt o
 | Contactgegevens › Naam | ja | nee | App-functionaliteit |
 | Identificatoren › Gebruikers-ID | ja | nee | App-functionaliteit |
 | Gebruikersinhoud › Overige gebruikersinhoud | ja | nee | App-functionaliteit |
+| Gebruikersinhoud › E-mails of tekstberichten | ja | nee | App-functionaliteit |
+| Contactgegevens › E-mailadres | ja | nee | App-functionaliteit |
+| Gebruikersinhoud › Klantenservice | ja | nee | App-functionaliteit |
+| Diagnostiek › Andere diagnostische gegevens | ja | nee | App-functionaliteit |
 
 Controleer voor de definitieve verklaring ook de verwerking van supportmail, meldingen en eventuele serverlogs. Skidagen, GPS-sporen, favorieten, offline kaarten en *Vraag de berg* blijven op het toestel.
 Kaartdiensten zien het IP-adres en het opgevraagde kaartgebied. Zie de inventaris onder Diensten van derden. Vergelijk de labels vóór het invullen met het Xcode-privacyrapport van de releasebuild.
@@ -95,8 +100,8 @@ Kaartdiensten zien het IP-adres en het opgevraagde kaartgebied. Zie de inventari
 ## Leeftijdsclassificatie
 
 - Geweld, seksuele inhoud, grof taalgebruik, drugs, gokken, horror, medische informatie: **Geen**.
-- Onbeperkte webtoegang: **Nee**. De app opent alleen eigen links en het privacybeleid in Safari.
-- Door gebruikers gemaakte inhoud en berichten: **Ja, beperkt.** De familiegroep is besloten en alleen te openen met een QR-code of groepscode. Leden zien
+- Onbeperkte webtoegang: **Nee**. De app biedt geen vrije browser.
+- Berichten en locatie delen **ja**. Brede verspreiding van gebruikersinhoud volgens de leeftijdsvraag **nee**. De familiegroep is besloten en alleen te openen met een QR-code of groepscode. Leden zien
   elkaars naam, ontmoetingspunt, planningsitems en korte berichten bij een gedeelde plek (maximaal 160 tekens). Er is geen openbare inhoud.
 - **Richtlijn 1.2 (besloten):** de server filtert nieuwe teksten met een woordenlijst. Elk lid kan een ander lid blokkeren of melden (e-mail aan support met groepscode en lid) en de beheerder kan een lid uit de groep verwijderen.
   Verwijderen wist ook alle bijdragen van dat lid. Een lid veeg je in *Familie › Wie is waar* naar links, of je houdt het lang ingedrukt.

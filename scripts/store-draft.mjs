@@ -42,6 +42,13 @@ export async function prepareDraft(appId, request, mode) {
   const vpath = 'appStoreVersions/'+version.id+'/';
   const loc = one(await read(vpath+'appStoreVersionLocalizations'),locale);
   const info = one(await read('appInfos/'+app.id+'/appInfoLocalizations'),locale);
+  if (mode === 'markets') {
+    assert.equal(f.version,'2.22.0');
+    assert.equal(version.attributes.versionString,f.version);
+    assert.equal(version.attributes.releaseType,'MANUAL');
+    const {prepareMarkets}=await import('./store-markets.mjs');
+    return prepareMarkets(appId,request);
+  }
   if (mode === 'images') {
     assert.equal(version.attributes.versionString, f.version);
     const {uploadScreens} = await import('./store-images.mjs');

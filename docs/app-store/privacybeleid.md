@@ -1,6 +1,6 @@
 # Privacybeleid Skikaart
 
-Geldig vanaf 19 december 2026
+Geldig vanaf 20 december 2026
 
 ## Wie zijn wij
 
@@ -52,6 +52,8 @@ Vertrekt het laatste lid, dan wordt de hele groep gewist. Een groep die 30 dagen
 **Melden.** Gedraagt iemand in je groep zich ongewenst, veeg het lid dan in *Familie* naar links en kies *Meld*. De beheerder kan ook *Verwijder* kiezen.
 Een melding gaat per e-mail naar ons, met de groepscode en het lid. We bekijken hem binnen 24 uur en kunnen het lid of zijn inhoud verwijderen.
 
+Als je zelf een e-mail stuurt, ontvangen we je e-mailadres, de inhoud van je bericht en eventuele bijlagen. We gebruiken die om je vraag te beantwoorden of een melding te onderzoeken. Stuur geen uitnodigingscode of GPS-spoor mee. Voor inzage, correctie of verwijdering kun je ons mailen. Je kunt ook een klacht indienen bij de Autoriteit Persoonsgegevens.
+
 ## Diensten van derden
 
 Voor kaarten, hoogtes en weer haalt de app gegevens op bij:
@@ -59,10 +61,12 @@ Voor kaarten, hoogtes en weer haalt de app gegevens op bij:
 - OpenFreeMap (kaarttegels en plaatsnamen);
 - Amazon Web Services (hoogtetegels);
 - Open-Meteo (weer voor het skigebied);
-- unpkg en jsDelivr (software voor de 3D-weergave).
+- unpkg en jsDelivr (software voor de webweergave en oudere versies van de 3D-kaart).
 
 Deze diensten zien je IP-adres. Uit de opgevraagde kaartdelen kan de aanbieder afleiden welk gebied je bekijkt. De app stuurt je GPS-spoor niet naar deze diensten.
 Kaartgegevens © OpenStreetMap-bijdragers, pistes en liften via OpenSkiMap.
+
+Vanaf iOS-versie 2.22 zit de software voor de 3D-gebiedskaart in de app. De kaarttegels en de 3D-weergave van een afdaling hebben nog steeds internet nodig. Voor het weer vraagt de app de coördinaten van het skigebied op. Open-Meteo kan het IP-adres en de opgevraagde coördinaten voor technisch onderhoud, foutopsporing en misbruikpreventie loggen. Volgens Open-Meteo koppelt het deze gegevens niet aan gebruikersidentiteiten en verwijdert het de logs na 90 dagen.
 
 ## Geen tracking of advertenties
 

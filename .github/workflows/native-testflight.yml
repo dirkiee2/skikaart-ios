@@ -12,7 +12,7 @@ on:
       draft_mode:
         description: Alleen het besloten Nederlandse App Store-concept bijwerken
         type: choice
-        options: [none, text, images]
+        options: [none, text, images, markets]
         default: none
       status_only:
         description: Alleen de laatste TestFlight-builds controleren, zonder upload
@@ -27,7 +27,7 @@ on:
         type: string
         default: ''
 
-run-name: ${{ inputs.draft_mode == 'images' && 'App Store-beelden voorbereiden' || inputs.draft_mode == 'text' && 'App Store-concept voorbereiden' || inputs.notes_for_build && 'TestFlight-instructies toevoegen' || inputs.crashes_for_build && 'TestFlight-crashes controleren' || inputs.status_only && 'TestFlight-status controleren' || 'Native SwiftUI naar TestFlight' }}
+run-name: ${{ inputs.draft_mode == 'markets' && 'Gratis in Nederland en België voorbereiden' || inputs.draft_mode == 'images' && 'App Store-beelden voorbereiden' || inputs.draft_mode == 'text' && 'App Store-concept voorbereiden' || inputs.notes_for_build && 'TestFlight-instructies toevoegen' || inputs.crashes_for_build && 'TestFlight-crashes controleren' || inputs.status_only && 'TestFlight-status controleren' || 'Native SwiftUI naar TestFlight' }}
 
 concurrency:
   group: native-testflight
@@ -35,7 +35,7 @@ concurrency:
 
 jobs:
   draft:
-    if: inputs.draft_mode == 'text' || inputs.draft_mode == 'images'
+    if: inputs.draft_mode == 'markets' || inputs.draft_mode == 'text' || inputs.draft_mode == 'images'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
