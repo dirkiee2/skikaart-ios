@@ -4,7 +4,7 @@
 
 Open de iOS-versie van Skikaart in [App Store Connect](https://appstoreconnect.apple.com/apps). Controleer eerst of de versie overeenkomt met de definitieve TestFlight-build.
 
-1. Vul bij App Review het contact met voornaam, achternaam, e-mailadres en internationaal telefoonnummer in. Gebruik een bereikbaar nummer tijdens de beoordeling. Aanmelden is niet vereist. Behoud de Engelse notities en stuur geen groepscode.
+1. Het reviewcontact en de instructies zijn ingevuld. Blijf bereikbaar tijdens de beoordeling. Zie het [invulblad](formulieren.md).
 2. Controleer onder Prijzen en beschikbaarheid de prijs en verkooplanden. Bevestig dat de app beschikbaar is in de App Store-regio van de familie. De regio van het Apple-account bepaalt de winkel. De fysieke locatie van een skiër in Oostenrijk is hiervoor niet doorslaggevend.
 3. Controleer onder Bedrijfsgegevens de overeenkomsten en EU-handelaarsstatus. Alleen de eigenaar kan de juiste juridische status bevestigen.
 4. Controleer in App-informatie de rechten op materiaal van derden. De app toont kaarten, weer en andere externe gegevens. Verifieer licenties en bronvermeldingen, inclusief de voorwaarden van Open-Meteo voor het beoogde gebruik. Bevestig de verklaring alleen als alle vereiste rechten geregeld zijn.
@@ -17,10 +17,10 @@ Open de iOS-versie van Skikaart in [App Store Connect](https://appstoreconnect.a
 
 | Onderwerp | Advies voor deze versie |
 |---|---|
-| Door gebruikers gemaakte inhoud | Ja. Groepsnamen, afspraken, planningen en gedeelde plaatsen zijn zichtbaar binnen een besloten groep. |
+| Door gebruikers gemaakte inhoud | Nee voor brede verspreiding volgens de leeftijdsvraag. Groepsnamen, afspraken, planningen en gedeelde plaatsen zijn zichtbaar binnen een besloten groep. |
 | Berichten en chat | Ja. Er zijn vooraf ingestelde berichten en reacties. |
 | Delen van locaties | Ja. Eenmalig of tijdens een opname, na een keuze van het lid. |
-| Gezondheid en welzijn | Controleer de actuele vraagstelling. De app registreert lichaamsbeweging en toont sportstatistieken. Geen HealthKit of medische behandeling. |
+| Gezondheid en welzijn | Nee voor aanbevelingen. De app registreert lichaamsbeweging en toont sportstatistieken. Geen HealthKit of medische behandeling. |
 | Sociale media | De app is bedoeld voor skiën en navigatie. Er is geen openbaar netwerk, feed of zoeken naar vreemden. |
 | Medische informatie | Het SOS-scherm toont noodnummers en coördinaten. Het geeft geen diagnose of behandeladvies. |
 | Ouderlijk toezicht en leeftijdscontrole | Er is geen ingebouwde leeftijdscontrole. Groepsbeheer is geen ouderlijk toezicht. |

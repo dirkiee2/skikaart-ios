@@ -62,7 +62,7 @@ for (const group of internal) {
 const { data, included = [] } = await request('builds', {
   'filter[app]': apps[0].id, limit: 6, sort: '-uploadedDate',
   include: 'preReleaseVersion,buildBetaDetail,betaGroups',
-  'fields[builds]': 'version,processingState,preReleaseVersion,buildBetaDetail,betaGroups',
+  'fields[builds]': 'version,processingState,preReleaseVersion,buildBetaDetail,betaGroups,usesNonExemptEncryption,expired',
   'fields[betaGroups]': 'isInternalGroup',
   'fields[preReleaseVersions]': 'version',
   'fields[buildBetaDetails]': 'internalBuildState,externalBuildState',
@@ -77,6 +77,8 @@ const lines = [
 for (const build of data) {
   const rel = build.relationships;
   const version = attributes(rel.preReleaseVersion?.data).version;
+  if (data.indexOf(build) === 0) console.log('App Store · Recente build',build.attributes.version,
+    'verlopen',build.attributes.expired ?? 'open','niet-vrijgestelde encryptie',build.attributes.usesNonExemptEncryption ?? 'open');
   let beta = attributes(rel.buildBetaDetail?.data);
   const internalGroups = rel.betaGroups?.data?.filter(ref => attributes(ref).isInternalGroup).length;
   // Bij een net verwerkte upload kunnen de relaties in de lijst nog ontbreken.

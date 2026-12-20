@@ -1,5 +1,13 @@
+import { fields } from './store-draft.mjs';
 // Alleen leesverzoeken. Toon nooit de inhoud van contactvelden, notities of aanmeldgegevens.
 export async function inspectStore(appId, get) {
+  const expected = fields();
+  const compare = (values, reference) => {
+    const normalize = s => (s ?? '').replaceAll('\r\n','\n').trim().normalize('NFC');
+    const changes = Object.keys(reference).filter(k=>normalize(values[k])!==normalize(reference[k]));
+    if (changes.length) console.log('App Store · Afwijkende velden',changes.join(', '));
+    else console.log('App Store · Teksten gelijk',Object.keys(reference).join(', '));
+  };
   const present = value => typeof value === 'string' && value.trim().length > 0;
   const check = (item, keys) => {
     const missing = keys.filter(key => !present(item[key]));
@@ -58,10 +66,11 @@ export async function inspectStore(appId, get) {
     if (!['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'METADATA_REJECTED', 'REJECTED'].includes(v.appStoreState)) continue;
     const prefix = 'appStoreVersions/' + id + '/';
     const locales = await rows(prefix + 'appStoreVersionLocalizations', {
-      'fields[appStoreVersionLocalizations]': 'locale,description,keywords,supportUrl',
+      'fields[appStoreVersionLocalizations]': 'locale,description,keywords,supportUrl,promotionalText',
     });
     if (locales?.length === 0) report('Nog geen taal voor deze versie');
     for (const {id: locId, attributes: loc} of locales ?? []) {
+      if (v.versionString===expected.version && loc.locale==='nl-NL') compare(loc,expected.listing);
       report(loc.locale, check(loc, ['description','keywords','supportUrl']));
       const sets = await rows('appStoreVersionLocalizations/' + locId + '/appScreenshotSets', {
         include: 'appScreenshots', 'fields[appScreenshotSets]': 'screenshotDisplayType,appScreenshots',
@@ -78,8 +87,12 @@ export async function inspectStore(appId, get) {
       }
     }
     const review = await rows(prefix + 'appStoreReviewDetail', {
-      'fields[appStoreReviewDetails]': 'contactFirstName,contactLastName,contactEmail,contactPhone,notes',
+      'fields[appStoreReviewDetails]': 'contactFirstName,contactLastName,contactEmail,contactPhone,notes,demoAccountRequired',
     });
+    if (review && v.versionString===expected.version) {
+      compare(review.attributes,{notes:expected.notes});
+      report('Demoaccount vereist',review.attributes.demoAccountRequired ?? 'open');
+    }
     if (review) report('App Review', check(review.attributes, ['contactFirstName','contactLastName','contactEmail','contactPhone','notes']));
     const build = await rows(prefix + 'relationships/build');
     if (build !== undefined) report('Build', build ? 'gekoppeld' : 'geen koppeling bevestigd');
@@ -88,12 +101,14 @@ export async function inspectStore(appId, get) {
   for (const info of infos ?? []) {
     const rating = await rows('appInfos/' + info.id + '/ageRatingDeclaration');
     const indicators = ['messagingAndChat','sharedLocation','userGeneratedContent','healthOrWellnessTopics'];
+    report('Leeftijd Apple',info.attributes.appStoreAgeRating ?? 'open');
     report('Leeftijdsverklaring', ...indicators.map(key => key + '=' + (rating?.attributes?.[key] ?? 'open')));
     report('App-informatie', info.attributes.appStoreState, info.relationships?.primaryCategory?.data ? 'categorie aanwezig' : 'controleer categorie');
     const locales = await rows('appInfos/' + info.id + '/appInfoLocalizations', {
       'fields[appInfoLocalizations]': 'locale,name,subtitle,privacyPolicyUrl',
     });
     for (const {attributes: loc} of locales ?? []) {
+      if (loc.locale==='nl-NL') compare(loc,{name:'Skikaart',...expected.info});
       report(loc.locale, check(loc, ['name','subtitle','privacyPolicyUrl']));
     }
   }
