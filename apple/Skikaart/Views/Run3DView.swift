@@ -146,6 +146,7 @@ private struct Run3DWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
         config.allowsInlineMediaPlayback = true
         config.defaultWebpagePreferences.allowsContentJavaScript = true
         let script = WKUserScript(source: Self.forwardErrorsScript, injectionTime: .atDocumentStart, forMainFrameOnly: true)
@@ -157,9 +158,11 @@ private struct Run3DWebView: UIViewRepresentable {
         webView.scrollView.bounces = false
         webView.isOpaque = false
         webView.backgroundColor = .clear
+        #if DEBUG
         webView.isInspectable = true
+        #endif
         context.coordinator.lastReloadTrigger = reloadTrigger
-        Self.logger.notice("[3D] open: \(url.absoluteString, privacy: .public)")
+        Self.logger.notice("[3D] open: \(url.absoluteString, privacy: .private)")
         webView.load(URLRequest(url: url))
         return webView
     }
@@ -172,7 +175,7 @@ private struct Run3DWebView: UIViewRepresentable {
         if context.coordinator.lastReloadTrigger != reloadTrigger {
             context.coordinator.lastReloadTrigger = reloadTrigger
             context.coordinator.didAutoRetry = false
-            Self.logger.notice("[3D] reload: \(url.absoluteString, privacy: .public)")
+            Self.logger.notice("[3D] reload: \(url.absoluteString, privacy: .private)")
             webView.load(URLRequest(url: url))
         }
     }
@@ -203,11 +206,11 @@ private struct Run3DWebView: UIViewRepresentable {
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-            Run3DWebView.logger.notice("[3D] \(String(describing: message.body), privacy: .public)")
+            Run3DWebView.logger.notice("[3D] \(String(describing: message.body), privacy: .private)")
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            Run3DWebView.logger.notice("[3D] didFinish: \(webView.url?.absoluteString ?? "nil", privacy: .public)")
+            Run3DWebView.logger.notice("[3D] didFinish: \(webView.url?.absoluteString ?? "nil", privacy: .private)")
             onLoadFinished()
         }
 
@@ -225,7 +228,7 @@ private struct Run3DWebView: UIViewRepresentable {
                 didAutoRetry = true
                 // Laad altijd de oorspronkelijke #embed3d-URL opnieuw; webView.reload() zou een door de web-app
                 // overschreven hash (#gebied=...) herladen zonder embed3d-modus.
-                Run3DWebView.logger.notice("[3D] auto-retry: \(self.targetURL.absoluteString, privacy: .public)")
+                Run3DWebView.logger.notice("[3D] auto-retry: \(self.targetURL.absoluteString, privacy: .private)")
                 webView.load(URLRequest(url: targetURL))
                 return
             }

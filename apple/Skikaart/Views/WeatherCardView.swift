@@ -162,7 +162,7 @@ struct WeatherDetailView: View {
                 }
 
                 Section {
-                    Text("Weer- en sneeuwgegevens via Open-Meteo (berekend op de dal- en tophoogte van \(area.n)). Bijgewerkt om \(formatUpdated(weather.fetchedAt)).")
+                    Text("Weer en sneeuw via [Open-Meteo](https://open-meteo.com/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Berekend op de dal- en tophoogte van \(area.n). Bijgewerkt om \(formatUpdated(weather.fetchedAt)).")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

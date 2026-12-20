@@ -118,3 +118,10 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 2. Sluit de app, zet vliegtuigstand aan en open het gebied opnieuw. Herhaal de controle. Bekijk piste 85 en het hoogteprofiel. Ontbreekt iets, kies op wifi ‘Vul ontbrekende delen aan’.
 3. Maak buiten een korte opname met de iPhone vergrendeld. Zet vliegtuigstand even aan en weer uit. Controleer het spoor na stoppen. Bij live delen kan het na herstel tot een minuut duren voordat een nieuw punt wordt verstuurd.
 4. Probeer de terugroute zonder GPS-bereik en kies handmatig een startpunt. Controleer bij grote tekst of de onderdelen van de offlinekaart leesbaar zijn.
+
+## 2.22.0 · Privacy en 3D
+
+1. Download Zillertal Arena op wifi. Open de 3D-kaart en draai de kaart. Controleer of pistes en liften zichtbaar blijven.
+2. Bekijk bij het bergweer de bron en licentie. Open ook een eerder opgenomen afdaling in 3D. Voor beide 3D-weergaven is internet nodig.
+3. Zet vliegtuigstand aan. Open Bewaard → Bronnen en licenties. Controleer of de bronvermeldingen voor de hoogtekaart en software leesbaar zijn. Links openen alleen online.
+4. Open de gedownloade 2D-kaart en een hoogteprofiel. Controleer dat live delen uit blijft als het eerder uit stond.

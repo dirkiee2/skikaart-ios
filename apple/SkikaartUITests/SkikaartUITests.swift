@@ -478,6 +478,11 @@ final class SkikaartUITests: XCTestCase {
         XCTAssertTrue(scrollUntilHittable(privacy, in: app, timeout: 10, maxSwipes: 8), "Link naar het privacybeleid is niet bereikbaar")
         XCTAssertTrue(scrollUntilHittable(support, in: app, timeout: 5, maxSwipes: 8), "Link naar hulp & contact is niet bereikbaar")
         capture("15-bewaard-over-de-skikaart", app: app)
+        let sources = app.buttons["about.sources"]
+        XCTAssertTrue(scrollUntilHittable(sources, in: app, timeout: 8))
+        sources.tap()
+        XCTAssertTrue(app.navigationBars["Bronnen en licenties"].waitForExistence(timeout: 8))
+        capture("15b-bronnen", app: app)
     }
 
     // MARK: - 13. Pistekiezer: vegen, details en terug

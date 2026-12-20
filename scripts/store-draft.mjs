@@ -34,8 +34,8 @@ export async function prepareDraft(appId, request, mode) {
   const prefix = 'apps/' + appId + '/';
   const version = one(await read(prefix+'appStoreVersions',{'filter[platform]':'IOS'}),
     v => v.attributes.appStoreState === 'PREPARE_FOR_SUBMISSION');
-  const update220 = version.attributes.versionString === '2.20.0' && f.version === '2.21.0';
-  assert.ok(update220 || ['1.0', f.version].includes(version.attributes.versionString),'Ander versienummer, geen wijzigingen');
+  const update221 = version.attributes.versionString === '2.21.0' && f.version === '2.22.0';
+  assert.ok(update221 || ['1.0', f.version].includes(version.attributes.versionString),'Ander versienummer, geen wijzigingen');
   const app = one(await read(prefix+'appInfos',{include:'primaryCategory,secondaryCategory'}),
     i => i.attributes.appStoreState === 'PREPARE_FOR_SUBMISSION' || i.attributes.state === 'PREPARE_FOR_SUBMISSION');
   const locale = i => i.attributes.locale === 'nl-NL';

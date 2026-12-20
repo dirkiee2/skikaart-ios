@@ -175,11 +175,14 @@ enum Map3DPage {
               .maplibregl-ctrl-attrib-button { filter: invert(1); }
               """
             : ""
+        guard let url = Bundle.main.url(forResource: "MapEngine", withExtension: "txt"),
+              let engine = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         return template
             .replacingOccurrences(of: "__BG__", with: bg)
             .replacingOccurrences(of: "__DARK_CSS__", with: darkCss)
             .replacingOccurrences(of: "__CAMERA__", with: cameraJSON)
             .replacingOccurrences(of: "__IMAGES__", with: imagesJSON)
+            .replacingOccurrences(of: "__ENGINE__", with: engine)
             .replacingOccurrences(of: "__STYLE__", with: safeStyle)
     }
 
@@ -189,6 +192,7 @@ enum Map3DPage {
     <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+    __ENGINE__
     <style>
       html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: __BG__; overflow: hidden; }
       .maplibregl-ctrl-bottom-right { margin-bottom: 24px; }
@@ -205,12 +209,6 @@ enum Map3DPage {
       try { window.webkit.messageHandlers.skikaart3D.postMessage({ type: type, message: String(message || "") }); } catch (e) {}
     }
     window.addEventListener("error", function (e) { post("log", "fout: " + e.message); });
-    function loadCss(href) {
-      var l = document.createElement("link"); l.rel = "stylesheet"; l.href = href; document.head.appendChild(l);
-    }
-    function loadScript(src, ok, fail) {
-      var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = fail; document.head.appendChild(s);
-    }
     function preloadImages() {
       var names = Object.keys(IMAGES).filter(function (k) { return k.indexOf("__") !== 0; });
       return Promise.all(names.map(function (name) {
@@ -260,16 +258,7 @@ enum Map3DPage {
         setTimeout(function () { if (!reported) { reported = true; post("loaded", ""); } }, 15000);
       });
     }
-    var CDN = [
-      "https://unpkg.com/maplibre-gl@5/dist/maplibre-gl",
-      "https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl"
-    ];
-    function tryCdn(i) {
-      if (i >= CDN.length) { post("error", "Kon de 3D-kaart niet laden. 3D werkt alleen met internet."); return; }
-      loadCss(CDN[i] + ".css");
-      loadScript(CDN[i] + ".js", start, function () { tryCdn(i + 1); });
-    }
-    tryCdn(0);
+    start();
     </script>
     </body>
     </html>
@@ -290,6 +279,7 @@ private struct Map3DWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
         config.defaultWebpagePreferences.allowsContentJavaScript = true
         config.userContentController.add(context.coordinator, name: "skikaart3D")
 
@@ -299,7 +289,9 @@ private struct Map3DWebView: UIViewRepresentable {
         webView.scrollView.bounces = false
         webView.isOpaque = false
         webView.backgroundColor = .clear
+        #if DEBUG
         webView.isInspectable = true
+        #endif
         context.coordinator.lastReloadTrigger = reloadTrigger
         webView.loadHTMLString(html, baseURL: AppConstants.webBase)
         return webView
@@ -342,7 +334,7 @@ private struct Map3DWebView: UIViewRepresentable {
             case "error":
                 onError(text)
             default:
-                Map3DWebView.logger.notice("[3D-kaart] \(text, privacy: .public)")
+                Map3DWebView.logger.notice("[3D-kaart] \(text, privacy: .private)")
             }
         }
 
