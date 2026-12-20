@@ -95,6 +95,7 @@ final class SkikaartUITests: XCTestCase {
         line: UInt = #line
     ) {
         let ready = scrollUntilHittable(element, in: app, timeout: timeout, file: file, line: line)
+        if !ready { capture("niet-tikbaar-" + element.identifier, app: app) }
         XCTAssertTrue(ready, "Element '\(element.identifier)' is niet tikbaar", file: file, line: line)
         element.tap()
     }
@@ -132,9 +133,9 @@ final class SkikaartUITests: XCTestCase {
     }
 
     @MainActor
-    private func typeInSystemSearch(_ query: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-        let searchField = app.searchFields.firstMatch
-        XCTAssertTrue(searchField.waitForExistence(timeout: 12), "Systeemzoekveld verscheen niet", file: file, line: line)
+    private func typeInSearch(_ query: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let searchField = app.textFields["search.query"].firstMatch
+        XCTAssertTrue(searchField.waitForExistence(timeout: 12), "Zoekveld verscheen niet", file: file, line: line)
         searchField.tap()
         searchField.typeText(query)
     }
@@ -152,7 +153,7 @@ final class SkikaartUITests: XCTestCase {
         // Open het aparte iOS 26-zoektabblad en zoek naar Ischgl.
         tapTab(["Zoeken", "Search"], in: app)
         XCTAssertTrue(app.staticTexts["Grootste skigebieden"].waitForExistence(timeout: 20), "Zoektab met Grootste skigebieden laadde niet")
-        typeInSystemSearch("Ischgl", in: app)
+        typeInSearch("Ischgl", in: app)
 
         let ischglResult = app.buttons["area.row.7c2f2690d339"].firstMatch
         tapWhenReady(ischglResult, in: app, timeout: 15)
@@ -217,7 +218,7 @@ final class SkikaartUITests: XCTestCase {
 
         // Open zoeken via het vergrootglas in de gebiedskop -> iOS 26 Zoeken-tab -> zoek piste 26.
         tapWhenReady(app.buttons["area.searchButton"], in: app, timeout: 10)
-        typeInSystemSearch("26", in: app)
+        typeInSearch("26", in: app)
 
         let piste26 = app.buttons["search.run.26"].firstMatch
         tapWhenReady(piste26, in: app, timeout: 15)
@@ -257,12 +258,12 @@ final class SkikaartUITests: XCTestCase {
 
         let fromPicker = openRoutePicker(expectedPlaceholder: "beginpunt", buttonId: "route.fromButton", in: app)
         tapWhenReady(fromPicker, in: app, timeout: 10)
-        fromPicker.typeText("26")
+        fromPicker.typeText("26\n")
         tapWhenReady(app.buttons["route.pickRun.26"].firstMatch, in: app, timeout: 15)
 
         let toPicker = openRoutePicker(expectedPlaceholder: "bestemming", buttonId: "route.toButton", in: app)
         tapWhenReady(toPicker, in: app, timeout: 10)
-        toPicker.typeText("14")
+        toPicker.typeText("14\n")
         tapWhenReady(app.buttons["route.pickRun.14"].firstMatch, in: app, timeout: 15)
 
         let durationLabel = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "min")).firstMatch
@@ -418,7 +419,7 @@ final class SkikaartUITests: XCTestCase {
 
         // Zoek fonetisch naar "paznauner taja" via de Zoeken-tab en bewaar Paznauner Thaya als favoriet.
         tapWhenReady(app.buttons["area.searchButton"], in: app, timeout: 10)
-        typeInSystemSearch("paznauner taja", in: app)
+        typeInSearch("paznauner taja", in: app)
 
         let thayaResult = app.buttons["search.poi.Paznauner Thaya"].firstMatch
         tapWhenReady(thayaResult, in: app, timeout: 15)
@@ -455,7 +456,7 @@ final class SkikaartUITests: XCTestCase {
 
         // Wis het resultaat en stel een vrije Nederlandse vraag.
         tapWhenReady(app.buttons["genui.clearButton"], in: app, timeout: 10)
-        typeInSystemSearch("Welke rode pistes zijn er?", in: app)
+        typeInSearch("Welke rode pistes zijn er?", in: app)
         tapWhenReady(app.buttons["genui.askQueryButton"], in: app, timeout: 10)
 
         let generatedRedRun = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "genui.run.")).firstMatch
@@ -571,7 +572,7 @@ final class SkikaartUITests: XCTestCase {
 
         // Open piste 26 via zoeken (geen herladen van het gebied) en sleep de details omlaag: de kiezer opent.
         tapTab(["Zoeken", "Search"], in: app)
-        typeInSystemSearch("26", in: app)
+        typeInSearch("26", in: app)
         tapWhenReady(app.buttons["search.run.26"].firstMatch, in: app, timeout: 15)
         XCTAssertTrue(app.buttons["run.routeButton"].waitForExistence(timeout: 15), "Pistedetails openden niet")
         let sheetBar = app.navigationBars.firstMatch

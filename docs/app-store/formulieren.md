@@ -1,4 +1,4 @@
-# Skikaart 2.22.0 · Invulblad voor App Store Connect
+# Skikaart 2.22.1 · Invulblad voor App Store Connect
 
 ## App-privacy
 

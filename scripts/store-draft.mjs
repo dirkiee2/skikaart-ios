@@ -34,8 +34,8 @@ export async function prepareDraft(appId, request, mode) {
   const prefix = 'apps/' + appId + '/';
   const version = one(await read(prefix+'appStoreVersions',{'filter[platform]':'IOS'}),
     v => v.attributes.appStoreState === 'PREPARE_FOR_SUBMISSION');
-  const update221 = version.attributes.versionString === '2.21.0' && f.version === '2.22.0';
-  assert.ok(update221 || ['1.0', f.version].includes(version.attributes.versionString),'Ander versienummer, geen wijzigingen');
+  const update222 = version.attributes.versionString === '2.22.0' && f.version === '2.22.1';
+  assert.ok(update222 || ['1.0', f.version].includes(version.attributes.versionString),'Ander versienummer, geen wijzigingen');
   const app = one(await read(prefix+'appInfos',{include:'primaryCategory,secondaryCategory'}),
     i => i.attributes.appStoreState === 'PREPARE_FOR_SUBMISSION' || i.attributes.state === 'PREPARE_FOR_SUBMISSION');
   const locale = i => i.attributes.locale === 'nl-NL';
@@ -43,7 +43,7 @@ export async function prepareDraft(appId, request, mode) {
   const loc = one(await read(vpath+'appStoreVersionLocalizations'),locale);
   const info = one(await read('appInfos/'+app.id+'/appInfoLocalizations'),locale);
   if (mode === 'markets') {
-    assert.equal(f.version,'2.22.0');
+    assert.equal(f.version,'2.22.1');
     assert.equal(version.attributes.versionString,f.version);
     assert.equal(version.attributes.releaseType,'MANUAL');
     const {prepareMarkets}=await import('./store-markets.mjs');
@@ -91,7 +91,7 @@ export async function prepareDraft(appId, request, mode) {
   assert.ok(reviewInfo?.attributes?.notes?.trim(),'Reviewnotities ontbreken');
   report('Reviewnotities aanwezig. Ontbrekende velden', ['contactFirstName','contactLastName','contactEmail','contactPhone']
     .filter(key=>!reviewInfo.attributes[key]).join(', ') || 'geen');
-  if (f.version === '2.22.0') {
+  if (f.version === '2.22.1') {
     const path = 'appInfos/'+app.id+'/ageRatingDeclaration';
     const rating = await read(path);
     assert.equal(rating.type, 'ageRatingDeclarations');

@@ -42,16 +42,6 @@ struct RootTabView: View {
                 NavigationStack {
                     SearchTabView(model: model)
                 }
-                .searchable(
-                    text: Binding(
-                        get: { model.searchQuery },
-                        set: { model.updateSearch(query: $0) }
-                    ),
-                    prompt: model.searchPrompt
-                )
-                .onSubmit(of: .search) {
-                    model.submitSearchOrQuestion()
-                }
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)

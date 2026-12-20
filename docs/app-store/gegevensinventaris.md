@@ -1,4 +1,4 @@
-# Gegevensinventaris Skikaart 2.22.0
+# Gegevensinventaris Skikaart 2.22.1
 
 Bijgewerkt op 20 december 2026 voor iOS 2.22.0 en watchOS 26 en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/b3993bb/worker).
 De controles hieronder gaan over het gedrag in de broncode, de automatische tests en de privacymanifesten van de ondertekende distributiebuild.
@@ -80,6 +80,8 @@ Geen analytics, geen advertenties, geen tracking-SDK's, geen inlog.
   Controleer de actuele voorwaarden van de kaart- en weerdiensten vóór indiening.
 
 Bestandsdatums in de eigen container vallen onder C617.1. Open-Meteo kan technische logs met IP en coördinaten van het gekozen skigebied 90 dagen bewaren. We behandelen deze als gekoppeld omdat anonimisering vóór ontvangst niet is gegarandeerd. Zie [formulieren](formulieren.md).
+
+[Ondertekende build 108](https://github.com/dirkiee2/skikaart-ios/actions/runs/50631925273) bevat vier manifesten zonder tracking. De app noemt acht soorten, Watch, widget en MapLibre elk nul. Het openbare privacylabel moet apart worden bevestigd.
 
 Historisch. De [controle van de ondertekende IPA van build 91](https://github.com/dirkiee2/skikaart-ios/actions/runs/50488181232) vond vier manifesten. App, widget, Apple Watch en MapLibre verklaren alle vier geen tracking. Het manifest van de app noemt vier gegevenstypen, de andere drie noemen er nul. Het Xcode-privacyrapport en de feitelijke gegevensstromen blijven de basis voor de definitieve antwoorden.
 

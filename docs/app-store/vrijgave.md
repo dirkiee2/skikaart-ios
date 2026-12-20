@@ -2,6 +2,19 @@
 
 Stand van 20 december 2026 op `codex/skikaart-winter`. In [App Store Connect](https://appstoreconnect.apple.com/apps) staat een besloten concept met handmatige vrijgave. Er is niets ter beoordeling ingediend.
 
+## Versie 2.22.0
+
+- De [ondertekende build 108](https://github.com/dirkiee2/skikaart-ios/actions/runs/50631925273) is [geldig en intern beschikbaar](https://github.com/dirkiee2/skikaart-ios/actions/runs/50633141005) met [Nederlandse testinstructies](https://github.com/dirkiee2/skikaart-ios/actions/runs/50633197630). Niet-vrijgestelde encryptie staat uit. Geen externe uitnodigingen. De build is nog niet aan het winkelconcept gekoppeld.
+
+- De winkelnaam is **Skikaart NL**, de naam op de iPhone **Skikaart**. Gratis voor accounts in Nederland en België. Handmatige vrijgave. De conceptversie is nog niet ingediend. Zie het [invulblad](formulieren.md) voor de resterende verklaringen.
+- [25 leeftijdsantwoorden](https://github.com/dirkiee2/skikaart-ios/actions/runs/50629957669) zijn opgeslagen en teruggelezen. Apple toont 4+. [Prijs en regio’s](https://github.com/dirkiee2/skikaart-ios/actions/runs/50630279061) zijn vastgelegd. De controle bij Apple vond acht verwerkte iPhone-beelden en twee Watch-beelden. De beelden komen uit 2.19.
+- [143 Swift-tests in 25 suites](https://github.com/dirkiee2/skikaart-ios/actions/runs/50630802925) op Xcode 27.1 geslaagd, inclusief controle van de Watch-koppeling, FIT-import, privacymanifesten en een lokale MapLibre-download. 24 lokale tests, TypeScript, de interfacecontrole en de controle op productieafhankelijkheden slaagden. [De donkere bedieningstest](https://github.com/dirkiee2/skikaart-ios/actions/runs/50629851224) opende de nieuwe bronvermelding vanuit Bewaard.
+- De 3D-gebiedskaart gebruikt gebundelde software. Een lokale proef met een synthetische kaart in Chromium controleerde laden zonder externe scripts, ongeldige kaartgegevens en een time-out. Kaarttegels en de 3D-weergave van een afdaling hebben nog steeds internet nodig.
+- Bij de gebiedslijst van 14 december behielden 4.050 van de 4.096 gebieden het bestaande zoomniveau. In 46 grote gebieden beperkt de app het detail van de offline ondergrond. Voor Zillertal Arena komt de raming op 475 vectortegels tot en met niveau 14. Dit is geen meting van de werkelijke downloadgrootte. De app telt ontvangen gegevens met een marge voor lopende aanvragen.
+- Lokaal met 16 hoogtetegels en dezelfde gebiedsgegevens als de gebundelde reservekaart gaven vijf trajecten elk een route met Snelste en Alleen blauw. Tijden en pistekeuzes blijven schattingen. Controleer lokaal de borden en liftstatus.
+- De [privacyverklaring](https://ski-app.skikaart.workers.dev/privacy) en [supportpagina](https://ski-app.skikaart.workers.dev/support) zijn na 182 geslaagde tests, de Worker-controle en de webbuild gepubliceerd. De livebestanden komen byte voor byte overeen met de twee bestanden in `web/`.
+- De praktijkproef met twee iPhones, een vergrendelde opname, batterijverbruik, de Series 8 en een volledige offlinekaart in vliegtuigstand blijft nodig. Gebruik de [teststappen](../testflight-winter.md). Ga pas na de toesteltest en de persoonlijke verklaringen verder met de eindbuild.
+
 ## Versie 2.21.0
 
 - De [ondertekende build 99](https://github.com/dirkiee2/skikaart-ios/actions/runs/50626574769) is met Xcode 27.1 gemaakt. [Interne TestFlight-toegang en Nederlandse instructies](https://github.com/dirkiee2/skikaart-ios/actions/runs/50627854607) zijn bevestigd. [Het besloten concept](https://github.com/dirkiee2/skikaart-ios/actions/runs/50626539686) is bijgewerkt naar 2.21.0 met behoud van contact en teksten. Vrijgave blijft handmatig.

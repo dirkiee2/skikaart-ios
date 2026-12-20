@@ -125,3 +125,10 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 2. Bekijk bij het bergweer de bron en licentie. Open ook een eerder opgenomen afdaling in 3D. Voor beide 3D-weergaven is internet nodig.
 3. Zet vliegtuigstand aan. Open Bewaard → Bronnen en licenties. Controleer of de bronvermeldingen voor de hoogtekaart en software leesbaar zijn. Links openen alleen online.
 4. Open de gedownloade 2D-kaart en een hoogteprofiel. Controleer dat live delen uit blijft als het eerder uit stond.
+
+## 2.22.1 · Zoeken en routekeuze
+
+1. Open Zoeken en typ Zillertal Arena. Het zoekveld blijft bovenaan staan. Open het gebied en zoek via het vergrootglas piste 85. Test de wisknop.
+2. Open in Ischgl Route. Typ 26 als beginpunt en 14 als bestemming. Tik op Gereed en kies telkens de exacte piste. Controleer de route en wissel de punten om.
+3. Probeer bij Zoeken een vraag zoals ‘Welke rode pistes zijn er?’ en open een resultaat.
+4. Test ook de eerder gedownloade kaart in vliegtuigstand. Voor de 3D-kaart is internet nodig.

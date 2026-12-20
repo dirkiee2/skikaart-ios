@@ -70,7 +70,7 @@ struct RouteView: View {
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .safeAreaPadding(.bottom, 28)
         .navigationTitle("Route")
         .navigationBarTitleDisplayMode(.inline)
@@ -155,6 +155,7 @@ struct RouteView: View {
                 model.routeDraft.picking = nil
                 model.routeDraft.mapPickActive = false
             } else {
+                model.sheetDetent = .large
                 model.routeDraft.picking = field
                 model.routeDraft.mapPickActive = false
             }
@@ -187,37 +188,40 @@ struct RouteView: View {
                 )
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .submitLabel(.done)
                 .accessibilityIdentifier("route.pickerField")
             }
 
-            HStack(spacing: 10) {
-                Button {
-                    locating = true
-                    missingLocation = false
-                    Task {
-                        defer { locating = false }
-                        guard let coord = await model.location.requestCurrentLocation() else {
-                            missingLocation = true
-                            return
+            if pickerQuery.isEmpty {
+                HStack(spacing: 10) {
+                    Button {
+                        locating = true
+                        missingLocation = false
+                        Task {
+                            defer { locating = false }
+                            guard let coord = await model.location.requestCurrentLocation() else {
+                                missingLocation = true
+                                return
+                            }
+                            guard model.routeDraft.picking == field, !model.routeDraft.mapPickActive else { return }
+                            model.setRouteEndpoint(RouteEndpoint(label: "Mijn locatie", lon: coord.longitude, lat: coord.latitude), for: field)
                         }
-                        guard model.routeDraft.picking == field, !model.routeDraft.mapPickActive else { return }
-                        model.setRouteEndpoint(RouteEndpoint(label: "Mijn locatie", lon: coord.longitude, lat: coord.latitude), for: field)
+                    } label: {
+                        Label(locating ? "Zoeken…" : "Mijn locatie", systemImage: "location.fill")
+                            .frame(maxWidth: .infinity)
                     }
-                } label: {
-                    Label(locating ? "Zoeken…" : "Mijn locatie", systemImage: "location.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.glass)
-                .disabled(locating)
+                    .buttonStyle(.glass)
+                    .disabled(locating)
 
-                Button {
-                    model.startRouteMapPick(for: field)
-                } label: {
-                    Label("Kies op de kaart", systemImage: "mappin.and.ellipse")
-                        .frame(maxWidth: .infinity)
+                    Button {
+                        model.startRouteMapPick(for: field)
+                    } label: {
+                        Label("Kies op de kaart", systemImage: "mappin.and.ellipse")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass)
+                    .tint(.primary)
                 }
-                .buttonStyle(.glass)
-                .tint(.primary)
             }
 
             if missingLocation {
@@ -235,12 +239,18 @@ struct RouteView: View {
         let filteredPlaces: [Poi] = q.isEmpty
             ? Array(model.browsablePlaces.filter { $0.onSlope == true && ["restaurant", "hut", "cafe", "bar"].contains($0.kind) }.prefix(6))
             : pickerMatchedPlaces
-        let filteredRuns = Array((q.isEmpty ? model.runs : model.runs.filter {
+        let matches = q.isEmpty ? model.runs : model.runs.filter {
             $0.props.name.lowercased().contains(q) || $0.props.ref.lowercased().contains(q) || $0.props.label.lowercased().contains(q)
-        }).prefix(20))
+        }
+        let exact = matches.filter { !q.isEmpty && $0.props.ref.lowercased() == q }
+        let filteredRuns = Array(matches.lazy.filter { q.isEmpty || $0.props.ref.lowercased() != q }.prefix(20))
         let filteredLifts = Array((q.isEmpty ? model.lifts : model.lifts.filter {
             $0.props.name.lowercased().contains(q) || $0.props.label.lowercased().contains(q)
         }).prefix(20))
+
+        if !exact.isEmpty {
+            runChoices(exact, title: "Piste " + q.uppercased(), field: field)
+        }
 
         if !filteredPlaces.isEmpty {
             Section(q.isEmpty ? "Hutten en restaurants op de berg" : "Plekken") {
@@ -256,17 +266,7 @@ struct RouteView: View {
         }
 
         if !filteredRuns.isEmpty {
-            Section("Pistes") {
-                ForEach(filteredRuns) { run in
-                    Button {
-                        pickRunEndpoint(run, for: field)
-                    } label: {
-                        RunListRow(run: run)
-                    }
-                    .tint(.primary)
-                    .accessibilityIdentifier("route.pickRun.\(run.props.ref.isEmpty ? run.key : run.props.ref)")
-                }
-            }
+            runChoices(filteredRuns, title: exact.isEmpty ? "Pistes" : "Andere pistes", field: field)
         }
 
         if !filteredLifts.isEmpty {
@@ -411,6 +411,20 @@ struct RouteView: View {
                 Text("Kies een begin- en eindpunt door op een veld hierboven te tikken.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func runChoices(_ runs: [RunSummary], title: String, field: RouteField) -> some View {
+        Section(title) {
+            ForEach(runs) { run in
+                Button {
+                    pickRunEndpoint(run, for: field)
+                } label: {
+                    RunListRow(run: run)
+                }
+                .tint(.primary)
+                .accessibilityIdentifier("route.pickRun.\(run.props.ref.isEmpty ? run.key : run.props.ref)")
             }
         }
     }
