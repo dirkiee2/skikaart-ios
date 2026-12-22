@@ -80,6 +80,8 @@ struct LockScreenSkiDayView: View {
                 }
             }
         }
+        // De scheidingslijnen vullen anders alle hoogte die iOS aanbiedt.
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
     }

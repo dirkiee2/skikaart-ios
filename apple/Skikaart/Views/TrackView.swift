@@ -22,6 +22,15 @@ struct TrackView: View {
         return recorder.livePoints.isEmpty ? "Start skidag" : "Ga verder met vandaag"
     }
 
+    /// Een lijst kleurt het symbool van een Label altijd in de accentkleur. Op een blauwe knop valt het dan weg.
+    private func buttonLabel(_ title: String, symbol: String, color: Color) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(color)
+        }
+    }
+
     private var recordingControls: some View {
         Section {
             if recorder.isRecording {
@@ -58,7 +67,7 @@ struct TrackView: View {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         model.resumeSkiDay()
                     } label: {
-                        Label("Hervat skidag", systemImage: "play.fill")
+                        buttonLabel("Hervat skidag", symbol: "play.fill", color: .white)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.glassProminent)
@@ -69,7 +78,7 @@ struct TrackView: View {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         model.pauseSkiDay()
                     } label: {
-                        Label("Pauze", systemImage: "pause.fill")
+                        buttonLabel("Pauze", symbol: "pause.fill", color: .primary)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.glass)
@@ -80,7 +89,7 @@ struct TrackView: View {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     model.stopSkiDay()
                 } label: {
-                    Label("Stop met opnemen", systemImage: "stop.circle.fill")
+                    buttonLabel("Stop met opnemen", symbol: "stop.circle.fill", color: SkikaartColor.danger)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glass)
@@ -100,7 +109,7 @@ struct TrackView: View {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     Task { _ = await model.startSkiDay() }
                 } label: {
-                    Label(startLabel, systemImage: "record.circle")
+                    buttonLabel(startLabel, symbol: "record.circle", color: .white)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)

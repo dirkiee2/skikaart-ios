@@ -86,12 +86,11 @@ struct SkiDayLiveActivity: Widget {
                                 islandMetric(title: "Top", value: "\(context.state.topSpeedKmh) km/u")
                             }
                         }
-                        HStack(spacing: 5) {
+                        HStack(spacing: 8) {
                             if let last = context.state.lastActivityLabel, !last.isEmpty {
-                                Image(systemName: "flag.checkered")
-                                    .font(.caption2)
-                                Text(last)
+                                Label(last, systemImage: "flag.checkered")
                                     .font(.caption2.weight(.medium))
+                                    .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
                             Spacer()
@@ -99,7 +98,9 @@ struct SkiDayLiveActivity: Widget {
                                 PauseControl(paused: context.state.pausedAt != nil)
                             }
                         }
-                        .foregroundStyle(.secondary)
+                        // Vrij van de ronde hoeken van het eiland.
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 4)
                     }
                     .padding(.top, 2)
                 }
