@@ -2,15 +2,23 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
+extension Color {
+    /// Pauzekleur voor widgets. Oranje is op een lichte achtergrond te licht om te lezen.
+    static let widgetPaused = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? .systemOrange : UIColor(red: 0.62, green: 0.31, blue: 0, alpha: 1)
+    })
+}
+
 /// Rode stip tijdens de opname, pauzeteken als de skidag op pauze staat.
 struct RecordingMark: View {
     let paused: Bool
+    var pausedColor: Color = .orange
 
     var body: some View {
         if paused {
             Image(systemName: "pause.fill")
                 .font(.caption2.weight(.bold))
-                .foregroundStyle(.orange)
+                .foregroundStyle(pausedColor)
                 .accessibilityLabel("Op pauze")
         } else {
             Circle()
@@ -27,12 +35,13 @@ struct PauseControl: View {
     var iconOnly = false
     /// Op de donkere kaart van de Live Activity is de knop wit, in de widget volgt hij de tekstkleur.
     var tint: Color = .white
+    var pausedTint: Color = .orange
 
     var body: some View {
         Group {
             if paused {
                 Button(intent: ResumeSkiDayIntent()) { label("Hervat", symbol: "play.fill") }
-                    .tint(.orange)
+                    .tint(pausedTint)
                     .accessibilityLabel("Hervat skidag")
             } else {
                 Button(intent: PauseSkiDayIntent()) { label("Pauze", symbol: "pause.fill") }
@@ -88,7 +97,7 @@ struct SkiDayWidgetContent: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    if day.isRecording { RecordingMark(paused: day.pausedAt != nil) }
+                    if day.isRecording { RecordingMark(paused: day.pausedAt != nil, pausedColor: .widgetPaused) }
                 }
                 Spacer(minLength: 0)
                 Text(day.verticalMeters > 0 ? "\(day.verticalMeters) m ↓" : day.formattedDistance)
@@ -109,7 +118,7 @@ struct SkiDayWidgetContent: View {
                         .lineLimit(day.isRecording ? 2 : 1)
                     Spacer(minLength: 0)
                     if day.isRecording {
-                        PauseControl(paused: day.pausedAt != nil, iconOnly: true, tint: .primary)
+                        PauseControl(paused: day.pausedAt != nil, iconOnly: true, tint: .primary, pausedTint: .widgetPaused)
                     }
                 }
             }
@@ -143,11 +152,11 @@ struct SkiDayWidgetContent: View {
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     if day.isRecording, let start = day.startedAt {
-                        RecordingMark(paused: day.pausedAt != nil)
+                        RecordingMark(paused: day.pausedAt != nil, pausedColor: .widgetPaused)
                         SkiClock.timer(from: start, pausedAt: day.pausedAt)
                             .font(.caption.weight(.bold))
                             .monospacedDigit()
-                            .foregroundStyle(day.pausedAt == nil ? .red : .orange)
+                            .foregroundStyle(day.pausedAt == nil ? .red : Color.widgetPaused)
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: 56, alignment: .trailing)
                     }
@@ -166,7 +175,7 @@ struct SkiDayWidgetContent: View {
                             .lineLimit(1)
                         Spacer(minLength: 0)
                         if day.isRecording {
-                            PauseControl(paused: day.pausedAt != nil, tint: .primary)
+                            PauseControl(paused: day.pausedAt != nil, tint: .primary, pausedTint: .widgetPaused)
                         }
                     }
                 }
@@ -256,7 +265,7 @@ struct SkiDayWidgetContent: View {
                 Text("\(day.runCount) afd. · \(day.formattedDistance)")
                     .monospacedDigit()
                     .lineLimit(1)
-                Text(day.pausedAt == nil ? "\(day.verticalMeters) m ↓ · max \(day.topSpeedKmh) km/u" : "Op pauze")
+                Text(verbatim: day.pausedAt == nil ? "\(day.verticalMeters) m ↓ · max \(day.topSpeedKmh) km/u" : "Op pauze")
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

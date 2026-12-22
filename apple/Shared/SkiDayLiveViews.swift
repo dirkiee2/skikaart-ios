@@ -6,6 +6,11 @@ struct LockScreenSkiDayView: View {
     let state: SkiDayActivityAttributes.ContentState
     var isStale = false
 
+    private var noteSymbol: String {
+        if state.pausedAt != nil { return "pause.fill" }
+        return isStale ? "location.slash" : "sparkles"
+    }
+
     private var note: String? {
         if state.pausedAt != nil { return "Op pauze. Er wordt niets opgenomen." }
         if isStale { return "Al even geen nieuwe GPS-meting" }
@@ -70,9 +75,9 @@ struct LockScreenSkiDayView: View {
 
             if let note {
                 HStack(spacing: 6) {
-                    Image(systemName: isStale ? "location.slash" : "sparkles")
+                    Image(systemName: noteSymbol)
                         .font(.caption2)
-                        .foregroundStyle(isStale ? .orange : .cyan)
+                        .foregroundStyle(noteSymbol == "sparkles" ? .cyan : .orange)
                     Text(note)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(Color.white.opacity(0.85))
@@ -119,7 +124,7 @@ struct SmartStackSkiDayView: View {
                 .font(.title3.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(.cyan)
-            Text("\(state.runCount) afd. · \(state.verticalMeters) m ↓")
+            Text(verbatim: "\(state.runCount) afd. · \(state.verticalMeters) m ↓")
                 .font(.caption2)
                 .monospacedDigit()
                 .foregroundStyle(Color.white.opacity(0.85))

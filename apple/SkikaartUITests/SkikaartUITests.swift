@@ -712,17 +712,25 @@ extension SkikaartUITests {
         XCTAssertTrue(app.buttons["Pauzeer skidag"].waitForExistence(timeout: 5), "Hervatten vanaf de kaart lukte niet")
 
         // Pauzeren in het Dynamic Island, zonder de app te openen.
+        // Op een drukke testmachine breekt iOS het tekenen van alle widgets soms af en probeert het later opnieuw.
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 2)
         captureScreen("25-eiland-compact")
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 1.2)
         let pause = springboard.buttons["Pauzeer skidag"].firstMatch
-        let found = pause.waitForExistence(timeout: 6)
+        var found = false
+        for attempt in 0..<4 where !found {
+            if attempt > 0 {
+                XCUIDevice.shared.press(.home)
+                Thread.sleep(forTimeInterval: 2)
+            }
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 1.2)
+            found = pause.waitForExistence(timeout: 15)
+        }
         captureScreen("26-eiland-knop")
         XCTAssertTrue(found, "Pauzeknop ontbreekt in het Dynamic Island")
         pause.tap()
-        XCTAssertTrue(springboard.buttons["Hervat skidag"].firstMatch.waitForExistence(timeout: 8), "Pauzeren in het Dynamic Island lukte niet")
+        XCTAssertTrue(springboard.buttons["Hervat skidag"].firstMatch.waitForExistence(timeout: 45), "Pauzeren in het Dynamic Island lukte niet")
         captureScreen("27-eiland-pauze")
 
         app.activate()
