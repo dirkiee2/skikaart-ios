@@ -638,3 +638,36 @@ extension SkikaartUITests {
         capture("19-terugpunt", app: overview)
     }
 }
+
+extension SkikaartUITests {
+    /// Haalt een groot gebied echt op bij de kaartaanbieders. Alleen op verzoek, om hun servers te ontzien:
+    /// kies deze test als filter in de workflow, dan zet het script REAL_DOWNLOAD.
+    @MainActor
+    func test17_realDownloadOfLargeResort() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["REAL_DOWNLOAD"] == "1", "Alleen op verzoek")
+        let app = launchApp(start: "gebied/1eeb56a80185")
+        tapWhenReady(app.buttons["area.offlineButton"].firstMatch, in: app, timeout: 40)
+        tapWhenReady(app.buttons["offline.saveButton"], in: app, timeout: 15)
+        Thread.sleep(forTimeInterval: 8)
+        capture("20-kitzski-bezig", app: app)
+        // Even naar een andere app en terug: de download moet doorgaan.
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 10)
+        app.activate()
+        let failed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "niet helemaal gelukt")).firstMatch
+        let done = app.staticTexts["Offline bewaard"]
+        let deadline = Date().addingTimeInterval(600)
+        while !done.exists && !failed.exists && Date() < deadline { Thread.sleep(forTimeInterval: 3) }
+        capture("21-kitzski-klaar", app: app)
+        XCTAssertTrue(done.exists, failed.exists ? failed.label : "Download niet klaar binnen 10 minuten")
+        tapWhenReady(app.buttons["offline.check"], in: app, timeout: 15)
+        XCTAssertTrue(app.staticTexts["Lokaal gecontroleerd"].waitForExistence(timeout: 30))
+        app.terminate()
+
+        // Een bewaard gebied opent zonder melding over de verbinding.
+        let again = launchApp(start: "gebied/1eeb56a80185")
+        XCTAssertTrue(again.buttons["area.routeButton"].waitForExistence(timeout: 30))
+        XCTAssertFalse(again.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Geen verbinding")).firstMatch.exists)
+        capture("22-kitzski-bewaard", app: again)
+    }
+}

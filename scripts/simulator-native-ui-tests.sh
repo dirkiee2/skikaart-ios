@@ -68,6 +68,8 @@ TEST_ARGS=(
   -resultBundlePath "$RESULT_BUNDLE"
 )
 if [ -n "$FILTER" ]; then
+  # xcodebuild geeft TEST_RUNNER_-variabelen door aan de testrunner.
+  if [[ "$FILTER" == *test17_* ]]; then export TEST_RUNNER_REAL_DOWNLOAD=1; fi
   IFS=',' read -ra FILTERS <<< "$FILTER"
   for test_id in "${FILTERS[@]}"; do
     TEST_ARGS+=("-only-testing:$test_id")

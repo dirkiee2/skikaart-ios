@@ -243,14 +243,16 @@ extension TrackStatsTests {
         let path = "days/\(date).json"
         try await files.writeJSON([date], to: "days-index.json")
         try await files.writeJSON(DayFile(date: date, areaId: nil, locationName: "Eerst", source: nil, points: sampleDay()), to: path)
+        // Hele seconden: het bestandssysteem bewaart een teruggezette datum minder precies.
+        let stamp = Date(timeIntervalSince1970: 1_770_000_000)
+        let full = root.appendingPathComponent(path).path
+        try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: full)
         let recorder = TrackRecorder(files: files)
         await recorder.loadInitialState()
         await recorder.refreshDaySummaries()
         #expect(recorder.daySummaries[date]?.locationName == "Eerst")
 
         // Zelfde wijzigingsdatum: het bestand wordt niet opnieuw gelezen.
-        let stamp = try #require(await files.modificationDate(path))
-        let full = root.appendingPathComponent(path).path
         try await files.writeJSON(DayFile(date: date, areaId: nil, locationName: "Later", source: nil, points: sampleDay()), to: path)
         try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: full)
         await recorder.refreshDaySummaries()
