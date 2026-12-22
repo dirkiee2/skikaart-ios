@@ -204,6 +204,7 @@ public final class AppModel {
     public let offline = OfflineStore()
     public let track = TrackRecorder()
     private let watchLink = WatchLink()
+    private let pauseReminder = PauseReminder()
     public let family = FamilyModel()
     public let skiedRuns = SkiedRunsStore()
     public let liveActivity = LiveActivityManager()
@@ -430,6 +431,12 @@ public final class AppModel {
             self.mapStyleRevision += 1
 
             track.onForcedStop = { [weak self] in self?.stopSkiDay() }
+            track.onMovedWhilePaused = { [weak self] in self?.pauseReminder.movedAway() }
+            SkiDayPauseRelay.handler = { [weak self] paused in
+                guard let self, self.track.isRecording else { return false }
+                if paused { self.pauseSkiDay() } else { self.resumeSkiDay() }
+                return true
+            }
             track.onRecordedPoint = { [weak self] point in
                 self?.family.handleTrackedPoint(point)
             }
@@ -452,6 +459,7 @@ public final class AppModel {
             await skiedRuns.load()
             await track.loadInitialState()
             if !track.isRecording {
+                pauseReminder.cancel()
                 liveActivity.cleanupOrphanedActivitiesIfIdle()
             }
             await family.loadInitialState()
@@ -1999,6 +2007,7 @@ public final class AppModel {
     public func startSkiDay(askNotifications: Bool = true) async -> TrackStartOutcome {
         let outcome = await track.start(areaId: activeArea?.id, askNotifications: askNotifications && family.creds != nil)
         if outcome == .started {
+            pauseReminder.cancel()
             watchLink.publish(force: true)
             showTrackOnMap = true
             viewingTrackDate = TrackAnalyzer.todayDateString()
@@ -2014,7 +2023,31 @@ public final class AppModel {
         return outcome
     }
 
+    /// De opname blijft bestaan, maar er komt niets bij het spoor en er gaat geen positie naar de familie.
+    public func pauseSkiDay() {
+        guard track.isRecording, !track.isPaused else { return }
+        track.pause()
+        family.endPositionSession()
+        pauseReminder.begin(askPermission: track.foreground)
+        syncAfterPauseChange()
+    }
+
+    public func resumeSkiDay() {
+        guard track.isRecording, track.isPaused else { return }
+        track.resume()
+        // Na middernacht rondt de recorder de oude skidag af in plaats van te hervatten.
+        guard track.isRecording else { return }
+        pauseReminder.cancel()
+        syncAfterPauseChange()
+    }
+
+    private func syncAfterPauseChange() {
+        watchLink.publish(force: true)
+        syncLiveActivityAndWidget(force: true)
+    }
+
     public func stopSkiDay() {
+        pauseReminder.cancel()
         track.prepareToStop()
         let finalState = makeLiveActivityState(isRecording: false)
         let areaName = activeArea?.n ?? resolvedTrackAreaName()
@@ -2376,7 +2409,8 @@ public final class AppModel {
 
     private func makeLiveActivityState(isRecording: Bool) -> SkiDayActivityAttributes.ContentState {
         let s = track.liveStats
-        let start = track.startedAt
+        let paused = isRecording ? track.pausedAt : nil
+        let start = track.clockStart
             ?? s.startT.map { Date(timeIntervalSince1970: $0 / 1000.0) }
             ?? Date()
         return SkiDayActivityAttributes.ContentState(
@@ -2388,9 +2422,10 @@ public final class AppModel {
             totalMeters: s.totalMeters,
             verticalMeters: Int(s.vertical.rounded()),
             topSpeedKmh: Int((s.effectiveTopSpeed * 3.6).rounded()),
-            currentSpeedKmh: isRecording ? Int((s.currentSpeed * 3.6).rounded()) : 0,
+            currentSpeedKmh: isRecording && paused == nil ? Int((s.currentSpeed * 3.6).rounded()) : 0,
             currentAltitude: track.livePoints.last?.alt.map { Int($0.rounded()) },
-            lastActivityLabel: isRecording && track.latestFix == nil ? "Wacht op GPS" : latestTrackActivityLabel()
+            lastActivityLabel: isRecording && paused == nil && track.latestFix == nil ? "Wacht op GPS" : latestTrackActivityLabel(),
+            pausedAt: paused
         )
     }
 

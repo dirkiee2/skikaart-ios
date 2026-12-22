@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -26,10 +27,10 @@ struct SkiDayLiveActivity: Widget {
                                 .lineLimit(1)
                         }
                         if context.state.isRecording {
-                            Text(context.state.startedAt, style: .timer)
+                            SkiClock.timer(from: context.state.startedAt, pausedAt: context.state.pausedAt)
                                 .font(.subheadline.weight(.bold))
                                 .monospacedDigit()
-                                .foregroundStyle(.white)
+                                .foregroundStyle(context.state.pausedAt == nil ? .white : .orange)
                         } else {
                             Text("Gestopt")
                                 .font(.subheadline.weight(.semibold))
@@ -74,24 +75,26 @@ struct SkiDayLiveActivity: Widget {
                                 islandMetric(title: "Top", value: "\(context.state.topSpeedKmh) km/u")
                             }
                         }
-                        if let last = context.state.lastActivityLabel, !last.isEmpty {
-                            HStack(spacing: 5) {
+                        HStack(spacing: 5) {
+                            if let last = context.state.lastActivityLabel, !last.isEmpty {
                                 Image(systemName: "flag.checkered")
                                     .font(.caption2)
                                 Text(last)
                                     .font(.caption2.weight(.medium))
                                     .lineLimit(1)
-                                Spacer()
                             }
-                            .foregroundStyle(.secondary)
+                            Spacer()
+                            if context.state.isRecording {
+                                PauseControl(paused: context.state.pausedAt != nil)
+                            }
                         }
+                        .foregroundStyle(.secondary)
                     }
                     .padding(.top, 2)
                 }
             } compactLeading: {
                 HStack(spacing: 4) {
-                    Image(systemName: "figure.skiing.downhill")
-                        .foregroundStyle(.cyan)
+                    islandSymbol(context.state)
                     if context.state.runCount > 0 {
                         Text("\(context.state.runCount)")
                             .font(.caption.weight(.bold))
@@ -112,12 +115,18 @@ struct SkiDayLiveActivity: Widget {
                 .monospacedDigit()
                 .foregroundStyle(.white)
             } minimal: {
-                Image(systemName: "figure.skiing.downhill")
-                    .foregroundStyle(.cyan)
+                islandSymbol(context.state)
             }
             .widgetURL(URL(string: "skikaart://skidag"))
             .keylineTint(.cyan)
         }
+    }
+
+    private func islandSymbol(_ state: SkiDayActivityAttributes.ContentState) -> some View {
+        let paused = state.pausedAt != nil
+        return Image(systemName: paused ? "pause.fill" : "figure.skiing.downhill")
+            .foregroundStyle(paused ? .orange : .cyan)
+            .accessibilityLabel(paused ? "Skidag op pauze" : "Skidag actief")
     }
 
     private func islandMetric(title: String, value: String) -> some View {
@@ -130,6 +139,28 @@ struct SkiDayLiveActivity: Widget {
                 .monospacedDigit()
                 .foregroundStyle(.white)
         }
+    }
+}
+
+/// Pauzeert of hervat zonder de app te openen.
+private struct PauseControl: View {
+    let paused: Bool
+
+    var body: some View {
+        Group {
+            if paused {
+                Button(intent: ResumeSkiDayIntent()) { Label("Hervat", systemImage: "play.fill") }
+                    .tint(.orange)
+                    .accessibilityLabel("Hervat skidag")
+            } else {
+                Button(intent: PauseSkiDayIntent()) { Label("Pauze", systemImage: "pause.fill") }
+                    .tint(.white)
+                    .accessibilityLabel("Pauzeer skidag")
+            }
+        }
+        .font(.caption.weight(.semibold))
+        .buttonStyle(.bordered)
+        .fixedSize()
     }
 }
 
@@ -150,14 +181,13 @@ private struct LockScreenSkiDayView: View {
                 Spacer()
                 if state.isRecording {
                     HStack(spacing: 5) {
-                        Circle()
-                            .fill(.red)
-                            .frame(width: 7, height: 7)
-                        Text(state.startedAt, style: .timer)
+                        RecordingMark(paused: state.pausedAt != nil)
+                        SkiClock.timer(from: state.startedAt, pausedAt: state.pausedAt)
                             .font(.subheadline.weight(.bold))
                             .monospacedDigit()
                             .foregroundStyle(.white)
                     }
+                    PauseControl(paused: state.pausedAt != nil)
                 } else {
                     Text("Gestopt")
                         .font(.caption.weight(.semibold))

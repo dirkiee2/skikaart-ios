@@ -25,6 +25,23 @@ struct WatchTests {
         #expect(!day.current(at: now.addingTimeInterval(65)))
     }
 
+    @Test func pauseAndResumeOnlyMatchTheCurrentState() throws {
+        let pause = WatchRequest(sent: now, action: .pause(session: now))
+        let resume = WatchRequest(sent: now, action: .resume(session: now))
+        #expect(pause.matches(day, now: now))
+        #expect(!resume.matches(day, now: now))
+        var paused = day
+        paused.lastFix = now
+        #expect(paused.recentFix(at: now))
+        paused.paused = now
+        paused.clock = now.addingTimeInterval(-60)
+        #expect(!paused.recentFix(at: now))
+        #expect(!pause.matches(paused, now: now))
+        #expect(resume.matches(paused, now: now))
+        #expect(!WatchRequest(sent: now, action: .resume(session: now.addingTimeInterval(1))).matches(paused, now: now))
+        #expect(try JSONDecoder().decode(WatchSkiDay.self, from: JSONEncoder().encode(paused)) == paused)
+    }
+
     @Test func startingRequiresMatchingSharingPreference() throws {
         var idle = day
         let request = WatchRequest(sent: now, action: .start(sharing: false))

@@ -127,6 +127,7 @@ public final class LiveActivityManager {
 
         var stoppedState = finalState
         stoppedState.isRecording = false
+        stoppedState.pausedAt = nil
         stoppedState.currentSpeedKmh = 0
 
         saveWidgetSnapshot(
@@ -261,12 +262,13 @@ public final class LiveActivityManager {
             topSpeedKmh: state.topSpeedKmh,
             durationSeconds: durationSeconds,
             lastActivityLabel: state.lastActivityLabel,
-            updatedAt: Date()
+            updatedAt: Date(),
+            pausedAt: state.pausedAt
         )
         SkiDaySharedStore.save(snapshot)
 
         let now = Date()
-        let sig = "\(date)|\(isRecording)|\(state.runCount)|\(state.liftCount)|\(Int(state.displayMeters / 100))|\(state.verticalMeters / 25)|\(state.topSpeedKmh)"
+        let sig = "\(date)|\(isRecording)|\(state.pausedAt != nil)|\(state.runCount)|\(state.liftCount)|\(Int(state.displayMeters / 100))|\(state.verticalMeters / 25)|\(state.topSpeedKmh)"
         if forceReload || (sig != lastWidgetSignature && now.timeIntervalSince(lastWidgetReloadAt) >= 20) {
             lastWidgetSignature = sig
             lastWidgetReloadAt = now
@@ -275,6 +277,6 @@ public final class LiveActivityManager {
     }
 
     private func signature(for state: SkiDayActivityAttributes.ContentState) -> String {
-        "\(state.runCount)|\(state.liftCount)|\(Int(state.displayMeters / 100))|\(state.topSpeedKmh)|\(state.lastActivityLabel ?? "")"
+        "\(state.runCount)|\(state.liftCount)|\(Int(state.displayMeters / 100))|\(state.topSpeedKmh)|\(state.lastActivityLabel ?? "")|\(state.pausedAt != nil)"
     }
 }

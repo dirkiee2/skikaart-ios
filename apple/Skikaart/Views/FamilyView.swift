@@ -267,6 +267,8 @@ struct FamilyView: View {
                 Text("Live delen staat uit. Eerder gedeelde posities blijven tot 12 uur zichtbaar.")
             } else if !model.track.isRecording {
                 Text("Delen staat klaar. Start een skidag om je positie door te geven.")
+            } else if model.track.isPaused {
+                Text("Je skidag staat op pauze. Delen gaat verder zodra je hervat. Je laatst gedeelde positie blijft tot 12 uur zichtbaar.")
             } else if fam.deliveryFailed {
                 Text("Positie niet verzonden. Bij nieuwe GPS-metingen proberen we het opnieuw. De wachttijd loopt op tot één minuut.")
             } else if let last = fam.lastDelivery {

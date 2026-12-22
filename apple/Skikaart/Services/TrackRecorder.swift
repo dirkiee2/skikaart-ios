@@ -21,6 +21,15 @@ public final class TrackRecorder: NSObject {
     public private(set) var interruptedSession: TrackingStateFile?
     public private(set) var storageWarning: String?
     public var onForcedStop: (() -> Void)?
+    /// De skiër gaat weer op pad terwijl de opname op pauze staat.
+    public var onMovedWhilePaused: (() -> Void)?
+    private var pauseState = RecordingPause()
+    /// Metingen van vóór de start of het hervatten tellen niet mee.
+    private var acceptSince: Date?
+    public var pausedAt: Date? { pauseState.since }
+    public var isPaused: Bool { pausedAt != nil }
+    /// Begintijd voor de teller, zonder pauzes. `startedAt` blijft de vaste herkenning van de opname.
+    public var clockStart: Date? { startedAt.map(pauseState.clockStart) }
     private var permissionRequest: CheckedContinuation<Bool, Never>?
 
     public var selectedDate: String = TrackAnalyzer.todayDateString()
@@ -477,20 +486,7 @@ public final class TrackRecorder: NSObject {
             await files.delete("tracking.json")
             return .noPermission
         }
-        cadence = TrackUpdateCadence()
-        analyzedCount = livePoints.count
-        startedAt = now
-        latestFix = nil
-        interruptedSession = nil
-        recordingAreaId = id
-        if selectedDayAreaId == nil { selectedDayAreaId = id }
-        if liveAreaId == nil { liveAreaId = id }
-
-        manager.allowsBackgroundLocationUpdates = true
-        manager.showsBackgroundLocationIndicator = true
-        backgroundSession = CLBackgroundActivitySession()
-        manager.startUpdatingLocation()
-        isRecording = true
+        beginRecording(areaId: id, now: now)
 
         // Meldingstoestemming pas vragen zodra opnemen loopt (nooit vooraf).
         if askNotifications {
@@ -500,6 +496,57 @@ public final class TrackRecorder: NSObject {
         }
 
         return .started
+    }
+
+    func beginRecording(areaId id: String?, now: Date) {
+        cadence = TrackUpdateCadence()
+        analyzedCount = livePoints.count
+        startedAt = now
+        acceptSince = now
+        pauseState = RecordingPause()
+        latestFix = nil
+        interruptedSession = nil
+        recordingAreaId = id
+        if selectedDayAreaId == nil { selectedDayAreaId = id }
+        if liveAreaId == nil { liveAreaId = id }
+
+        manager.allowsBackgroundLocationUpdates = true
+        manager.showsBackgroundLocationIndicator = true
+        backgroundSession = CLBackgroundActivitySession()
+        usePreciseLocation(true)
+        manager.startUpdatingLocation()
+        isRecording = true
+    }
+
+    /// Tijdens een pauze volstaat een zuinige, grove meting. Die blijft op het toestel en komt niet in het spoor.
+    /// De achtergrondsessie blijft actief, zodat hervatten ook werkt vanaf het toegangsscherm en de Watch.
+    private func usePreciseLocation(_ precise: Bool) {
+        manager.desiredAccuracy = precise ? kCLLocationAccuracyBest : kCLLocationAccuracyHundredMeters
+        manager.distanceFilter = precise ? 8 : 100
+    }
+
+    public func pause(at now: Date = Date()) {
+        guard isRecording, !isPaused, let startedAt else { return }
+        finishStats(date: TrackAnalyzer.todayDateString(startedAt))
+        pauseState.begin(at: now, near: latestFix == nil ? nil : livePoints.last)
+        usePreciseLocation(false)
+    }
+
+    public func resume(at now: Date = Date()) {
+        guard isRecording, isPaused, !stopIfDayPassed() else { return }
+        pauseState.end(at: now)
+        acceptSince = now
+        latestFix = nil
+        cadence = TrackUpdateCadence()
+        usePreciseLocation(true)
+    }
+
+    /// Een vergeten opname of pauze loopt niet door in de volgende dag.
+    private func stopIfDayPassed() -> Bool {
+        guard let startedAt, !Calendar.current.isDateInToday(startedAt) else { return false }
+        startAlertMessage = "De skidag is afgelopen. Start een nieuwe opname voor vandaag."
+        if let onForcedStop { onForcedStop() } else { stop() }
+        return true
     }
 
     private static let permissionMessage = "Geen opname. Geef Skikaart toegang tot je locatie in Instellingen."
@@ -549,6 +596,8 @@ public final class TrackRecorder: NSObject {
         backgroundSession = nil
         isRecording = false
         startedAt = nil
+        acceptSince = nil
+        pauseState = RecordingPause()
         latestFix = nil
         discardInterruption()
     }
@@ -586,7 +635,7 @@ public final class TrackRecorder: NSObject {
         foreground = active
         finalRefresh?.cancel()
         finalRefresh = nil
-        if active, isRecording, let startedAt {
+        if active, isRecording, let startedAt, !stopIfDayPassed() {
             finishStats(date: TrackAnalyzer.todayDateString(startedAt))
         }
     }
@@ -693,17 +742,17 @@ extension TrackRecorder: CLLocationManagerDelegate {
             )
         }
         let samples = extracted.map { TrackPoint(t: $0.t, lon: $0.lon, lat: $0.lat, alt: $0.alt, speed: $0.spd, acc: $0.acc) }
-        Task { @MainActor [weak self] in
-            guard let self, self.isRecording, let startedAt = self.startedAt else { return }
-            guard Calendar.current.isDateInToday(startedAt) else {
-                self.startAlertMessage = "De skidag is afgelopen. Start een nieuwe opname voor vandaag."
-                if let stop = self.onForcedStop { stop() } else { self.stop() }
-                return
-            }
-            let now = Date()
-            let newPoints = Self.acceptedSamples(samples, since: startedAt, after: self.livePoints.last, now: now)
-            self.record(newPoints, now: now, date: TrackAnalyzer.todayDateString(startedAt))
+        Task { @MainActor [weak self] in self?.receive(samples, now: Date()) }
+    }
+
+    func receive(_ samples: [TrackPoint], now: Date) {
+        guard isRecording, let startedAt, let acceptSince, !stopIfDayPassed() else { return }
+        guard !isPaused else {
+            for sample in samples where pauseState.movedAway(sample) { onMovedWhilePaused?() }
+            return
         }
+        let newPoints = Self.acceptedSamples(samples, since: acceptSince, after: livePoints.last, now: now)
+        record(newPoints, now: now, date: TrackAnalyzer.todayDateString(startedAt))
     }
 
     nonisolated static func acceptedSamples(_ samples: [TrackPoint], since start: Date, after last: TrackPoint?, now: Date) -> [TrackPoint] {

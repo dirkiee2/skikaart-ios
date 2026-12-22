@@ -57,6 +57,25 @@ struct SkiDayWidget: Widget {
     }
 }
 
+/// Rode stip tijdens de opname, pauzeteken als de skidag op pauze staat.
+struct RecordingMark: View {
+    let paused: Bool
+
+    var body: some View {
+        if paused {
+            Image(systemName: "pause.fill")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(.orange)
+                .accessibilityLabel("Op pauze")
+        } else {
+            Circle()
+                .fill(.red)
+                .frame(width: 7, height: 7)
+                .accessibilityLabel("Opname actief")
+        }
+    }
+}
+
 private struct SkiDayWidgetEntryView: View {
     @Environment(\.widgetFamily) private var family
     let entry: SkiDayWidgetEntry
@@ -86,9 +105,7 @@ private struct SkiDayWidgetEntryView: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     if snap.isRecording {
-                        Circle()
-                            .fill(.red)
-                            .frame(width: 7, height: 7)
+                        RecordingMark(paused: snap.pausedAt != nil)
                     }
                 }
 
@@ -145,11 +162,11 @@ private struct SkiDayWidgetEntryView: View {
                     Spacer()
                     if snap.isRecording, let start = snap.startedAt {
                         HStack(spacing: 4) {
-                            Circle().fill(.red).frame(width: 7, height: 7)
-                            Text(start, style: .timer)
+                            RecordingMark(paused: snap.pausedAt != nil)
+                            SkiClock.timer(from: start, pausedAt: snap.pausedAt)
                                 .font(.caption.weight(.bold))
                                 .monospacedDigit()
-                                .foregroundStyle(.red)
+                                .foregroundStyle(snap.pausedAt == nil ? .red : .orange)
                         }
                     }
                 }

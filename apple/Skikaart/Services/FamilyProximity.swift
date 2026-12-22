@@ -31,7 +31,7 @@ struct FamilyProximity {
 
 extension AppModel {
     func familyOrigin(at now: Date) -> FamilyProximity? {
-        if track.isRecording, let fix = track.latestFix, (-5...60).contains(now.timeIntervalSince(fix)),
+        if track.isRecording, !track.isPaused, let fix = track.latestFix, (-5...60).contains(now.timeIntervalSince(fix)),
            let point = track.livePoints.last {
             return FamilyProximity(lon: point.lon, lat: point.lat)
         }

@@ -73,6 +73,9 @@ struct WatchSkiDay: Codable, Equatable, Sendable {
     var altitude: Int?
     var distanceToMeeting: Relative?
     var group: Group?
+    /// Begintijd voor de teller, zonder pauzes. `started` herkent de opname.
+    var clock: Date?
+    var paused: Date?
 
     func visibleGroup(at now: Date) -> Group? {
         guard let group, current(at: now), (-5..<180).contains(now.timeIntervalSince(group.refreshed)) else { return nil }
@@ -80,7 +83,7 @@ struct WatchSkiDay: Codable, Equatable, Sendable {
     }
 
     func recentFix(at now: Date) -> Bool {
-        guard started != nil, let lastFix else { return false }
+        guard started != nil, paused == nil, let lastFix else { return false }
         return (-5...30).contains(now.timeIntervalSince(lastFix))
     }
 
@@ -107,6 +110,8 @@ struct WatchRequest: Codable, Sendable {
         case refresh
         case start(sharing: Bool)
         case stop(session: Date)
+        case pause(session: Date)
+        case resume(session: Date)
         case respond(meeting: String, coming: Bool)
         case quick(session: UUID, kind: FamilyQuickKind?)
     }
@@ -120,6 +125,8 @@ struct WatchRequest: Codable, Sendable {
         case .refresh: return true
         case let .start(sharing): return day.started == nil && day.sharing == sharing
         case let .stop(session): return day.started == session
+        case let .pause(session): return day.started == session && day.paused == nil
+        case let .resume(session): return day.started == session && day.paused != nil
         case let .quick(session, _):
             guard let group = day.visibleGroup(at: now) else { return false }
             return group.session == session && group.canSend

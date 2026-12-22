@@ -55,7 +55,7 @@ test('geen afbeeldingen toevoegen bij een andere versie of na indiening',async()
 });
 
 test('bijwerken van het winterconcept behoudt handmatig bewerkte tekst', async () => {
-  for (const earlier of ['2.22.0','2.22.1']) {
+  for (const earlier of ['2.22.0','2.22.1','2.22.2']) {
     const {request,version,locale}=mock('PREPARE_FOR_SUBMISSION');
     version.attributes.versionString=earlier;
     await prepareDraft('test',request,'text');

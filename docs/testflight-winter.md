@@ -140,3 +140,11 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 3. Tik op ‘Zoek je skigebied’ en typ meteen. Verwijder de app eerst als je de locatievraag wilt testen: wacht dan 15 seconden met antwoorden en kijk of je positie verschijnt.
 4. Open het SOS-scherm in of bij een Zwitsers gebied. Je ziet 112, 1414 en 144. In Oostenrijk zie je 112 en 140. Bel niet.
 5. Open Skidag. Afstanden staan met een komma en datums hebben één hoofdletter.
+
+## 2.23.0 · Pauze tijdens de lunch
+
+1. Start een skidag en loop een stukje. Tik op Pauze en geef toestemming voor meldingen. De teller staat stil en er komt niets bij het spoor.
+2. Loop tijdens de pauze ongeveer 500 meter met de iPhone vergrendeld. Je krijgt één keer de vraag of je weer gaat skiën.
+3. Hervat op je toegangsscherm of in het Dynamic Island. De teller gaat verder waar hij was. De afstand tijdens de pauze telt niet mee.
+4. Pauzeer en hervat op je Watch terwijl de iPhone vergrendeld in je zak zit. Controleer beide schermen.
+5. Deel je locatie live met een tweede iPhone. Tijdens de pauze mag je positie daar niet veranderen. Stop daarna de skidag vanuit de pauze en bekijk het dagoverzicht.

@@ -1,6 +1,6 @@
-# Gegevensinventaris Skikaart 2.22.2
+# Gegevensinventaris Skikaart 2.23.0
 
-Bijgewerkt op 22 december 2026 voor iOS 2.22.2 en watchOS 26 en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/b3993bb/worker).
+Bijgewerkt op 22 december 2026 voor iOS 2.23.0 en watchOS 26 en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/b3993bb/worker).
 De controles hieronder gaan over het gedrag in de broncode, de automatische tests en de privacymanifesten van de ondertekende distributiebuild.
 
 ## 1. Familiegroep (server: Cloudflare Worker + Durable Object per groep)
@@ -37,6 +37,8 @@ Alleen leden met een geldig `lid-id.token` kunnen de groep lezen of schrijven. D
 ## 2. Op de iPhone
 
 Het laatste blok met GPS-punten staat tijdelijk in een lokaal bestand met de extensie `.pending`. Bij afronden en na een herstart voegt de app dit samen met het dagbestand. Bij verwijderen van de dag wist de app beide bestanden. De app hervat een opname na een herstart alleen op uitdrukkelijk verzoek.
+
+Staat de skidag op pauze, dan bewaart en verstuurt de app geen posities. De iPhone vraagt nog wel een grove locatie op, uitsluitend in het geheugen, om één keer te kunnen melden dat je weer op pad gaat. Na anderhalf uur volgt een lokale herinnering. Beide meldingen vereisen toestemming en bevatten geen locatie.
 
 | Gegeven | Opslag | Verzonden? |
 |---|---|---|
