@@ -482,8 +482,7 @@ struct RouteView: View {
     }
 
     private func formatDist(_ m: Double) -> String {
-        if m >= 1000 { return String(format: "%.1f km", m / 1000.0) }
-        return "\(Int(m.rounded())) m"
+        PisteFormat.length(m)
     }
 }
 
@@ -498,8 +497,7 @@ private struct RouteLegRow: View {
     }
 
     private var distText: String {
-        if leg.meters >= 1000 { return String(format: "%.1f km", leg.meters / 1000.0) }
-        return "\(Int(leg.meters.rounded())) m"
+        PisteFormat.length(leg.meters)
     }
 
     private var titleAndSub: (title: String, sub: String) {

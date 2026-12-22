@@ -132,3 +132,11 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 2. Open in Ischgl Route. Typ 26 als beginpunt en 14 als bestemming. Tik op Gereed en kies telkens de exacte piste. Controleer de route en wissel de punten om.
 3. Probeer bij Zoeken een vraag zoals ‘Welke rode pistes zijn er?’ en open een resultaat.
 4. Test ook de eerder gedownloade kaart in vliegtuigstand. Voor de 3D-kaart is internet nodig.
+
+## 2.22.2 · Grote gebieden offline
+
+1. Download KitzSki of Ski amadé op wifi. Het scherm moet aan blijven. Ga halverwege even naar een andere app en terug. De download moet doorgaan en afronden.
+2. Zet vliegtuigstand aan en open het gebied opnieuw. Controleer kaart, reliëf en hoogteprofiel. Er mag geen oranje melding over de verbinding staan.
+3. Tik op ‘Zoek je skigebied’ en typ meteen. Verwijder de app eerst als je de locatievraag wilt testen: wacht dan 15 seconden met antwoorden en kijk of je positie verschijnt.
+4. Open het SOS-scherm in of bij een Zwitsers gebied. Je ziet 112, 1414 en 144. In Oostenrijk zie je 112 en 140. Bel niet.
+5. Open Skidag. Afstanden staan met een komma en datums hebben één hoofdletter.

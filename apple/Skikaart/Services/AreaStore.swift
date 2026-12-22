@@ -91,6 +91,12 @@ public actor AreaStore {
         }
     }
 
+    /// Gebiedsgegevens ouder dan zes uur mogen worden ververst, net als de gebiedenlijst.
+    func isStale(areaId: String) async -> Bool {
+        guard let modified = await files.modificationDate("areas/\(areaId).json") else { return true }
+        return !(0..<21_600).contains(-modified.timeIntervalSinceNow)
+    }
+
     public func loadAreaShapeJSON(areaId: String, localOnly: Bool = false) async -> String? {
         if let cachedShapes {
             return cachedShapes[areaId]

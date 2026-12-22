@@ -44,19 +44,25 @@ public final class LocationService: NSObject {
         return await withCheckedContinuation { continuation in
             timeout?.cancel()
             pendingContinuation?.resume(returning: nil)
-            timeout = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(12)) } catch { return }
-                guard !Task.isCancelled else { return }
-                self?.manager.stopUpdatingLocation()
-                self?.finishPending(with: nil)
-            }
             pendingContinuation = continuation
+            // De wachttijd geldt voor de GPS-meting, niet voor het lezen van de toestemmingsvraag.
             if status == .notDetermined {
                 manager.requestWhenInUseAuthorization()
             } else {
-                manager.requestLocation()
+                measure()
             }
         }
+    }
+
+    private func measure() {
+        timeout?.cancel()
+        timeout = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(12)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.manager.stopUpdatingLocation()
+            self?.finishPending(with: nil)
+        }
+        manager.requestLocation()
     }
 
     private func finishPending(with fix: CLLocation?) {
@@ -76,9 +82,7 @@ extension LocationService: CLLocationManagerDelegate {
         Task { @MainActor in
             self.authorizationStatus = status
             if status == .authorizedWhenInUse || status == .authorizedAlways {
-                if self.pendingContinuation != nil {
-                    self.manager.requestLocation()
-                }
+                if self.pendingContinuation != nil { self.measure() }
             } else if status == .denied || status == .restricted {
                 self.finishPending(with: nil)
             }

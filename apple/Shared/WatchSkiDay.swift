@@ -37,7 +37,7 @@ struct WatchSkiDay: Codable, Equatable, Sendable {
         var distance: String {
             if meters < 25 { return "Binnen 25 m" }
             if meters < 1000 { return "\(meters) m" }
-            return (Double(meters) / 1000).formatted(.number.precision(.fractionLength(1))) + " km"
+            return DutchDistance.text(Double(meters))
         }
     }
 

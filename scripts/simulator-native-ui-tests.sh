@@ -14,10 +14,14 @@ RESULT_BUNDLE="$OUT_ABS/SkikaartUITests.xcresult"
 rm -rf "$RESULT_BUNDLE"
 
 DEVICE_INFO=$(xcrun simctl list devices available -j | python3 -c '
-import json, sys
+import json, re, sys
 devs = [(rt, d) for rt, ds in json.load(sys.stdin)["devices"].items() if "iOS" in rt for d in ds]
-pick = [(rt, d) for rt, d in devs if d["name"].startswith("iPhone") and "Plus" not in d["name"] and "Max" not in d["name"] and "SE" not in d["name"]]
-rt, d = (pick or devs)[-1]
+# Een gewone iPhone met nummer ("iPhone 18", "iPhone 18 Pro"), geen opvouwbaar, mini- of extra groot model.
+pick = [(rt, d) for rt, d in devs if re.fullmatch(r"iPhone \d+( Pro)?", d["name"])]
+if not pick:
+    sys.exit("Geen gewone iPhone-simulator gevonden: " + ", ".join(sorted({d["name"] for _, d in devs})))
+latest = max(rt for rt, _ in pick)
+rt, d = max((p for p in pick if p[0] == latest), key=lambda p: (int(re.search(r"\d+", p[1]["name"]).group()), "Pro" not in p[1]["name"]))
 print(d["udid"] + "|" + d["name"] + "|" + rt)
 ')
 IFS="|" read -r DEVICE DEVICE_NAME RUNTIME <<< "$DEVICE_INFO"

@@ -11,7 +11,7 @@ mkdir -p "$OUT"
 BUNDLE=nl.skikaart.app
 
 DEVICE_INFO=$(xcrun simctl list devices available -j | SIM_DEVICE_NAME="${SIM_DEVICE_NAME:-}" python3 -c '
-import json, os, sys
+import json, os, re, sys
 devs = [(rt, d) for rt, ds in json.load(sys.stdin)["devices"].items() if "iOS" in rt for d in ds]
 want = os.environ.get("SIM_DEVICE_NAME", "")
 if want:
@@ -19,7 +19,8 @@ if want:
     if not pick:
         sys.exit("Simulator \"%s\" niet gevonden. Beschikbaar: %s" % (want, ", ".join(sorted({d["name"] for _, d in devs}))))
 else:
-    pick = [(rt, d) for rt, d in devs if d["name"].startswith("iPhone") and "Plus" not in d["name"] and "Max" not in d["name"] and "SE" not in d["name"]]
+    # Een gewone iPhone met nummer, geen opvouwbaar, mini- of extra groot model.
+    pick = [(rt, d) for rt, d in devs if re.fullmatch(r"iPhone \d+( Pro)?", d["name"])]
 rt, d = (pick or devs)[-1]
 print(d["udid"] + "|" + d["name"] + "|" + rt)
 ')

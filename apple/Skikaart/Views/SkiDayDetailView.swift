@@ -37,8 +37,7 @@ struct SkiDayDetailView: View {
                 locationName: model.track.liveLocationName,
                 source: model.track.liveSource,
                 points: model.track.livePoints,
-                stats: liveStats,
-                trackGeoJSON: TrackAnalyzer.geoJSON(for: liveStats.points)
+                stats: liveStats
             )
         }
         return dayData
@@ -740,7 +739,8 @@ enum SkiDayDateFormatter {
         let cal = Calendar.current
         let sameYear = cal.component(.year, from: date) == cal.component(.year, from: Date())
         outFmt.dateFormat = sameYear ? "EEEE d MMMM" : "EEEE d MMMM yyyy"
-        return outFmt.string(from: date).capitalized
+        let text = outFmt.string(from: date)
+        return text.prefix(1).uppercased() + text.dropFirst()
     }
 
     static func shortDate(_ iso: String) -> String {

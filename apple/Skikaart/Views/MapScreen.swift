@@ -241,7 +241,7 @@ struct MapScreen: View {
                         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                         .presentationDragIndicator(.visible)
                 case .safety:
-                    MountainSafetyView(location: model.location)
+                    MountainSafetyView(location: model.location, areas: model.areas, mapSpot: model.safetySpot)
                 case .layers:
                     MapLayersSheet(model: model)
                         .presentationDetents([.medium, .large])

@@ -61,6 +61,11 @@ public final class OfflineStore: NSObject {
     private var watchdog: Task<Void, Never>?
     private var lastProgress = ContinuousClock.now
     private var completedResources: UInt64 = 0
+    private var byteLimit: Int64 = 0
+    private var lastPackError: String?
+    /// iOS pauzeert de app op de achtergrond. Die tijd telt niet als haperende download.
+    private var inBackground = false
+    private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     private var activePackContinuation: CheckedContinuation<Int64, Error>?
 
     public init(files: FileStore = .shared) {
@@ -78,6 +83,43 @@ public final class OfflineStore: NSObject {
             name: .MLNOfflinePackError,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(didEnterBackground),
+            name: UIApplication.didEnterBackgroundNotification, object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(willEnterForeground),
+            name: UIApplication.willEnterForegroundNotification, object: nil
+        )
+    }
+
+    @objc private func didEnterBackground() {
+        inBackground = true
+    }
+
+    @objc private func willEnterForeground() {
+        inBackground = false
+        lastPackError = nil
+        lastProgress = .now
+    }
+
+    /// Houdt het scherm aan tijdens het downloaden en vraagt iOS om wat extra tijd bij een korte onderbreking.
+    private func beginDownloadSession() {
+        UIApplication.shared.isIdleTimerDisabled = true
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Offline kaart") { [weak self] in
+            MainActor.assumeIsolated { self?.endBackgroundTask() }
+        }
+    }
+
+    private func endDownloadSession() {
+        UIApplication.shared.isIdleTimerDisabled = false
+        endBackgroundTask()
+    }
+
+    private func endBackgroundTask() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
     }
 
     public func loadRecords() async {
@@ -131,24 +173,76 @@ public final class OfflineStore: NSObject {
         return [w - px, s - py, e + px, n + py]
     }
 
+    // OpenFreeMap staat per download 3.000 tegels en 50 MB toe (openfreemap.org/tos).
+    // Lettertypes (gemeten 12 MB) en plekken komen daar ook vandaan. Het reliëf komt van AWS en telt niet mee.
+    private static let vectorBudgetKB = 28_000
+    private static let vectorTileLimit = 2_500
+    private static let vectorByteLimit: Int64 = 47_000_000
+    private static let fontsKB = 12_000
+    /// Ruime schatting per vectortegel, gemeten in negen grote skigebieden.
+    private static let vectorTileKB = [10: 100, 11: 60, 12: 30, 13: 20, 14: 14]
+    private static let reliefBudgetKB = 25_000
+    private static let reliefTileKB = 140
+
+    private static func vectorKB(for bounds: [Double], zoom: Int) -> Int {
+        DEMStore.tileCount(for: bounds, zoom: zoom) * (vectorTileKB[zoom] ?? 0)
+    }
+
     // OpenFreeMap levert vectoren t/m z14. MapLibre vergroot deze bij z15.
-    // Ruimte voor reliëf, lettertypes, plekken en lopende aanvragen.
     static func downloadZoom(for bounds: [Double]) -> Int {
         var tiles = 0
+        var kb = 0
         for z in Int(minZoom)...14 {
             tiles += DEMStore.tileCount(for: bounds, zoom: z)
-            if tiles > 520 { return z - 1 }
+            kb += vectorKB(for: bounds, zoom: z)
+            if tiles > vectorTileLimit || kb > vectorBudgetKB { return z - 1 }
         }
         return Int(maxZoom)
     }
 
+    /// Reliëf weegt per tegel veel meer dan de basiskaart. Bij grote gebieden volstaat een grover niveau:
+    /// MapLibre toont dan de vergrote tegel van een niveau lager.
+    static func reliefZoom(for bounds: [Double]) -> Int {
+        var kb = 0
+        for z in Int(minZoom)...13 {
+            kb += DEMStore.tileCount(for: bounds, zoom: z) * reliefTileKB
+            if kb > reliefBudgetKB { return max(Int(minZoom), z - 1) }
+        }
+        return 13
+    }
+
+    private static func reliefTiles(for bounds: [Double]) -> Int {
+        (Int(minZoom)...reliefZoom(for: bounds)).reduce(0) { $0 + DEMStore.tileCount(for: bounds, zoom: $1) }
+    }
+
+    /// Alles wat de telefoon ophaalt: basiskaart, lettertypes, reliëf en de hoogtetegels voor profielen.
     public static func estimateMB(for area: SkiArea) -> Int {
         let bbox = paddedBounds(for: area)
-        var kb = 0
-        for z in Int(minZoom)...max(Int(minZoom), min(14, downloadZoom(for: bbox))) {
-            kb += DEMStore.tileCount(for: bbox, zoom: z) * (z <= 13 ? 85 : 25)
+        let zooms = Int(minZoom)...max(Int(minZoom), min(14, downloadZoom(for: bbox)))
+        let kb = zooms.reduce(fontsKB) { $0 + vectorKB(for: bbox, zoom: $1) }
+            + (reliefTiles(for: bbox) + DEMStore.tileCount(for: bbox, zoom: DEMStore.zoom)) * reliefTileKB
+        return Int((Double(kb) / 1000).rounded())
+    }
+
+    /// Laat bronnen weg die geen enkele laag gebruikt en begrenst het reliëf.
+    /// MapLibre downloadt anders elke bron, ook het tweede (3D-)reliëf dat de 2D-kaart nooit toont.
+    static func offlineStyle(_ style: String, reliefZoom: Int) -> String {
+        guard var root = try? JSONSerialization.jsonObject(with: Data(style.utf8)) as? [String: Any],
+              let sources = root["sources"] as? [String: Any],
+              let layers = root["layers"] as? [[String: Any]] else { return style }
+        let used = Set(layers.compactMap { $0["source"] as? String })
+        var kept: [String: Any] = [:]
+        for (id, value) in sources where used.contains(id) {
+            if var source = value as? [String: Any], source["type"] as? String == "raster-dem" {
+                source["maxzoom"] = min(source["maxzoom"] as? Int ?? reliefZoom, reliefZoom)
+                kept[id] = source
+            } else {
+                kept[id] = value
+            }
         }
-        return max(5, Int((Double(kb) / 1000).rounded()))
+        root["sources"] = kept
+        guard let data = try? JSONSerialization.data(withJSONObject: root) else { return style }
+        return String(decoding: data, as: UTF8.self)
     }
 
     /// Bewaart kaart, pistes, plekken en hoogtetegels voor een skigebied.
@@ -167,7 +261,11 @@ public final class OfflineStore: NSObject {
         errorByArea[area.id] = nil
         let existing = records[area.id]
         progress = OfflineProgressState(areaId: area.id, mode: .full, phase: .data, percent: 0, bytes: 0)
-        defer { progress = nil }
+        beginDownloadSession()
+        defer {
+            progress = nil
+            endDownloadSession()
+        }
         let newPackId = UUID().uuidString
 
         // Ruim eventueel achtergebleven pakket van een eerder afgebroken verversing op.
@@ -265,6 +363,8 @@ public final class OfflineStore: NSObject {
         verified.remove(area.id)
         errorByArea[area.id] = nil
         progress = OfflineProgressState(areaId: area.id, mode: .missing, phase: .data, percent: 0, bytes: 0)
+        beginDownloadSession()
+        defer { endDownloadSession() }
 
         do {
             let areaData = try await areaStore.loadAreaData(areaId: area.id, preferCache: true)
@@ -382,7 +482,10 @@ public final class OfflineStore: NSObject {
             throw NSError(domain: "OfflineStore", code: -4,
                           userInfo: [NSLocalizedDescriptionKey: "Kies een kleiner gebied voor de offlinekaart."])
         }
-        try await files.writeString(style, to: "style-offline-base.json")
+        let relief = Self.reliefZoom(for: bounds)
+        // Reken het reliëf laag, zodat de bewaking van OpenFreeMap eerder te streng dan te ruim is.
+        byteLimit = Self.vectorByteLimit + Int64(Self.reliefTiles(for: bounds)) * 90_000
+        try await files.writeString(Self.offlineStyle(style, reliefZoom: relief), to: "style-offline-base.json")
         let styleURL = await files.url(for: "style-offline-base.json")
 
         let coordBounds = MLNCoordinateBounds(
@@ -399,19 +502,22 @@ public final class OfflineStore: NSObject {
 
         activePackId = packId
         completedResources = 0
+        lastPackError = nil
         lastProgress = .now
         watchdog = Task { [weak self] in
             while !Task.isCancelled {
-                guard let deadline = self?.lastProgress.advanced(by: stallTimeout) else { return }
-                do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 guard let self, self.activePackId == packId else { return }
-                if self.lastProgress.advanced(by: stallTimeout) <= .now {
-                    self.finishActivePack(with: .failure(NSError(
-                        domain: "OfflineStore", code: -3,
-                        userInfo: [NSLocalizedDescriptionKey: "Geen voortgang. Controleer je verbinding en probeer opnieuw."]
-                    )))
-                    return
-                }
+                guard !self.inBackground else { continue }
+                // MapLibre probeert mislukte aanvragen zelf opnieuw. Na een fout wachten we korter op herstel.
+                let limit = self.lastPackError == nil ? stallTimeout : min(stallTimeout, .seconds(30))
+                guard self.lastProgress.advanced(by: limit) <= .now else { continue }
+                self.finishActivePack(with: .failure(NSError(
+                    domain: "OfflineStore", code: -3,
+                    userInfo: [NSLocalizedDescriptionKey: self.lastPackError
+                        ?? "Geen voortgang. Controleer je verbinding en probeer opnieuw."]
+                )))
+                return
             }
         }
         return try await withCheckedThrowingContinuation { continuation in
@@ -487,7 +593,7 @@ public final class OfflineStore: NSObject {
 
         Task { @MainActor [weak self] in
             guard let self, self.activePackId == packId else { return }
-            if bytes >= 36_000_000 || completed >= 2_500 {
+            if bytes >= self.byteLimit {
                 self.finishActivePack(with: .failure(NSError(
                     domain: "OfflineStore", code: -5,
                     userInfo: [NSLocalizedDescriptionKey: "Deze kaart is te groot voor offlinegebruik. Kies een kleiner gebied."]
@@ -497,6 +603,7 @@ public final class OfflineStore: NSObject {
             if UInt64(completed) > self.completedResources || bytes > (self.progress?.bytes ?? 0) {
                 self.completedResources = UInt64(completed)
                 self.lastProgress = .now
+                self.lastPackError = nil
             }
             self.progress = OfflineProgressState(areaId: areaId, mode: .full, phase: .map, percent: pct, bytes: bytes)
             if state == .complete || (expected > 0 && completed >= expected && prog.maximumResourcesExpected == expected) {
@@ -517,11 +624,8 @@ public final class OfflineStore: NSObject {
 
         Task { @MainActor [weak self] in
             guard let self, self.activePackId == packId else { return }
-            self.finishActivePack(with: .failure(NSError(
-                domain: "OfflineStore",
-                code: -2,
-                userInfo: [NSLocalizedDescriptionKey: message]
-            )))
+            // Een enkele haperende tegel mag de hele download niet stoppen. De bewaking grijpt in als het zo blijft.
+            self.lastPackError = message
         }
     }
 }

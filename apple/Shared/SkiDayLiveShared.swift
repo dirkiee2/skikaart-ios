@@ -168,11 +168,7 @@ public struct SharedSkiDaySnapshot: Codable, Sendable, Equatable {
     }
 
     public var formattedDistance: String {
-        let meters = displayMeters
-        if meters >= 1000 {
-            return String(format: "%.1f km", meters / 1000.0)
-        }
-        return "\(Int(meters.rounded())) m"
+        DutchDistance.text(displayMeters)
     }
 }
 

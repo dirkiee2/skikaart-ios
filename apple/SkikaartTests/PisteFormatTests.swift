@@ -15,6 +15,9 @@ struct PisteFormatTests {
     func formatting() {
         #expect(PisteFormat.length(612) == "612 m")
         #expect(PisteFormat.length(2100) == "2,1 km")
+        #expect(TrackAnalyzer.formatDistance(1840) == "1,8 km")
+        #expect(MountainLocalPlanner.formatShortDistance(1840) == "1,8 km")
+        #expect(WatchSkiDay.Relative(meters: 1840, direction: "NO").distance == "1,8 km")
         #expect(PisteFormat.altitude(2620.4) == "2.620 m")
         #expect(PisteFormat.cardSubtitle(lengthM: 2100, startAltitude: 2620) == "2,1 km · start 2.620 m")
         #expect(PisteFormat.cardSubtitle(lengthM: 1400, startAltitude: nil) == "1,4 km")

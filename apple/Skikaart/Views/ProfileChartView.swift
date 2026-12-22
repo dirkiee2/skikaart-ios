@@ -154,7 +154,7 @@ struct ProfileChartView: View {
                     AxisGridLine()
                     AxisValueLabel {
                         if let h = value.as(Double.self) {
-                            Text("\(Int(h.rounded())) m")
+                            Text(PisteFormat.altitude(h))
                                 .font(.caption2)
                                 .monospacedDigit()
                         }
@@ -225,10 +225,7 @@ struct ProfileChartView: View {
     }
 
     private func formatDist(_ m: Double) -> String {
-        if m >= 1000 {
-            return String(format: "%.1f km", m / 1000.0)
-        }
-        return "\(Int(m.rounded())) m"
+        PisteFormat.length(m)
     }
 
     private static func steepClass(_ gradient: Double) -> Int {

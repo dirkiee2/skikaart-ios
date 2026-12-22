@@ -118,7 +118,7 @@ enum MountainFoundationModelsEngine {
             }
             let top = runs.prefix(5).map { run in
                 let label = run.props.name.isEmpty ? "Piste \(run.props.ref)" : "\(run.props.ref) \(run.props.name)"
-                let km = String(format: "%.1f km", run.length / 1000.0)
+                let km = PisteFormat.length(run.length)
                 let mark = context.skiedRunKeys.contains(run.key) ? "geskied" : "open"
                 return "\(label) (\(run.difficultyLabel), \(km), \(mark))"
             }
@@ -196,9 +196,9 @@ enum MountainFoundationModelsEngine {
             let latest = days.first!
             let latestPlace = MountainLocalPlanner.resolvedDayPlace(latest, areaNamesById: context.areaNamesById)
             return String(
-                format: "%d skidagen; gemiddeld %.1f km/dag; snelste: %@ op %@; langste: %@ op %@; laatste: %@ (%@).",
+                format: "%d skidagen; gemiddeld %@ km/dag; snelste: %@ op %@; langste: %@ op %@; laatste: %@ (%@).",
                 days.count,
-                avgKm,
+                DutchDistance.number(avgKm, decimals: 1),
                 TrackAnalyzer.formatKmh(fastest.topSpeed),
                 fastest.date,
                 TrackAnalyzer.formatDistance(longest.displayMeters),

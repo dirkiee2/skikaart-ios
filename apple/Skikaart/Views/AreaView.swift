@@ -549,10 +549,7 @@ struct RunListRow: View {
     var skiedRecord: SkiedRunRecord? = nil
 
     private var lengthText: String {
-        if run.length >= 1000 {
-            return String(format: "%.1f km", run.length / 1000.0)
-        }
-        return "\(Int(run.length.rounded())) m"
+        PisteFormat.length(run.length)
     }
 
     var body: some View {

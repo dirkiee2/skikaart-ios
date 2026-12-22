@@ -2,16 +2,6 @@ import Foundation
 
 /// Teksten voor pistekaartjes. Altijd nl_NL, los van de taal van het toestel.
 public enum PisteFormat {
-    private static func number(_ value: Double, decimals: Int) -> String {
-        let f = NumberFormatter()
-        f.locale = Locale(identifier: "nl_NL")
-        f.numberStyle = .decimal
-        f.usesGroupingSeparator = true
-        f.minimumFractionDigits = decimals
-        f.maximumFractionDigits = decimals
-        return f.string(from: NSNumber(value: value)) ?? String(Int(value.rounded()))
-    }
-
     /// Naam, anders "Piste {ref}", anders het soortlabel.
     public static func title(name: String, ref: String, kindLabel: String) -> String {
         if !name.isEmpty { return name }
@@ -21,13 +11,12 @@ public enum PisteFormat {
 
     /// Onder 1000 m hele meters ("612 m"), anders kilometers met 1 decimaal ("2,1 km").
     public static func length(_ meters: Double) -> String {
-        if meters.rounded() < 1000 { return "\(number(meters, decimals: 0)) m" }
-        return "\(number(meters / 1000, decimals: 1)) km"
+        DutchDistance.text(meters)
     }
 
     /// Hele meters met duizendtalpunt ("2.620 m").
     public static func altitude(_ meters: Double) -> String {
-        "\(number(meters, decimals: 0)) m"
+        "\(DutchDistance.number(meters, decimals: 0)) m"
     }
 
     public static func cardSubtitle(lengthM: Double, startAltitude: Double?) -> String {

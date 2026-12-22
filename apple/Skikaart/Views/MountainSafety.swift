@@ -24,8 +24,55 @@ struct RescuePosition {
     }
 }
 
+struct RescueNumber: Equatable, Identifiable {
+    let number: String
+    let title: String
+    var id: String { number }
+
+    /// Bij een landsgrens tonen we de nummers van beide landen. Zonder positie de alpine nummers naast 112.
+    /// Bronnen: rega.ch (1414, in Wallis 144) en bergrettung.at (140).
+    static func list(countries: Set<String>) -> [RescueNumber] {
+        let austria = [RescueNumber(number: "140", title: "Bergredding in Oostenrijk")]
+        let switzerland = [RescueNumber(number: "1414", title: "Rega, bergredding in Zwitserland"),
+                           RescueNumber(number: "144", title: "Ambulance in Zwitserland, in Wallis ook bergredding")]
+        let europe = RescueNumber(number: "112", title: "Europees noodnummer")
+        guard !countries.isEmpty else { return [europe] + austria + switzerland }
+        var result: [RescueNumber] = []
+        if !countries.isDisjoint(with: ["US", "CA"]) { result.append(.init(number: "911", title: "Noodnummer in de VS en Canada")) }
+        if countries.contains("JP") { result.append(.init(number: "119", title: "Ambulance en brandweer in Japan")) }
+        if countries.contains("AU") { result.append(.init(number: "000", title: "Noodnummer in Australië")) }
+        if countries.contains("NZ") { result.append(.init(number: "111", title: "Noodnummer in Nieuw-Zeeland")) }
+        if result.isEmpty { result.append(europe) }
+        if countries.contains("AT") { result += austria }
+        if countries.contains("CH") { result += switzerland }
+        return result
+    }
+
+    /// Landen van skigebieden binnen 12 km, anders het dichtstbijzijnde gebied binnen 60 km.
+    static func countries(near spot: CLLocationCoordinate2D?, areas: [SkiArea]) -> Set<String> {
+        guard let spot, CLLocationCoordinate2DIsValid(spot) else { return [] }
+        let kmPerDegree = 111.2
+        let lonScale = cos(spot.latitude * .pi / 180)
+        var close: Set<String> = []
+        var nearest: (km: Double, country: String)?
+        for area in areas where !area.c.isEmpty && area.p.count >= 2 && area.b.count == 4 {
+            // Afstand tot de gebiedsgrens: nul binnen het gebied.
+            let dx = max(area.b[0] - spot.longitude, 0, spot.longitude - area.b[2]) * lonScale
+            let dy = max(area.b[1] - spot.latitude, 0, spot.latitude - area.b[3])
+            let km = (dx * dx + dy * dy).squareRoot() * kmPerDegree
+            if km <= 12 { close.insert(area.c) }
+            if km < nearest?.km ?? 60 { nearest = (km, area.c) }
+        }
+        if !close.isEmpty { return close }
+        return nearest.map { [$0.country] } ?? []
+    }
+}
+
 struct MountainSafetyView: View {
     let location: LocationService
+    let areas: [SkiArea]
+    /// Het geopende gebied of het kaartbeeld, zolang er geen GPS-meting is.
+    let mapSpot: CLLocationCoordinate2D?
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @State private var locating = false
@@ -36,10 +83,9 @@ struct MountainSafetyView: View {
         NavigationStack {
             List {
                 Section {
-                    phone("112", title: "Europees noodnummer")
-                    phone("140", title: "Bergredding in Oostenrijk")
+                    ForEach(numbers) { phone($0.number, title: $0.title) }
                 } footer: {
-                    Text("Bel bij nood meteen. Wacht niet op GPS. Gebruik buiten Europa het lokale noodnummer. Deze app verstuurt geen noodsignaal.")
+                    Text("Bel bij nood meteen. Wacht niet op GPS. Staat jouw land er niet bij? Gebruik buiten Europa het lokale noodnummer. Deze app verstuurt geen noodsignaal.")
                 }
                 Section("Mijn positie") {
                     TimelineView(.periodic(from: .now, by: 1)) { tick in
@@ -82,6 +128,10 @@ struct MountainSafetyView: View {
                 Button("Sluit", role: .cancel) {}
             } message: { Text("Bel zelf via Telefoon of vraag iemand in de buurt om hulp.") }
         }
+    }
+
+    private var numbers: [RescueNumber] {
+        RescueNumber.list(countries: RescueNumber.countries(near: location.lastCoordinate ?? mapSpot, areas: areas))
     }
 
     private func phone(_ number: String, title: String) -> some View {

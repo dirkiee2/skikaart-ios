@@ -185,12 +185,12 @@ private struct SkiDayFace: View {
         } else {
             Text("Laatst bijgewerkt om \(day.sent, style: .time)").font(.footnote).foregroundStyle(.orange)
         }
-        Text((day.meters / 1000).formatted(.number.precision(.fractionLength(1))) + " km")
+        Text(DutchDistance.kilometers(day.meters) + " km")
             .font(.system(.largeTitle, design: .rounded, weight: .bold))
             .monospacedDigit().foregroundStyle(.cyan)
             .lineLimit(1).minimumScaleFactor(0.6)
             .accessibilityLabel("Afstand")
-            .accessibilityValue("\((day.meters / 1000).formatted(.number.precision(.fractionLength(1)))) kilometer")
+            .accessibilityValue("\(DutchDistance.kilometers(day.meters)) kilometer")
         HStack {
             Label("\(day.descents)", systemImage: "figure.skiing.downhill")
                 .accessibilityLabel("\(day.descents) afdalingen")

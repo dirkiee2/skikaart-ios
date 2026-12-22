@@ -179,7 +179,6 @@ struct LiftDetailView: View {
     }
 
     private func formatDist(_ m: Double) -> String {
-        if m >= 1000 { return String(format: "%.1f km", m / 1000.0) }
-        return "\(Int(m.rounded())) m"
+        PisteFormat.length(m)
     }
 }

@@ -50,6 +50,16 @@ struct SearchTabView: View {
     }
 
     var body: some View {
+        content.task(id: model.wantsSearchFocus) {
+            guard model.wantsSearchFocus else { return }
+            // Wacht tot het vel van de kaart weg is, anders neemt dat de focus terug.
+            do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+            searchFocused = true
+            model.wantsSearchFocus = false
+        }
+    }
+
+    private var content: some View {
         List {
             if let canvas = model.genUICanvas {
                 MountainGenUICanvasView(

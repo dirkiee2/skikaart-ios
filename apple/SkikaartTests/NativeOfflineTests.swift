@@ -22,6 +22,41 @@ struct NativeOfflineTests {
         #expect(OfflineStore.downloadZoom(for: [-170, -60, 170, 60]) < 10)
     }
 
+    // De echte grenzen van gebieden die in 2.22.0 op de limiet van 36 MB stukliepen.
+    @MainActor @Test func largeResortsStayWithinProviderLimit() throws {
+        for name in ["KitzSki", "Ski amadé", "Dolomiti Superski", "Les Portes du Soleil"] {
+            let area = try #require(try Self.bundledArea(name), "\(name) ontbreekt in de meegeleverde lijst")
+            let bounds = OfflineStore.paddedBounds(for: area)
+            let zoom = OfflineStore.downloadZoom(for: bounds)
+            #expect(zoom >= 11, "\(name): zoom \(zoom)")
+            let tiles = (10...min(14, zoom)).reduce(0) { $0 + DEMStore.tileCount(for: bounds, zoom: $1) }
+            #expect(tiles <= 2_500, "\(name): \(tiles) tegels")
+            let relief = (10...OfflineStore.reliefZoom(for: bounds)).reduce(0) { $0 + DEMStore.tileCount(for: bounds, zoom: $1) }
+            #expect(relief <= 200, "\(name): \(relief) reliëftegels")
+            #expect((20...130).contains(OfflineStore.estimateMB(for: area)), "\(name): \(OfflineStore.estimateMB(for: area)) MB")
+        }
+    }
+
+    private static func bundledArea(_ name: String) throws -> SkiArea? {
+        struct Index: Decodable { let areas: [SkiArea] }
+        let url = try #require(Bundle.main.url(forResource: "reserve-index", withExtension: "json"))
+        return try JSONDecoder().decode(Index.self, from: Data(contentsOf: url)).areas
+            .filter { $0.n.hasPrefix(name) }.max { $0.km < $1.km }
+    }
+
+    @MainActor @Test func offlineStyleSkipsUnusedReliefAndCapsDetail() async throws {
+        let style = try await SkiCore().nativeBaseStyleJSON()
+        func sources(_ text: String) throws -> [String: [String: Any]] {
+            let root = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+            return try #require(root["sources"] as? [String: [String: Any]])
+        }
+        #expect(try sources(style)["terrain"] != nil)
+        let offline = try sources(OfflineStore.offlineStyle(style, reliefZoom: 12))
+        #expect(Set(offline.keys) == ["openmaptiles", "hillshade"])
+        #expect(offline["hillshade"]?["maxzoom"] as? Int == 12)
+        #expect(OfflineStore.offlineStyle("geen json", reliefZoom: 12) == "geen json")
+    }
+
     @MainActor @Test func downloadReopenAndDetectLostMap() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

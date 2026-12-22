@@ -17,7 +17,6 @@ struct DayPostcard: Identifiable {
         self.date = date
         hasRuns = stats.skiMeters > 0 && !stats.runs.isEmpty
         distance = TrackAnalyzer.formatDistance(hasRuns ? stats.skiMeters : stats.totalMeters)
-            .replacingOccurrences(of: ".", with: ",")
         distanceLabel = hasRuns ? "geskied" : "afgelegd"
         duration = TrackAnalyzer.formatDuration(hasRuns ? stats.skiSeconds : stats.totalSeconds)
         durationLabel = hasRuns ? "Op de latten" : "Duur"

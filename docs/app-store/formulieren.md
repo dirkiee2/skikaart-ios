@@ -1,4 +1,4 @@
-# Skikaart 2.22.1 · Invulblad voor App Store Connect
+# Skikaart 2.22.2 · Invulblad voor App Store Connect
 
 ## App-privacy
 
@@ -34,7 +34,7 @@ Laat de overige typen uit voor de beschreven configuratie. De iPhone bewaart ski
 ## Bronnen bij de rechtenverklaring
 
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) en [OpenSkiData](https://openskidata.org/#license) leveren kaart- en skigegevens onder ODbL 1.0. Controleer naamsvermelding en beschikbaarheid van de bewerkte gegevens via de [gebiedslijst](https://ski-app.skikaart.workers.dev/data/ski-areas.json).
-- [OpenFreeMap](https://openfreemap.org/) levert de ondergrond. Per door de gebruiker gestarte download gelden maximaal 3.000 tegels en 50 MB. Gebruik voor eigen tegelverzoeken maximaal vier gelijktijdige aanvragen en een herkenbare User-Agent. De ingebouwde MapLibre-downloader gebruikt de standaardinstellingen. Bij grote gebieden kiest Skikaart minder detail. De app bewaakt de voortgang met marge. Reeds lopende verzoeken tellen pas mee na ontvangst.
+- [OpenFreeMap](https://openfreemap.org/) levert de ondergrond. Per door de gebruiker gestarte download gelden maximaal 3.000 tegels en 50 MB. Gebruik voor eigen tegelverzoeken maximaal vier gelijktijdige aanvragen en een herkenbare User-Agent. De ingebouwde MapLibre-downloader gebruikt de standaardinstellingen. Skikaart kiest het detail vooraf op geschatte grootte: hoogstens 28 MB en 2.500 vectortegels, naast 12 MB lettertypes. Het reliëf komt van AWS en telt niet mee. De app bewaakt de voortgang met marge. Reeds lopende verzoeken tellen pas mee na ontvangst.
 - [Terrarium](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) gebruikt meerdere hoogtebronnen. Bewaard → Bronnen en licenties bevat ook de naamsvermeldingen voor Oostenrijk en Europa en de licentieteksten van de gebundelde kaartsoftware.
 - [Open-Meteo](https://open-meteo.com/en/terms) staat privégebruik zonder advertenties of abonnementen toe binnen de gratis limieten. Houd het verbruik onder 600 per minuut, 5.000 per uur en 10.000 per dag. Beoordeel dit opnieuw bij groei. Vermeld de bron, bewerking en CC BY 4.0.
 

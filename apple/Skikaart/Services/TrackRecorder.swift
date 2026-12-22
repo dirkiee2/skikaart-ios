@@ -31,7 +31,6 @@ public final class TrackRecorder: NSObject {
     public private(set) var daySummaries: [String: TrackDaySummary] = [:]
     public private(set) var points: [TrackPoint] = []
     public private(set) var stats: DayStats = TrackAnalyzer.analyzeDay([])
-    public var trackGeoJSON: String { TrackAnalyzer.geoJSON(for: stats.points) }
     public private(set) var startAlertMessage: String?
 
     /// Live statistieken van vandaag (blijven actueel tijdens opnemen, ook als de gebruiker een eerdere dag bekijkt).
@@ -49,6 +48,11 @@ public final class TrackRecorder: NSObject {
     private var backgroundSession: CLBackgroundActivitySession?
     private var recordingAreaId: String?
     private var saveQueue: Task<Void, Never>?
+    private var summaryTask: Task<Void, Never>?
+    /// Wijzigingsdatum van het dagbestand waarop een samenvatting is gebaseerd.
+    private var summaryFileDates: [String: Date] = [:]
+    /// Telt importeren en verwijderen, zodat een oudere berekening nieuwe gegevens nooit overschrijft.
+    private var dayRevision = 0
     private var cadence = TrackUpdateCadence()
     private var analysisID = UUID()
     private var finalRefresh: Task<Void, Never>?
@@ -92,12 +96,26 @@ public final class TrackRecorder: NSObject {
         liveLocationName = selectedDayLocationName
         liveSource = selectedDaySource
 
-        // Laad samenvattingen voor alle opgenomen en geïmporteerde dagen zodat de daglijst direct afstand, afdalingen en snelheid toont.
-        await refreshDaySummaries(for: index)
+        // Samenvattingen voor de daglijst op de achtergrond laden. De kaart hoeft daar niet op te wachten.
+        Task { await refreshDaySummaries(for: index) }
     }
 
+    private static func analyze(_ points: [TrackPoint]) async -> DayStats {
+        await Task.detached(priority: .userInitiated) { TrackAnalyzer.analyzeDay(points) }.value
+    }
+
+    /// Berekent alleen dagen die nog geen samenvatting hebben of waarvan het bestand is gewijzigd.
     public func refreshDaySummaries(for dates: [String]? = nil) async {
-        let targets = dates ?? days
+        let previous = summaryTask
+        let task = Task {
+            await previous?.value
+            await updateSummaries(for: dates ?? days)
+        }
+        summaryTask = task
+        await task.value
+    }
+
+    private func updateSummaries(for targets: [String]) async {
         for date in targets {
             let today = TrackAnalyzer.todayDateString()
             if date == today && (!livePoints.isEmpty || isRecording) {
@@ -110,8 +128,14 @@ public final class TrackRecorder: NSObject {
                 )
                 continue
             }
-            if let dayFile: DayFile = await files.readJSON("days/\(date).json", as: DayFile.self) {
-                let s = TrackAnalyzer.analyzeDay(dayFile.points)
+            let path = "days/\(date).json"
+            let modified = await files.modificationDate(path)
+            if daySummaries[date] != nil, let modified, summaryFileDates[date] == modified { continue }
+            let revision = dayRevision
+            if let dayFile: DayFile = await files.readJSON(path, as: DayFile.self) {
+                let s = await Self.analyze(dayFile.points)
+                guard revision == dayRevision, !(isRecording && date == today) else { continue }
+                summaryFileDates[date] = modified
                 daySummaries[date] = TrackDaySummary(
                     date: date,
                     areaId: dayFile.areaId,
@@ -141,10 +165,12 @@ public final class TrackRecorder: NSObject {
             }
             return
         }
+        let revision = dayRevision
         let dayFile: DayFile? = await files.readJSON("days/\(date).json", as: DayFile.self)
-        if date == today && isRecording { return }
         let loaded = dayFile?.points ?? []
-        let analyzed = TrackAnalyzer.analyzeDay(loaded)
+        let analyzed = await Self.analyze(loaded)
+        if date == today && isRecording { return }
+        guard revision == dayRevision else { return await loadDay(date) }
         if !loaded.isEmpty {
             daySummaries[date] = TrackDaySummary(
                 date: date,
@@ -176,21 +202,20 @@ public final class TrackRecorder: NSObject {
         let today = TrackAnalyzer.todayDateString()
         if date == today && (isRecording || !livePoints.isEmpty) {
             let areaId = liveAreaId ?? recordingAreaId
-            let geo = TrackAnalyzer.geoJSON(for: liveStats.points)
             return TrackDayData(
                 date: date,
                 areaId: areaId,
                 locationName: liveLocationName,
                 source: liveSource,
                 points: livePoints,
-                stats: liveStats,
-                trackGeoJSON: geo
+                stats: liveStats
             )
         }
+        let revision = dayRevision
         let dayFile: DayFile? = await files.readJSON("days/\(date).json", as: DayFile.self)
         let pts = dayFile?.points ?? []
-        let analyzed = TrackAnalyzer.analyzeDay(pts)
-        if !pts.isEmpty {
+        let analyzed = await Self.analyze(pts)
+        if !pts.isEmpty, revision == dayRevision {
             daySummaries[date] = TrackDaySummary(
                 date: date,
                 areaId: dayFile?.areaId,
@@ -199,15 +224,13 @@ public final class TrackRecorder: NSObject {
                 stats: analyzed
             )
         }
-        let geo = TrackAnalyzer.geoJSON(for: analyzed.points)
         return TrackDayData(
             date: date,
             areaId: dayFile?.areaId,
             locationName: dayFile?.locationName,
             source: dayFile?.source,
             points: pts,
-            stats: analyzed,
-            trackGeoJSON: geo
+            stats: analyzed
         )
     }
 
@@ -306,7 +329,8 @@ public final class TrackRecorder: NSObject {
             }
             importedDates.append(date)
 
-            let analyzed = TrackAnalyzer.analyzeDay(merged.points)
+            let analyzed = await Self.analyze(merged.points)
+            dayRevision += 1
             daySummaries[date] = TrackDaySummary(
                 date: date,
                 areaId: resolvedAreaId,
@@ -383,7 +407,9 @@ public final class TrackRecorder: NSObject {
         try? await files.writeJSON(index, to: "days-index.json")
 
         days = index.sorted(by: >)
+        dayRevision += 1
         daySummaries.removeValue(forKey: date)
+        summaryFileDates.removeValue(forKey: date)
         if date == today {
             discardInterruption()
             livePoints = []

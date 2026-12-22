@@ -223,8 +223,5 @@ private struct LockScreenSkiDayView: View {
 }
 
 private func formatDistance(_ meters: Double) -> String {
-    if meters >= 1000 {
-        return String(format: "%.1f km", meters / 1000.0)
-    }
-    return "\(Int(meters.rounded())) m"
+    DutchDistance.text(meters)
 }

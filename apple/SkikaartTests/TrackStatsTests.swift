@@ -228,3 +228,35 @@ extension TrackStatsTests {
         #expect(!card.hasRuns)
     }
 }
+
+extension TrackStatsTests {
+    @Test func dateHasOneCapital() {
+        #expect(SkiDayDateFormatter.longDate("2018-03-14") == "Woensdag 14 maart 2018")
+        #expect(SkiDayDateFormatter.longDate("geen datum") == "geen datum")
+    }
+
+    @MainActor @Test func summariesAreReusedUntilTheDayFileChanges() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = FileStore(rootURL: root)
+        let date = "2018-03-14"
+        let path = "days/\(date).json"
+        try await files.writeJSON([date], to: "days-index.json")
+        try await files.writeJSON(DayFile(date: date, areaId: nil, locationName: "Eerst", source: nil, points: sampleDay()), to: path)
+        let recorder = TrackRecorder(files: files)
+        await recorder.loadInitialState()
+        await recorder.refreshDaySummaries()
+        #expect(recorder.daySummaries[date]?.locationName == "Eerst")
+
+        // Zelfde wijzigingsdatum: het bestand wordt niet opnieuw gelezen.
+        let stamp = try #require(await files.modificationDate(path))
+        let full = root.appendingPathComponent(path).path
+        try await files.writeJSON(DayFile(date: date, areaId: nil, locationName: "Later", source: nil, points: sampleDay()), to: path)
+        try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: full)
+        await recorder.refreshDaySummaries()
+        #expect(recorder.daySummaries[date]?.locationName == "Eerst")
+        try FileManager.default.setAttributes([.modificationDate: stamp.addingTimeInterval(60)], ofItemAtPath: full)
+        await recorder.refreshDaySummaries()
+        #expect(recorder.daySummaries[date]?.locationName == "Later")
+    }
+}

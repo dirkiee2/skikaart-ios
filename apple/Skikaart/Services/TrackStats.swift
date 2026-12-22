@@ -231,7 +231,6 @@ public struct TrackDayData: Sendable, Equatable {
     public let source: String?
     public let points: [TrackPoint]
     public let stats: DayStats
-    public let trackGeoJSON: String
 
     public init(
         date: String,
@@ -239,8 +238,7 @@ public struct TrackDayData: Sendable, Equatable {
         locationName: String? = nil,
         source: String? = nil,
         points: [TrackPoint],
-        stats: DayStats,
-        trackGeoJSON: String
+        stats: DayStats
     ) {
         self.date = date
         self.areaId = areaId
@@ -248,7 +246,6 @@ public struct TrackDayData: Sendable, Equatable {
         self.source = source
         self.points = points
         self.stats = stats
-        self.trackGeoJSON = trackGeoJSON
     }
 }
 
@@ -651,10 +648,7 @@ public enum TrackAnalyzer {
     }
 
     public static func formatDistance(_ meters: Double) -> String {
-        if meters >= 1000 {
-            return String(format: "%.1f km", meters / 1000.0)
-        }
-        return "\(Int(meters.rounded())) m"
+        DutchDistance.text(meters)
     }
 
     public static func formatKmh(_ ms: Double) -> String {
