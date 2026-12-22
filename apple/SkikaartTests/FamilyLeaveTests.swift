@@ -209,14 +209,15 @@ struct FamilyLeaveTests {
 
         let point = TrackPoint(t: 0, lon: 10.29, lat: 46.97, alt: 2300, speed: 5, acc: 8)
         model.handleTrackedPoint(point)
-        try await Task.sleep(for: .milliseconds(300))
+        await model.sendTask?.value
         #expect(FamilyStubRegistry.shared.count("POST position") == 0)
 
         model.setShareLocation(true)
         model.handleTrackedPoint(point)
-        try await Task.sleep(for: .milliseconds(300))
+        await model.sendTask?.value
         #expect(FamilyStubRegistry.shared.count("POST position") == 1)
 
+        await model.preferenceSave?.value
         // Na een herstart blijft de bewuste keuze voor dit lidmaatschap gelden.
         let restarted = FamilyModel(files: files, client: client)
         await restarted.loadInitialState()
@@ -225,7 +226,7 @@ struct FamilyLeaveTests {
 
         // Uitzetten wordt ook onthouden.
         restarted.setShareLocation(false)
-        try await Task.sleep(for: .milliseconds(200))
+        await restarted.preferenceSave?.value
         let again = FamilyModel(files: files, client: client)
         await again.loadInitialState()
         again.setSceneActive(false)
@@ -291,5 +292,149 @@ struct FamilyLeaveTests {
         #expect(body.contains("ABC-DEF"))
         #expect(body.contains("Kees"))
         #expect(body.contains("m9"))
+    }
+}
+
+extension FamilyLeaveTests {
+    @Test func explicitPositionDoesNotEnableLiveSharing() async throws {
+        let model = try await memberModel(["POST share": .json(200, "{}")])
+        #expect(!model.shareLocation)
+        #expect(FamilyStubRegistry.shared.count("POST share") == 0)
+        let result = WhereAmIResult(text: "Hier", shareURL: "", lon: 12, lat: 47)
+        #expect(await model.shareOnce(result, areaId: nil))
+        #expect(FamilyStubRegistry.shared.count("POST share") == 1)
+        #expect(!model.shareLocation)
+    }
+}
+
+extension FamilyLeaveTests {
+    @Test func positionExpiresLocallyWithoutServer() {
+        let start = Date(timeIntervalSince1970: 100000)
+        let position = FamilyPosition(lon: 12, lat: 47, acc: 10, ts: start.timeIntervalSince1970 * 1000)
+        #expect(FamilyModel.visiblePosition(position, now: start) == position)
+        #expect(FamilyModel.visiblePosition(position, now: start.addingTimeInterval(43200)) == nil)
+    }
+
+    @Test func failedPositionIsNotMarkedAsDelivered() async throws {
+        let model = try await memberModel(["POST position": .failure(.notConnectedToInternet)])
+        model.setShareLocation(true)
+        let point = TrackPoint(t: Date().timeIntervalSince1970 * 1000, lon: 12, lat: 47, alt: nil, speed: nil, acc: 8)
+        model.handleTrackedPoint(point)
+        await model.sendTask?.value
+        #expect(model.deliveryFailed)
+        #expect(model.lastDelivery == nil)
+        model.setShareLocation(false)
+        #expect(!model.deliveryFailed)
+    }
+}
+
+extension FamilyLeaveTests {
+    @Test func invitationAndMeetingResponse() async throws {
+        let json = ##"""
+        {"group":{"code":"ABC-DEF","name":"Testgroep"},"you":"m1","adminId":"m1","invitation":"ABC-DEF-234-567",
+         "members":[{"id":"m1","name":"Anna","color":"#e4572e","quick":{"kind":"lift","ts":100000}}],
+         "meet":{"meetingId":"lunch","coming":["m1"],"name":"Hut","lon":12,"lat":47,"time":"12:30","ts":100000,"by":"m1"},"plan":[]}
+        """##
+        let state = try JSONDecoder().decode(FamilyState.self, from: Data(json.utf8))
+        #expect(state.isAdmin)
+        #expect(state.inviteCode == FamilyClient.normalizeCode("abcdef 234567"))
+        #expect(state.meet?.coming == ["m1"])
+        let message = try #require(state.members.first?.quick)
+        #expect(message.visible(at: Date(timeIntervalSince1970: 101)) == .lift)
+        #expect(message.visible(at: Date(timeIntervalSince1970: 1900)) == nil)
+        let model = try await memberModel(["GET state": .json(200, json), "POST invitation": .json(200, "{}")])
+        await model.perform(.rotate)
+        #expect(model.inviteShareText?.contains("ABC-DEF-234-567") == true)
+        #expect(FamilyStubRegistry.shared.count("POST invitation") == 1)
+    }
+
+    @Test func quickWithoutSharingOrPosition() async throws {
+        let model = try await memberModel(["PUT quick": .json(200, "{}"), "PUT respond": .json(409, #"{"error":"Gewijzigd"}"#)])
+        await model.perform(.quick(.lunch))
+        await model.perform(.quick(nil))
+        #expect(FamilyStubRegistry.shared.count("PUT quick") == 2)
+        #expect(FamilyStubRegistry.shared.count("POST position") == 0)
+        #expect(FamilyStubRegistry.shared.count("POST share") == 0)
+        #expect(!model.shareLocation)
+        await model.perform(.respond("oud", true))
+        #expect(model.actionError == "Gewijzigd")
+        #expect(model.creds != nil)
+    }
+}
+
+extension FamilyLeaveTests {
+    @Test func refreshFailureIsVisibleUntilServerRecovers() async throws {
+        let model = try await memberModel(["GET state": .failure(.notConnectedToInternet)])
+        await model.refresh()
+        #expect(model.refreshFailed)
+        #expect(model.errorMessage != nil)
+        #expect(model.state?.you == "m1")
+        #expect(model.lastRefresh == nil)
+        FamilyStubRegistry.shared.reset(["GET state": .json(200, Self.stateJSON)])
+        await model.refresh()
+        #expect(!model.refreshFailed)
+        #expect(model.errorMessage == nil)
+        #expect(model.lastRefresh != nil)
+        #expect(!model.shareLocation)
+    }
+}
+
+extension FamilyLeaveTests {
+    @Test func blockInvalidatesOldStateWhenRefreshFails() async throws {
+        let model = try await memberModel(["PUT block/m2": .json(200, "{}"), "GET state": .failure(.notConnectedToInternet)])
+        let before = model.membershipSession
+        await model.perform(.block("m2", true))
+        #expect(FamilyStubRegistry.shared.count("PUT block/m2") == 1)
+        #expect(model.membershipSession != before)
+        #expect(model.state == nil)
+        #expect(model.refreshFailed)
+        #expect(model.creds != nil)
+    }
+
+    @Test func offlineBlockIsNotConfirmed() async throws {
+        let model = try await memberModel(["PUT block/m2": .failure(.notConnectedToInternet)])
+        await model.perform(.block("m2", true))
+        #expect(model.actionError != nil)
+        #expect(model.state?.you == "m1")
+        #expect(!model.shareLocation)
+    }
+}
+
+extension FamilyLeaveTests {
+    @Test func noPositionStormWithoutSignal() async throws {
+        let model = try await memberModel(["POST position": .failure(.notConnectedToInternet)])
+        model.setShareLocation(true)
+        let point = TrackPoint(t: Date().timeIntervalSince1970 * 1000, lon: 12, lat: 47, alt: nil, speed: nil, acc: 8)
+        for _ in 0..<50 {
+            model.handleTrackedPoint(point)
+            await model.sendTask?.value
+        }
+        #expect(FamilyStubRegistry.shared.count("POST position") == 1)
+        #expect(model.deliveryFailed)
+        model.setShareLocation(false)
+    }
+
+    @Test func retryDelayHasCeiling() {
+        var policy = PositionRetry()
+        var now = ContinuousClock.now
+        for seconds in [5, 10, 20, 40, 60, 60] {
+            #expect(policy.ready(at: now))
+            policy.failed(at: now)
+            now = now.advanced(by: .seconds(seconds))
+            #expect(!policy.ready(at: now.advanced(by: .milliseconds(-1))))
+            #expect(policy.ready(at: now))
+        }
+    }
+}
+
+extension FamilyLeaveTests {
+    @Test func previousMembershipCacheStaysHidden() async throws {
+        _ = try await memberModel([:])
+        try await files.writeJSON(FamilyCredentials(code: "ABC-DEF", memberId: "m2", token: "tok2", name: "Bram"), to: "family.json")
+        let next = FamilyModel(files: files, client: client)
+        next.setSceneActive(false)
+        await next.loadInitialState()
+        #expect(next.state == nil)
+        #expect(next.creds?.memberId == "m2")
     }
 }

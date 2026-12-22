@@ -300,4 +300,73 @@ struct TrackImportTests {
         #expect(seasons[1].dayCount == 1)
         #expect(seasons[1].days == ["2025-02-14"])
     }
+
+    // Synthetische FIT-records, onafhankelijk gecontroleerd met fitdecode.
+    @Test("Garmin · GPS, tijd, uitgebreide velden en gecomprimeerde tijdstempels")
+    func garminActivities() throws {
+        for encoded in [
+            "DiBmCJ4AAAAuRklUkARAAAAAAAMAAQABAoQEBIYABAEAkJgLNUEAABQACf0EhgAEhQEEhQIChAYChE4EhkkEhh8BAgMBAgGQmAs1P8eWIQbuogiCLdQX5i0AAJAaAAAFbQGVmAs1vLmWIV3poghpLdQX//////////8FbQGamAs1OKyWIbTkoghQLdQXtC0AAJAaAAAFbUMAACIAAv0EhgUEhgOamAs1qqYLNXII",
+            "DiBmCJ4AAAAuRklUkARAAAEAAAMAAQABAoQEBIYABAABNQuYkEEAAQAUCf0EhgAEhQEEhQIChAYChE4EhkkEhh8BAgMBAgE1C5iQIZbHPwii7gYtghfUAAAt5gAAGpAFbQE1C5iVIZa5vAii6V0taRfU//////////8FbQE1C5iaIZasOAii5LQtUBfUAAAttAAAGpAFbUMAAQAiAv0EhgUEhgM1C5iaNQumqvjI",
+            "DiBmCLQAAAAuRklUEmNAAAAAAAMAAQABAoQEBIYABAEAkJgLNUEAABQACf0EhgAEhQEEhQIChAYChE4EhkkEhh8BAgMBAkIAABQACAAEhQEEhQIChAYChE4EhkkEhh8BAgMBAgGQmAs1P8eWIQbuogiCLdQX5i0AAJAaAAAFbdW8uZYhXemiCGkt1Bf//////////wVt2jisliG05KIIUC3UF7QtAACQGgAABW1DAAAiAAL9BIYFBIYDmpgLNaqmCzXRvQ=="
+        ] {
+            let data = try #require(Data(base64Encoded: encoded))
+            let days = try TrackImportParser.parse(data: data, fileName: "activiteit.FIT")
+            let day = try #require(days.first)
+            #expect(day.source == "fit")
+            #expect(day.date == "2018-03-14")
+            try #require(day.points.count == 3)
+            #expect(day.points[0].alt == 1850)
+            #expect(day.points[0].speed == 6.8)
+            #expect(day.points[1].alt == 1825)
+            #expect(day.points[1].speed == 6.1)
+            #expect(day.points[2].t - day.points[0].t == 10000)
+            #expect(abs(day.points[0].lat - 47.2345) < 0.00001)
+            #expect(abs(day.points[0].lon - 12.145) < 0.00001)
+            let zip = makeZip([ZipEntryInput(name: "Garmin/123.fit", data: data, deflate: true, useDataDescriptor: true)])
+            let extracted = try TrackImportParser.parse(data: zip, fileName: "Garmin.zip")
+            #expect(days == extracted)
+        }
+    }
+
+    @Test("Garmin · een route, binnenopname of beschadigd bestand maakt geen skidag")
+    func invalidGarminActivities() throws {
+        var damaged = try #require(Data(base64Encoded: "DiBmCJ4AAAAuRklUkARAAAAAAAMAAQABAoQEBIYABAEAkJgLNUEAABQACf0EhgAEhQEEhQIChAYChE4EhkkEhh8BAgMBAgGQmAs1P8eWIQbuogiCLdQX5i0AAJAaAAAFbQGVmAs1vLmWIV3poghpLdQX//////////8FbQGamAs1OKyWIbTkoghQLdQXtC0AAJAaAAAFbUMAACIAAv0EhgUEhgOamAs1qqYLNXII"))
+        damaged[68] ^= 0x01
+        let course = try #require(Data(base64Encoded: "DiBmCJ4AAAAuRklUkARAAAAAAAMAAQABAoQEBIYABgEAkJgLNUEAABQACf0EhgAEhQEEhQIChAYChE4EhkkEhh8BAgMBAgGQmAs1P8eWIQbuogiCLdQX5i0AAJAaAAAFbQGVmAs1vLmWIV3poghpLdQX//////////8FbQGamAs1OKyWIbTkoghQLdQXtC0AAJAaAAAFbUMAACIAAv0EhgUEhgOamAs1qqYLNdKx"))
+        let indoor = try #require(Data(base64Encoded: "DiBmCJ4AAAAuRklUkARAAAAAAAMAAQABAoQEBIYABAEAkJgLNUEAABQACf0EhgAEhQEEhQIChAYChE4EhkkEhh8BAgMBAgGQmAs1////fwbuogiCLdQX5i0AAJAaAAAFbQGVmAs1////f13poghpLdQX//////////8FbQGamAs1////f7TkoghQLdQXtC0AAJAaAAAFbUMAACIAAv0EhgUEhgOamAs1qqYLNecK"))
+        for data in [course, indoor, damaged, Data(damaged.prefix(8))] {
+            #expect(throws: FITTrack.Failure.self) {
+                try TrackImportParser.parse(data: data, fileName: "activiteit.fit")
+            }
+        }
+    }
+
+    private final class ResourceMarker: NSObject {}
+
+    @Test("Garmin · proefbestand uit de ZIP levert na twee imports precies één dag op")
+    @MainActor
+    func importGarminExample() async throws {
+        let url = try #require(Bundle(for: ResourceMarker.self).url(forResource: "Skikaart-proefdag-2018-03-14", withExtension: "zip"))
+        let data = try Data(contentsOf: url)
+        let days = try TrackImportParser.parse(data: data, fileName: url.lastPathComponent)
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let store = FileStore(rootURL: temp)
+        let recorder = TrackRecorder(files: store)
+        let first = await recorder.importDays(days)
+        let again = await recorder.importDays(days)
+        #expect(first.addedDays == 1)
+        #expect(again.duplicateDays == 1)
+        let reopened = TrackRecorder(files: store)
+        await reopened.loadInitialState()
+        #expect(reopened.days == ["2018-03-14"])
+        let day = await reopened.loadDaySnapshot("2018-03-14")
+        #expect(day.source == "fit")
+        #expect(day.points.count == 201)
+        #expect(day.stats.totalSeconds == 1000)
+        #expect(day.stats.runs.count == 2)
+        #expect(day.stats.lifts.count == 2)
+        await reopened.deleteDay("2018-03-14")
+        #expect(reopened.days.isEmpty)
+    }
 }

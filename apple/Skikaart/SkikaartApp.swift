@@ -1,6 +1,7 @@
 import SwiftUI
+import UserNotifications
 
-/// Identificeerbare wrapper voor een extern geopend `.slopes`- of `.gpx`-bestand via "Open in Skikaart".
+/// Identificeerbare wrapper voor een extern geopend spoorbestand via "Open in Skikaart".
 struct IncomingTrackFile: Equatable, Identifiable {
     let id = UUID()
     let url: URL
@@ -8,6 +9,10 @@ struct IncomingTrackFile: Equatable, Identifiable {
 
 @main
 struct SkikaartApp: App {
+    init() {
+        UNUserNotificationCenter.current().delegate = FamilyNotificationPresenter.shared
+    }
+
     @State private var launchTarget: String? = UserDefaults.standard.string(forKey: AppConstants.startArgumentKey)
     @State private var incomingTrackFile: IncomingTrackFile?
 
@@ -15,7 +20,7 @@ struct SkikaartApp: App {
         WindowGroup {
             RootTabView(launchTarget: launchTarget, incomingTrackFile: incomingTrackFile)
                 .onOpenURL { url in
-                    if url.isFileURL || ["slopes", "gpx", "zip"].contains(url.pathExtension.lowercased()) {
+                    if url.isFileURL || ["slopes", "gpx", "zip", "fit"].contains(url.pathExtension.lowercased()) {
                         incomingTrackFile = IncomingTrackFile(url: url)
                     } else {
                         launchTarget = url.absoluteString

@@ -9,29 +9,26 @@ struct PlaceActionsSection: View {
     let lon: Double
     let lat: Double
 
+    var canReturn = true
     @State private var showMeetPicker = false
-    @State private var selectedTime = ""
+    @State private var meetDate = Date().addingTimeInterval(30 * 60)
+    @State private var savingMeet = false
+    @State private var failed = false
+    private var selectedTime: String {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: meetDate)
+        return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+    }
     @State private var feedbackMessage: String?
     @State private var meetShareText: String?
-
-    private var quickTimes: [String] {
-        let now = Date().addingTimeInterval(15 * 60)
-        let cal = Calendar.current
-        let comps = cal.dateComponents([.hour, .minute], from: now)
-        let baseMin = (comps.hour ?? 12) * 60 + ((comps.minute ?? 0) <= 30 ? 30 : 60)
-        return (0..<5).map { idx in
-            let total = baseMin + idx * 30
-            return String(format: "%02d:%02d", (total / 60) % 24, total % 60)
-        }
-    }
 
     var body: some View {
         Section {
             HStack(spacing: 10) {
                 Button {
-                    if selectedTime.isEmpty { selectedTime = quickTimes.first ?? "12:30" }
+                    if meetDate < Date() { meetDate = Date().addingTimeInterval(30 * 60) }
+                    feedbackMessage = nil
                     showMeetPicker.toggle()
-                    Task { await refreshMeetShare() }
+
                 } label: {
                     Label("Ontmoetingspunt", systemImage: "mappin.and.ellipse")
                         .frame(maxWidth: .infinity)
@@ -50,7 +47,11 @@ struct PlaceActionsSection: View {
                                 areaId: model.activeArea?.id
                             ) {
                                 UINotificationFeedbackGenerator().notificationOccurred(.success)
+                                failed = false
                                 feedbackMessage = "\(name) staat op de dagplanning."
+                            } else {
+                                failed = true
+                                feedbackMessage = "Niet toegevoegd. Controleer je verbinding."
                             }
                         }
                     } label: {
@@ -63,25 +64,28 @@ struct PlaceActionsSection: View {
             }
             .padding(.vertical, 2)
 
+            if canReturn, let area = model.activeArea {
+                ReturnPointControl(model: model, areaID: area.id,
+                                   candidate: ReturnPoint(areaID: area.id, label: name, lon: lon, lat: lat))
+                    .id(area.id)
+            }
             if showMeetPicker {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Verzamelen om")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
-                            ForEach(quickTimes, id: \.self) { t in
-                                timeChip(t)
-                            }
-                        }
+                    DatePicker("Vandaag om", selection: $meetDate, displayedComponents: .hourAndMinute)
+                        .accessibilityIdentifier("meet.time")
+                    if !Calendar.current.isDateInToday(meetDate) || meetDate <= Date() {
+                        Text("Kies een tijd later vandaag.")
+                            .foregroundStyle(SkikaartColor.warn)
                     }
-                    .scrollIndicators(.hidden)
 
                     if model.family.state != nil {
                         Button {
-                            let chosen = selectedTime.isEmpty ? (quickTimes.first ?? "12:30") : selectedTime
+                            guard meetDate > Date(), Calendar.current.isDateInToday(meetDate) else { return }
+                            let chosen = selectedTime
+                            feedbackMessage = nil
+                            savingMeet = true
                             Task {
+                                defer { savingMeet = false }
                                 if await model.family.setMeet(
                                     name: name,
                                     lon: lon,
@@ -90,18 +94,23 @@ struct PlaceActionsSection: View {
                                     areaId: model.activeArea?.id
                                 ) {
                                     UINotificationFeedbackGenerator().notificationOccurred(.success)
+                                    failed = false
                                     showMeetPicker = false
                                     feedbackMessage = "Ontmoetingspunt om \(chosen) gezet voor de familie."
+                                } else {
+                                    failed = true
+                                    feedbackMessage = "Afspraak niet opgeslagen. Controleer je verbinding en probeer opnieuw."
                                 }
                             }
                         } label: {
-                            Text("Zet voor de familie")
+                            Text(savingMeet ? "Opslaan…" : "Zet voor de familie")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.glassProminent)
+                        .disabled(savingMeet || meetDate <= Date() || !Calendar.current.isDateInToday(meetDate))
                     }
 
-                    if let meetShareText {
+                    if let meetShareText, meetDate > Date(), Calendar.current.isDateInToday(meetDate) {
                         ShareLink(item: meetShareText) {
                             Label("Deel ontmoetingspunt", systemImage: "square.and.arrow.up")
                                 .frame(maxWidth: .infinity)
@@ -111,44 +120,21 @@ struct PlaceActionsSection: View {
                     }
                 }
                 .padding(.vertical, 4)
+                .task(id: selectedTime) { await refreshMeetShare() }
             }
 
             if let feedbackMessage {
-                Label(feedbackMessage, systemImage: "checkmark.circle.fill")
+                Label(feedbackMessage, systemImage: failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                     .font(.footnote)
-                    .foregroundStyle(SkikaartColor.ok)
+                    .foregroundStyle(failed ? SkikaartColor.warn : SkikaartColor.ok)
             }
-        }
-    }
-
-    @ViewBuilder
-    private func timeChip(_ t: String) -> some View {
-        let active = selectedTime == t
-        if active {
-            Button(t) {
-                selectedTime = t
-                Task { await refreshMeetShare() }
-            }
-            .buttonStyle(.glassProminent)
-            .controlSize(.small)
-            .monospacedDigit()
-            .accessibilityAddTraits(.isSelected)
-        } else {
-            Button(t) {
-                UISelectionFeedbackGenerator().selectionChanged()
-                selectedTime = t
-                Task { await refreshMeetShare() }
-            }
-            .buttonStyle(.glass)
-            .tint(.primary)
-            .controlSize(.small)
-            .monospacedDigit()
         }
     }
 
     private func refreshMeetShare() async {
         guard let core = model.core else { return }
-        let t = selectedTime.isEmpty ? (quickTimes.first ?? "12:30") : selectedTime
+        meetShareText = nil
+        let t = selectedTime
         let payload = SharedPayload(
             kind: "ontmoet",
             lon: lon,
@@ -158,6 +144,7 @@ struct PlaceActionsSection: View {
             time: t
         )
         if let url = try? await core.sharedLink(base: AppConstants.webBase.absoluteString, payload: payload) {
+            guard !Task.isCancelled, t == selectedTime else { return }
             let areaName = model.activeArea?.n ?? ""
             meetShareText = "Verzamelen om \(t) bij \(name) (\(areaName)). Route en vertrektijd: \(url)"
         }

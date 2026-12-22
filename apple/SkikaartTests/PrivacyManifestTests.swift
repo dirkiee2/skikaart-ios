@@ -27,6 +27,9 @@ struct PrivacyManifestTests {
         #expect((plist["NSPrivacyTrackingDomains"] as? [String])?.isEmpty == true)
         #expect(try userDefaultsReasons(plist) == ["CA92.1", "1C8F.1"])
 
+        let apis = try #require(plist["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        let dates = try #require(apis.first { $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategoryFileTimestamp" })
+        #expect(dates["NSPrivacyAccessedAPITypeReasons"] as? [String] == ["C617.1"])
         let collected = try #require(plist["NSPrivacyCollectedDataTypes"] as? [[String: Any]])
         let types = Set(collected.compactMap { $0["NSPrivacyCollectedDataType"] as? String })
         #expect(types == [
@@ -34,6 +37,10 @@ struct PrivacyManifestTests {
             "NSPrivacyCollectedDataTypeName",
             "NSPrivacyCollectedDataTypeUserID",
             "NSPrivacyCollectedDataTypeOtherUserContent",
+            "NSPrivacyCollectedDataTypeEmailsOrTextMessages",
+            "NSPrivacyCollectedDataTypeEmailAddress",
+            "NSPrivacyCollectedDataTypeCustomerSupport",
+            "NSPrivacyCollectedDataTypeOtherDiagnosticData",
         ])
         for entry in collected {
             #expect(entry["NSPrivacyCollectedDataTypeLinked"] as? Bool == true)

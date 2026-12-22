@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Controleert een ondertekende distributie-.ipa vóór upload: App Group-entitlement en privacymanifest
-# in zowel de app als de widget-extensie, plus versie en buildnummer.
+# in zowel de app als de widget-extensie, plus appicoon, versie en buildnummer.
 # Gebruik: scripts/inspect-signed-ipa.sh <pad/naar/Skikaart.ipa>
 set -euo pipefail
 IPA="$1"
@@ -21,7 +21,25 @@ BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist")
   echo "|---|---|---|"
 } >> "$SUMMARY"
 
+WATCH="$APP/Watch/SkikaartWatch.app"
+test -f "$WATCH/PrivacyInfo.xcprivacy"
+test -s "$WATCH/Assets.car"
+test "$(plutil -extract WKCompanionAppBundleIdentifier raw "$WATCH/Info.plist")" = nl.skikaart.app
+test "$(plutil -extract CFBundleIdentifier raw "$WATCH/Info.plist")" = nl.skikaart.app.watchkitapp
+test "$(plutil -extract CFBundleShortVersionString raw "$WATCH/Info.plist")" = "$VERSION"
+test "$(plutil -extract CFBundleVersion raw "$WATCH/Info.plist")" = "$BUILD"
+codesign --verify "$WATCH"
+echo "Ondertekende Watch-app $VERSION ($BUILD) en koppeling met iPhone aanwezig."
+
 fail=0
+# Het Icon Composer-pakket wordt door Xcode in de assetcatalogus gecompileerd.
+icon=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName" "$APP/Info.plist" 2>/dev/null || true)
+if [ "$icon" != "AppIcon" ] || [ ! -s "$APP/Assets.car" ]; then
+  echo "::error::Het primaire appicoon AppIcon of de gecompileerde assetcatalogus ontbreekt in de .ipa"
+  fail=1
+else
+  echo "Primair appicoon $icon en assetcatalogus aangetroffen in de ondertekende app."
+fi
 for bundle in "$APP" "$WIDGET"; do
   name=$(basename "$bundle")
   if [ ! -d "$bundle" ]; then
@@ -48,3 +66,14 @@ if [ "$fail" -ne 0 ]; then
   exit 1
 fi
 echo "Ondertekende build $VERSION ($BUILD): App Group en privacymanifesten in app en widget aanwezig."
+
+# Inventariseer ook de in de distributie opgenomen SDK-manifesten.
+python3 - "$APP" <<'PY'
+from pathlib import Path
+import plistlib, sys
+app = Path(sys.argv[1])
+for path in sorted(app.rglob('PrivacyInfo.xcprivacy')):
+    manifest = plistlib.loads(path.read_bytes())
+    print('Privacymanifest', path.relative_to(app), 'tracking', manifest.get('NSPrivacyTracking', 'onbekend'),
+          'gegevenssoorten', len(manifest.get('NSPrivacyCollectedDataTypes') or []))
+PY

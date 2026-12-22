@@ -86,6 +86,28 @@ final class SkikaartUITests: XCTestCase {
         return element.isHittable
     }
 
+    // Een halfopen blad maakt rijen buiten beeld pas aan bij het scrollen.
+    @MainActor
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication, name: String,
+                        file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<4 {
+            if element.waitForExistence(timeout: 3), element.isHittable { return }
+            let list = app.collectionViews.firstMatch
+            if list.exists { list.swipeUp(velocity: .slow) } else { app.swipeUp(velocity: .slow) }
+        }
+        let visible = element.waitForExistence(timeout: 10) && element.isHittable
+        if !visible { capture("ontbreekt-" + name, app: app) }
+        XCTAssertTrue(visible, "Niet zichtbaar: " + name, file: file, line: line)
+    }
+
+    @MainActor
+    private func returnToTop(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<3 {
+            if element.exists && element.isHittable { return }
+            app.collectionViews.firstMatch.swipeDown(velocity: .slow)
+        }
+    }
+
     @MainActor
     private func tapWhenReady(
         _ element: XCUIElement,
@@ -95,6 +117,7 @@ final class SkikaartUITests: XCTestCase {
         line: UInt = #line
     ) {
         let ready = scrollUntilHittable(element, in: app, timeout: timeout, file: file, line: line)
+        if !ready { capture("niet-tikbaar-" + element.identifier, app: app) }
         XCTAssertTrue(ready, "Element '\(element.identifier)' is niet tikbaar", file: file, line: line)
         element.tap()
     }
@@ -132,9 +155,9 @@ final class SkikaartUITests: XCTestCase {
     }
 
     @MainActor
-    private func typeInSystemSearch(_ query: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-        let searchField = app.searchFields.firstMatch
-        XCTAssertTrue(searchField.waitForExistence(timeout: 12), "Systeemzoekveld verscheen niet", file: file, line: line)
+    private func typeInSearch(_ query: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let searchField = app.textFields["search.query"].firstMatch
+        XCTAssertTrue(searchField.waitForExistence(timeout: 12), "Zoekveld verscheen niet", file: file, line: line)
         searchField.tap()
         searchField.typeText(query)
     }
@@ -152,7 +175,7 @@ final class SkikaartUITests: XCTestCase {
         // Open het aparte iOS 26-zoektabblad en zoek naar Ischgl.
         tapTab(["Zoeken", "Search"], in: app)
         XCTAssertTrue(app.staticTexts["Grootste skigebieden"].waitForExistence(timeout: 20), "Zoektab met Grootste skigebieden laadde niet")
-        typeInSystemSearch("Ischgl", in: app)
+        typeInSearch("Ischgl", in: app)
 
         let ischglResult = app.buttons["area.row.7c2f2690d339"].firstMatch
         tapWhenReady(ischglResult, in: app, timeout: 15)
@@ -172,10 +195,10 @@ final class SkikaartUITests: XCTestCase {
         let liftsSegment = tabPicker.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Liften")).firstMatch
         XCTAssertTrue(liftsSegment.waitForExistence(timeout: 10), "Liften-tab niet gevonden")
         liftsSegment.tap()
-        XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "bahn")).firstMatch.waitForExistence(timeout: 10),
-            "Liftenlijst toonde geen liften"
-        )
+        let lift = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "area.lift.")).firstMatch
+        reveal(lift, in: app, name: "liftenlijst")
+        capture("02b-liften", app: app)
+        returnToTop(tabPicker, in: app)
 
         let pistesSegment = tabPicker.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pistes")).firstMatch
         pistesSegment.tap()
@@ -217,7 +240,7 @@ final class SkikaartUITests: XCTestCase {
 
         // Open zoeken via het vergrootglas in de gebiedskop -> iOS 26 Zoeken-tab -> zoek piste 26.
         tapWhenReady(app.buttons["area.searchButton"], in: app, timeout: 10)
-        typeInSystemSearch("26", in: app)
+        typeInSearch("26", in: app)
 
         let piste26 = app.buttons["search.run.26"].firstMatch
         tapWhenReady(piste26, in: app, timeout: 15)
@@ -230,10 +253,7 @@ final class SkikaartUITests: XCTestCase {
             app.staticTexts["Geskied"].waitForExistence(timeout: 5),
             "Piste werd niet als geskied gemarkeerd"
         )
-        XCTAssertTrue(
-            app.staticTexts["Hoogteprofiel"].waitForExistence(timeout: 25),
-            "Swift Charts hoogteprofiel verscheen niet"
-        )
+        reveal(app.staticTexts["run.profileTitle"], in: app, name: "hoogteprofiel")
         capture("04-piste-26-geskied-profiel", app: app)
 
         // Open 3D fullScreenCover en sluit weer netjes terug naar het piste-detail.
@@ -245,6 +265,7 @@ final class SkikaartUITests: XCTestCase {
         capture("05-piste-3d-cover", app: app)
         close3d.tap()
 
+        returnToTop(app.buttons["run.routeButton"], in: app)
         XCTAssertTrue(app.buttons["run.routeButton"].waitForExistence(timeout: 10), "Keerde niet terug naar piste-detail na sluiten 3D")
     }
 
@@ -257,26 +278,57 @@ final class SkikaartUITests: XCTestCase {
 
         let fromPicker = openRoutePicker(expectedPlaceholder: "beginpunt", buttonId: "route.fromButton", in: app)
         tapWhenReady(fromPicker, in: app, timeout: 10)
-        fromPicker.typeText("26")
+        fromPicker.typeText("26\n")
         tapWhenReady(app.buttons["route.pickRun.26"].firstMatch, in: app, timeout: 15)
 
         let toPicker = openRoutePicker(expectedPlaceholder: "bestemming", buttonId: "route.toButton", in: app)
         tapWhenReady(toPicker, in: app, timeout: 10)
-        toPicker.typeText("14")
+        toPicker.typeText("14\n")
         tapWhenReady(app.buttons["route.pickRun.14"].firstMatch, in: app, timeout: 15)
 
-        let durationLabel = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "min")).firstMatch
-        XCTAssertTrue(durationLabel.waitForExistence(timeout: 25), "Route werd niet berekend")
+        let durationLabel = app.staticTexts["route.totalMinutes"]
+        reveal(durationLabel, in: app, name: "route-heen")
+        XCTAssertTrue(durationLabel.label.contains("min"))
         capture("06-route-26-naar-14", app: app)
 
+        returnToTop(app.buttons["route.swapButton"], in: app)
         tapWhenReady(app.buttons["route.swapButton"], in: app, timeout: 10)
-        XCTAssertTrue(durationLabel.waitForExistence(timeout: 20), "Omgedraaide route werd niet berekend")
+        reveal(durationLabel, in: app, name: "route-terug")
+        XCTAssertTrue(durationLabel.label.contains("min"))
 
         let redPref = app.buttons["Tot rood"]
         if redPref.waitForExistence(timeout: 5) && redPref.isHittable {
             redPref.tap()
         }
         capture("07-route-geswapt", app: app)
+    }
+
+    @MainActor
+    func test09_zillertalOfflineDownloadScreen() {
+        let app = launchApp(start: "gebied/bbbfaa27816f")
+        tapWhenReady(app.buttons["area.offlineButton"], in: app, timeout: 25)
+        let download = app.buttons["offline.saveButton"]
+        XCTAssertTrue(scrollUntilHittable(download, in: app, timeout: 12))
+        XCTAssertEqual(download.label, "Download kaart")
+        capture("16-zillertal-download", app: app)
+    }
+
+    @MainActor
+    func test10_resumeFavoriteOnMap() {
+        let app = launchApp(start: "gebied/bbbfaa27816f")
+        let favorite = app.buttons["area.favoriteButton"]
+        XCTAssertTrue(favorite.waitForExistence(timeout: 25))
+        let wasFavorite = favorite.label == "Verwijder uit favorieten"
+        if !wasFavorite { favorite.tap() }
+        tapWhenReady(app.buttons["area.closeButton"], in: app)
+        let resume = app.buttons["map.quickStart"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        XCTAssertTrue(resume.label.contains("Zillertal Arena"))
+        capture("17-zillertal-verder", app: app)
+        resume.tap()
+        XCTAssertTrue(favorite.waitForExistence(timeout: 15))
+        XCTAssertEqual(favorite.label, "Verwijder uit favorieten")
+        if !wasFavorite { favorite.tap() }
     }
 
     // MARK: - 4. Skidag-tab, live tabViewBottomAccessory op kaart & Familie-tab
@@ -370,26 +422,24 @@ final class SkikaartUITests: XCTestCase {
         // Open Plekken-tab en activeer het filter 'Op de berg'.
         let tabPicker = app.segmentedControls["area.tabPicker"]
         XCTAssertTrue(scrollUntilHittable(tabPicker, in: app, timeout: 10), "Tab-kiezer niet zichtbaar")
-        let placesSegment = tabPicker.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Plekken (")).firstMatch
-        XCTAssertTrue(placesSegment.waitForExistence(timeout: 25), "Plekken werden niet geladen")
+        let placesSegment = tabPicker.buttons["Plekken"]
+        XCTAssertTrue(placesSegment.waitForExistence(timeout: 10), "Plekken-tab ontbreekt")
         placesSegment.tap()
 
         let onSlopeChip = app.buttons["Filter op Op de berg"]
-        tapWhenReady(onSlopeChip, in: app, timeout: 10)
+        // De tabtitel blijft gelijk tijdens het laden. Het filter verschijnt zodra er plekken zijn.
+        tapWhenReady(onSlopeChip, in: app, timeout: 25)
         XCTAssertTrue(
             app.buttons["Filter Op de berg, actief"].waitForExistence(timeout: 5),
             "Filter 'Op de berg' werd niet actief"
         )
-        scrollSheetUp(in: app)
-        XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Op de berg (")).firstMatch.waitForExistence(timeout: 10),
-            "Sectiekop 'Op de berg (...)' ontbreekt na filteren"
-        )
+        let result = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "area.place.")).firstMatch
+        reveal(result, in: app, name: "gefilterde-plekken")
         capture("11-plekken-op-de-berg", app: app)
 
         // Zoek fonetisch naar "paznauner taja" via de Zoeken-tab en bewaar Paznauner Thaya als favoriet.
         tapWhenReady(app.buttons["area.searchButton"], in: app, timeout: 10)
-        typeInSystemSearch("paznauner taja", in: app)
+        typeInSearch("paznauner taja", in: app)
 
         let thayaResult = app.buttons["search.poi.Paznauner Thaya"].firstMatch
         tapWhenReady(thayaResult, in: app, timeout: 15)
@@ -426,7 +476,7 @@ final class SkikaartUITests: XCTestCase {
 
         // Wis het resultaat en stel een vrije Nederlandse vraag.
         tapWhenReady(app.buttons["genui.clearButton"], in: app, timeout: 10)
-        typeInSystemSearch("Welke rode pistes zijn er?", in: app)
+        typeInSearch("Welke rode pistes zijn er?", in: app)
         tapWhenReady(app.buttons["genui.askQueryButton"], in: app, timeout: 10)
 
         let generatedRedRun = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "genui.run.")).firstMatch
@@ -449,6 +499,11 @@ final class SkikaartUITests: XCTestCase {
         XCTAssertTrue(scrollUntilHittable(privacy, in: app, timeout: 10, maxSwipes: 8), "Link naar het privacybeleid is niet bereikbaar")
         XCTAssertTrue(scrollUntilHittable(support, in: app, timeout: 5, maxSwipes: 8), "Link naar hulp & contact is niet bereikbaar")
         capture("15-bewaard-over-de-skikaart", app: app)
+        let sources = app.buttons["about.sources"]
+        XCTAssertTrue(scrollUntilHittable(sources, in: app, timeout: 8))
+        sources.tap()
+        XCTAssertTrue(app.navigationBars["Bronnen en licenties"].waitForExistence(timeout: 8))
+        capture("15b-bronnen", app: app)
     }
 
     // MARK: - 13. Pistekiezer: vegen, details en terug
@@ -537,7 +592,7 @@ final class SkikaartUITests: XCTestCase {
 
         // Open piste 26 via zoeken (geen herladen van het gebied) en sleep de details omlaag: de kiezer opent.
         tapTab(["Zoeken", "Search"], in: app)
-        typeInSystemSearch("26", in: app)
+        typeInSearch("26", in: app)
         tapWhenReady(app.buttons["search.run.26"].firstMatch, in: app, timeout: 15)
         XCTAssertTrue(app.buttons["run.routeButton"].waitForExistence(timeout: 15), "Pistedetails openden niet")
         let sheetBar = app.navigationBars.firstMatch
@@ -553,5 +608,33 @@ final class SkikaartUITests: XCTestCase {
         XCTAssertEqual(
             carousel.value as? String ?? "", piste26,
             "Kiezer toonde \(carousel.value as? String ?? "?") in plaats van \(piste26) (vorige keer: \(previous))")
+    }
+}
+
+extension SkikaartUITests {
+    @MainActor
+    func test16_emergencySheetAndReturnPoint() {
+        let map = launchApp(start: "kaart/47.237,12.124,13.7")
+        tapWhenReady(map.buttons["map.safety"], in: map)
+        // Nooit een noodnummer bellen, ook niet via de simulator.
+        XCTAssertTrue(map.buttons["rescue.112"].waitForExistence(timeout: 10))
+        XCTAssertTrue(map.buttons["rescue.140"].exists)
+        capture("18-noodscherm", app: map)
+        map.terminate()
+
+        let area = "gebied/bbbfaa27816f"
+        let lift = launchApp(start: area + "/lift/sa34341a3c6")
+        tapWhenReady(lift.buttons["return.set"], in: lift, timeout: 35)
+        tapWhenReady(lift.buttons["Bewaar op deze iPhone"], in: lift, timeout: 8)
+        XCTAssertTrue(lift.buttons["return.set"].waitForExistence(timeout: 5))
+        lift.terminate()
+
+        let overview = launchApp(start: area)
+        let button = overview.buttons["return.route"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 25))
+        XCTAssertTrue(button.label.contains("Isskogelbahn"))
+        tapWhenReady(button, in: overview)
+        XCTAssertTrue(overview.buttons["route.toButton"].waitForExistence(timeout: 20))
+        capture("19-terugpunt", app: overview)
     }
 }

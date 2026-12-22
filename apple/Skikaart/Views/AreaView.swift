@@ -7,6 +7,10 @@ struct AreaView: View {
     let area: SkiArea
     @Environment(\.colorScheme) private var colorScheme
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var sendingPosition = false
+    @State private var shareFeedback: String?
+
     var body: some View {
         List {
             if let banner = model.statusBanner {
@@ -22,32 +26,15 @@ struct AreaView: View {
                     Label(err, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                         .foregroundStyle(SkikaartColor.danger)
+                    Button("Probeer opnieuw") { model.openArea(area) }
                 }
             }
 
             Section {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 12) {
-                        Label(String("\(Int(area.km.rounded())) km"), systemImage: "figure.skiing.downhill")
-                            .accessibilityLabel("\(Int(area.km.rounded())) kilometer piste")
-                        Label(String("\(area.lifts) liften"), systemImage: "cablecar.fill")
-                        if let bot = area.bot, let top = area.top {
-                            Label(String("\(Int(bot.rounded()))–\(Int(top.rounded())) m"), systemImage: "mountain.2.fill")
-                                .accessibilityLabel("Van \(Int(bot.rounded())) tot \(Int(top.rounded())) meter hoogte")
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .lineLimit(1)
-                    .monospacedDigit()
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.primary)
-                    .labelStyle(CompactLabelStyle())
-
-                    if !model.activeComposition.isEmpty {
-                        CompositionBar(segments: model.activeComposition)
-                    }
-
+                    areaStats
                     actionRow
+                    ReturnPointControl(model: model, areaID: area.id).id(area.id)
 
                     if let whereRes = model.whereAmIResult {
                         HStack(spacing: 10) {
@@ -65,6 +52,26 @@ struct AreaView: View {
                         }
                         .padding(10)
                         .background(.secondary.opacity(0.10), in: .rect(cornerRadius: 12))
+                        if model.family.creds != nil {
+                            Button {
+                                sendingPosition = true
+                                shareFeedback = nil
+                                Task {
+                                    let sent = await model.family.shareOnce(whereRes, areaId: area.id)
+                                    sendingPosition = false
+                                    if model.whereAmIResult == whereRes {
+                                        shareFeedback = sent ? "Gedeeld met je familie." : "Niet verzonden. Controleer je verbinding."
+                                    }
+                                }
+                            } label: {
+                                Label(sendingPosition ? "Versturen…" : "Deel één keer met familie", systemImage: "person.2")
+                                    .frame(maxWidth: .infinity, minHeight: 34)
+                            }
+                            .buttonStyle(.glass)
+                            .disabled(sendingPosition)
+                            .accessibilityIdentifier("area.shareOnce")
+                            if let shareFeedback { Text(shareFeedback).font(.footnote) }
+                        }
                     }
                 }
                 .padding(.vertical, 2)
@@ -100,15 +107,10 @@ struct AreaView: View {
             }
 
             Section {
-                Picker("Onderdeel", selection: $model.areaTab) {
-                    ForEach(AreaTab.allCases) { tab in
-                        Text(tabTitle(tab)).tag(tab)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("area.tabPicker")
-                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-                .listRowBackground(Color.clear)
+                tabPicker
+                    .accessibilityIdentifier("area.tabPicker")
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                    .listRowBackground(Color.clear)
 
                 if model.areaTab == .runs && (!model.activeComposition.isEmpty || model.skiedCountInActiveArea > 0) {
                     ScrollView(.horizontal) {
@@ -167,10 +169,32 @@ struct AreaView: View {
         .safeAreaPadding(.bottom, 28)
     }
 
+    private var areaStats: some View {
+        let layout = typeSize >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
+            : AnyLayout(HStackLayout(spacing: 14))
+        return layout {
+            Label(String("\(Int(area.km.rounded())) km"), systemImage: "figure.skiing.downhill")
+                .accessibilityLabel("\(Int(area.km.rounded())) kilometer piste")
+            Label(String("\(area.lifts) liften"), systemImage: "cablecar.fill")
+            if let bot = area.bot, let top = area.top {
+                Label(String("\(Int(bot.rounded()))–\(Int(top.rounded())) m"), systemImage: "mountain.2.fill")
+                    .accessibilityLabel("Van \(Int(bot.rounded())) tot \(Int(top.rounded())) meter hoogte")
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .monospacedDigit()
+        .labelStyle(CompactLabelStyle())
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     /// Drie gelijke actieknoppen naast elkaar (Apple Kaarten-stijl): route, offline bewaren, waar ben ik.
     private var actionRow: some View {
         let offRec = model.offline.record(for: area.id)
-        return HStack(spacing: 8) {
+        let layout = typeSize >= .xxLarge
+            ? AnyLayout(VStackLayout(spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
             Button {
                 model.openRoute()
             } label: {
@@ -189,7 +213,7 @@ struct AreaView: View {
                     } else if offRec?.isPartial == true {
                         ActionTileLabel(title: "Deels offline", systemImage: "exclamationmark.triangle.fill", iconColor: SkikaartColor.warn)
                     } else {
-                        ActionTileLabel(title: "Bewaar", systemImage: "arrow.down.circle")
+                        ActionTileLabel(title: "Download", systemImage: "arrow.down.circle")
                     }
                 }
                 .foregroundStyle(.primary)
@@ -200,6 +224,7 @@ struct AreaView: View {
             .accessibilityIdentifier("area.offlineButton")
 
             Button {
+                shareFeedback = nil
                 Task { await model.runWhereAmI() }
             } label: {
                 ActionTileLabel(
@@ -217,13 +242,20 @@ struct AreaView: View {
         }
     }
 
-    private func tabTitle(_ tab: AreaTab) -> String {
-        switch tab {
-        case .runs: return model.runs.isEmpty ? "Pistes" : "Pistes (\(model.runs.count))"
-        case .lifts: return model.lifts.isEmpty ? "Liften" : "Liften (\(model.lifts.count))"
-        case .places:
-            let n = model.browsablePlaces.count
-            return n == 0 ? "Plekken" : "Plekken (\(n))"
+    private var tabs: some View {
+        Picker("Onderdeel", selection: $model.areaTab) {
+            ForEach(AreaTab.allCases) { tab in
+                Text(tab.rawValue).tag(tab)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var tabPicker: some View {
+        if typeSize.isAccessibilitySize {
+            tabs.pickerStyle(.menu)
+        } else {
+            tabs.pickerStyle(.segmented)
         }
     }
 
@@ -237,15 +269,17 @@ struct AreaView: View {
             } label: {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(.white)
-                        .frame(width: 8, height: 8)
+                        .fill(Color(hex: segment.color))
+                        .overlay { Circle().stroke(.white, lineWidth: 1) }
+                        .frame(width: 11, height: 11)
+                    Image(systemName: "checkmark")
                     Text(label)
-                        .font(.caption.weight(.semibold))
+                        .font(.subheadline.weight(.semibold))
                 }
             }
             .buttonStyle(.glassProminent)
-            .tint(isBlackInDark ? Color(hex: "#384354") : Color(hex: segment.color))
-            .controlSize(.small)
+            .tint(Color(hex: "#124997"))
+            .controlSize(.large)
             .accessibilityLabel("Filter \(segment.label), actief")
             .accessibilityAddTraits(.isSelected)
         } else {
@@ -259,15 +293,15 @@ struct AreaView: View {
                             Circle()
                                 .stroke(isBlackInDark ? Color.white.opacity(0.45) : .clear, lineWidth: 1)
                         }
-                        .frame(width: 8, height: 8)
+                        .frame(width: 11, height: 11)
                     Text(label)
-                        .font(.caption.weight(.medium))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(.primary)
                 }
             }
             .buttonStyle(.glass)
             .tint(.primary)
-            .controlSize(.small)
+            .controlSize(.large)
             .accessibilityLabel("Filter op \(segment.label)")
         }
     }
@@ -279,10 +313,10 @@ struct AreaView: View {
                 model.togglePlaceFilter(filter)
             } label: {
                 Label(filter.rawValue, systemImage: filter.systemImage)
-                    .font(.caption.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
             }
             .buttonStyle(.glassProminent)
-            .controlSize(.small)
+            .controlSize(.large)
             .accessibilityLabel("Filter \(filter.rawValue), actief")
             .accessibilityAddTraits(.isSelected)
         } else {
@@ -290,12 +324,12 @@ struct AreaView: View {
                 model.togglePlaceFilter(filter)
             } label: {
                 Label(filter.rawValue, systemImage: filter.systemImage)
-                    .font(.caption.weight(.medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
             }
             .buttonStyle(.glass)
             .tint(.primary)
-            .controlSize(.small)
+            .controlSize(.large)
             .accessibilityLabel("Filter op \(filter.rawValue)")
         }
     }
@@ -307,11 +341,11 @@ struct AreaView: View {
         return VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Label("\(skied) van \(total) pistes geskied", systemImage: "checkmark.circle.fill")
-                    .font(.caption.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(SkikaartColor.ok)
                 Spacer()
                 Text("\(pct)%")
-                    .font(.caption.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
@@ -331,11 +365,11 @@ struct AreaView: View {
                 model.toggleSkiedRunFilter(filter)
             } label: {
                 Label(filter.rawValue, systemImage: systemImage)
-                    .font(.caption.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
             }
             .buttonStyle(.glassProminent)
             .tint(filter == .skied ? SkikaartColor.ok : Color.accentColor)
-            .controlSize(.small)
+            .controlSize(.large)
             .accessibilityLabel("Filter \(filter.rawValue), actief")
             .accessibilityAddTraits(.isSelected)
         } else {
@@ -343,13 +377,48 @@ struct AreaView: View {
                 model.toggleSkiedRunFilter(filter)
             } label: {
                 Label(filter.rawValue, systemImage: systemImage)
-                    .font(.caption.weight(.medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
             }
             .buttonStyle(.glass)
             .tint(.primary)
-            .controlSize(.small)
+            .controlSize(.large)
             .accessibilityLabel("Filter op \(filter.rawValue)")
+        }
+    }
+
+    @ViewBuilder
+    private var emptyRuns: some View {
+        if let hex = model.colorFilterHex, model.skiedRunFilter == .all,
+           let area = model.activeArea {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Er zijn geen pistes met een naam of nummer in deze lijst. De kilometers tellen ook stukken zonder naam mee.")
+                    .foregroundStyle(.secondary)
+                Button {
+                    Task {
+                        let bounds = try? await model.core?.colorBounds(areaId: area.id, color: hex)
+                        guard model.activeArea?.id == area.id, model.colorFilterHex == hex else { return }
+                        model.isMapSheetPresented = false
+                        model.fitBounds(bounds ?? area.b, animated: !UIAccessibility.isReduceMotionEnabled)
+                    }
+                } label: {
+                    Label("Bekijk op de kaart", systemImage: "map").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .accessibilityIdentifier("area.viewColorOnMap")
+            }
+            .padding(.vertical, 4)
+        } else {
+            Text(model.skiedRunFilter == .all ? "Geen benoemde pistes in dit gebied." : "Geen pistes gevonden voor dit filter.")
+                .foregroundStyle(.secondary)
+        }
+        if model.colorFilterHex != nil || model.skiedRunFilter != .all {
+            Button("Wis filters") {
+                model.colorFilterHex = nil
+                model.skiedRunFilter = .all
+            }
+            .buttonStyle(.glass)
+            .accessibilityIdentifier("area.clearFilters")
         }
     }
 
@@ -371,10 +440,10 @@ struct AreaView: View {
                 let headerTitle = filtered
                     ? (model.skiedRunFilter != .all ? "\(model.skiedRunFilter.rawValue) (\(list.count))" : "Gefilterde pistes (\(list.count))")
                     : "Pistes"
-                Section(headerTitle) {
+                Section(list.isEmpty && model.colorFilterHex != nil && model.skiedRunFilter == .all
+                        ? "Alleen op de kaart" : headerTitle) {
                     if list.isEmpty {
-                        Text("Geen pistes gevonden voor dit filter.")
-                            .foregroundStyle(.secondary)
+                        emptyRuns
                     } else {
                         ForEach(list) { run in
                             let rec = model.skiedRunRecord(run.key)
@@ -412,6 +481,7 @@ struct AreaView: View {
                                 LiftListRow(lift: lift)
                             }
                             .tint(.primary)
+                            .accessibilityIdentifier("area.lift.\(lift.id)")
                         }
                     }
                 }
@@ -436,6 +506,7 @@ struct AreaView: View {
                                 PoiListRow(poi: poi)
                             }
                             .tint(.primary)
+                            .accessibilityIdentifier("area.place.\(poi.id)")
                         }
                     }
                 }
@@ -596,7 +667,7 @@ struct PoiListRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: PoiSymbol.systemName(for: poi.kind))
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(PoiSymbol.color(for: poi.kind, dark: colorScheme == .dark))
                 .frame(width: 28, height: 28)
                 .accessibilityHidden(true)
@@ -628,6 +699,7 @@ struct PoiListRow: View {
 struct AreaHeader: View {
     @Bindable var model: AppModel
     let area: SkiArea
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var subtitle: String {
         var parts: [String] = []
@@ -641,7 +713,10 @@ struct AreaHeader: View {
 
     var body: some View {
         let isFavorite = model.isFavorite(area.id)
-        HStack(alignment: .top, spacing: 10) {
+        let layout = typeSize >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+        layout {
             VStack(alignment: .leading, spacing: 1) {
                 Text(area.n)
                     .font(.title3.weight(.bold))
@@ -668,14 +743,14 @@ struct AreaHeader: View {
                         }
                     } label: {
                         Image(systemName: isFavorite ? "star.fill" : "star")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(isFavorite ? Color.orange : Color.primary)
                             .contentTransition(.symbolEffect(.replace))
-                            .frame(width: 22, height: 22)
+                            .frame(width: 46, height: 46)
+                            .contentShape(.circle)
                     }
-                    .buttonStyle(.glass)
-                    .tint(.primary)
-                    .buttonBorderShape(.circle)
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .circle)
                     .accessibilityLabel(isFavorite ? "Verwijder uit favorieten" : "Zet bij favorieten")
                     .accessibilityIdentifier("area.favoriteButton")
 
@@ -683,13 +758,13 @@ struct AreaHeader: View {
                         model.openSearch()
                     } label: {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(.primary)
-                            .frame(width: 22, height: 22)
+                            .frame(width: 46, height: 46)
+                            .contentShape(.circle)
                     }
-                    .buttonStyle(.glass)
-                    .tint(.primary)
-                    .buttonBorderShape(.circle)
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .circle)
                     .accessibilityLabel("Zoek in \(area.n)")
                     .accessibilityIdentifier("area.searchButton")
 
@@ -697,14 +772,15 @@ struct AreaHeader: View {
                         model.closeArea()
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(.primary)
-                            .frame(width: 22, height: 22)
+                            .frame(width: 46, height: 46)
+                            .contentShape(.circle)
                     }
-                    .buttonStyle(.glass)
-                    .tint(.primary)
-                    .buttonBorderShape(.circle)
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .circle)
                     .accessibilityLabel("Sluit skigebied")
+                    .accessibilityIdentifier("area.closeButton")
                 }
             }
         }
@@ -739,9 +815,10 @@ struct ActionTileLabel: View {
             }
             .frame(height: 22)
             Text(title)
-                .font(.caption.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .font(.footnote.weight(.semibold))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.92)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 2)

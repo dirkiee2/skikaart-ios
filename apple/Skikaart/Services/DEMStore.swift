@@ -20,6 +20,13 @@ public final class DEMStore: Sendable {
     }
 
     /// Berekent de zoom-12 tegelcoördinaten voor een `[w, s, e, n]` bounding box.
+    static func tileCount(for bbox: [Double], zoom: Int) -> Int {
+        guard bbox.count == 4 else { return 0 }
+        let a = lonLatToTile(lon: bbox[0], lat: bbox[3], zoom: zoom)
+        let b = lonLatToTile(lon: bbox[2], lat: bbox[1], zoom: zoom)
+        return (abs(b.0 - a.0) + 1) * (abs(b.1 - a.1) + 1)
+    }
+
     public static func tileCoords(for bbox: [Double], zoom: Int = DEMStore.zoom) -> [(x: Int, y: Int)] {
         guard bbox.count == 4 else { return [] }
         let (txMin, tyMin) = lonLatToTile(lon: bbox[0], lat: bbox[3], zoom: zoom)
@@ -42,6 +49,7 @@ public final class DEMStore: Sendable {
     public func preloadTiles(
         for bbox: [Double],
         maxConcurrent: Int = 6,
+        requireDisk: Bool = false,
         onProgress: (@Sendable (Int, Int) -> Void)? = nil
     ) async -> (total: Int, failed: Int) {
         let coords = Self.tileCoords(for: bbox, zoom: Self.zoom)
@@ -67,7 +75,7 @@ public final class DEMStore: Sendable {
                 }
                 active += 1
                 group.addTask {
-                    await self.ensureTileLoaded(x: x, y: y)
+                    await self.ensureTileLoaded(x: x, y: y, requireDisk: requireDisk)
                 }
             }
             for await ok in group {
@@ -95,31 +103,46 @@ public final class DEMStore: Sendable {
 
     // MARK: - Interne decodering & interpolatie
 
-    private func ensureTileLoaded(x: Int, y: Int) async -> Bool {
+    func checkDisk(for bbox: [Double]) async -> (total: Int, failed: Int) {
+        let coords = Self.tileCoords(for: bbox)
+        var failed = 0
+        for (x,y) in coords {
+            guard let data = await files.readData("dem/\(Self.zoom)-\(x)-\(y).png"),
+                  Self.decodeTerrariumPNG(data) != nil else {
+                failed += 1
+                continue
+            }
+        }
+        return (coords.count, failed)
+    }
+
+    private func ensureTileLoaded(x: Int, y: Int, requireDisk: Bool = false) async -> Bool {
         let key = "\(Self.zoom)-\(x)-\(y)"
         let alreadyCached = cache.withLock { $0[key] != nil }
-        if alreadyCached { return true }
+        if alreadyCached && !requireDisk { return true }
 
         let relPath = "dem/\(key).png"
-        var pngData = await files.readData(relPath)
-        if pngData == nil {
-            let urlStr = Self.urlTemplate
-                .replacingOccurrences(of: "{z}", with: "\(Self.zoom)")
-                .replacingOccurrences(of: "{x}", with: "\(x)")
-                .replacingOccurrences(of: "{y}", with: "\(y)")
-            guard let url = URL(string: urlStr) else { return false }
-            var req = URLRequest(url: url)
-            req.timeoutInterval = 15
-            guard let (data, resp) = try? await session.data(for: req),
-                  let http = resp as? HTTPURLResponse,
-                  (200...299).contains(http.statusCode) else {
-                return false
-            }
-            pngData = data
-            try? await files.writeData(data, to: relPath)
+        if let pngData = await files.readData(relPath), let heights = Self.decodeTerrariumPNG(pngData) {
+            cache.withLock { $0[key] = heights }
+            return true
         }
 
-        guard let pngData, let heights = Self.decodeTerrariumPNG(pngData) else { return false }
+        // Probeer een beschadigd bestand opnieuw. Vervang het pas na een geldige decodering.
+        let urlStr = Self.urlTemplate
+            .replacingOccurrences(of: "{z}", with: String(Self.zoom))
+            .replacingOccurrences(of: "{x}", with: String(x))
+            .replacingOccurrences(of: "{y}", with: String(y))
+        guard let url = URL(string: urlStr) else { return false }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        req.timeoutInterval = 15
+        guard let (data, resp) = try? await session.data(for: req),
+              let http = resp as? HTTPURLResponse, http.statusCode == 200,
+              let heights = Self.decodeTerrariumPNG(data) else { return false }
+        do {
+            try await files.writeData(data, to: relPath)
+        } catch {
+            return false
+        }
         cache.withLock { $0[key] = heights }
         return true
     }
@@ -172,8 +195,11 @@ public final class DEMStore: Sendable {
 
     /// Decodeert een 256×256 Terrarium-PNG zonder premultiplicatie zodat R, G en B exact behouden blijven.
     private static func decodeTerrariumPNG(_ data: Data) -> [Float]? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+        guard data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetStatus(source) == .statusComplete,
+              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              cgImage.width == tileSize, cgImage.height == tileSize else {
             return nil
         }
         let w = tileSize

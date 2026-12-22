@@ -77,7 +77,7 @@ struct LiftDetailView: View {
             if let ep = bottomEndpoint {
                 PlaceActionsSection(model: model, name: "Dalstation \(titleText)", kind: "lift", lon: ep.lon, lat: ep.lat)
             } else if lift.midpoint.count >= 2 {
-                PlaceActionsSection(model: model, name: "Dalstation \(titleText)", kind: "lift", lon: lift.midpoint[0], lat: lift.midpoint[1])
+                PlaceActionsSection(model: model, name: titleText, kind: "lift", lon: lift.midpoint[0], lat: lift.midpoint[1], canReturn: false)
             }
 
             Section {

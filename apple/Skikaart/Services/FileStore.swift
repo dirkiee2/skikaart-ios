@@ -22,6 +22,10 @@ public actor FileStore {
         rootURL.appendingPathComponent(relativePath)
     }
 
+    func modificationDate(_ relativePath: String) -> Date? {
+        try? url(for: relativePath).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+    }
+
     public func exists(_ relativePath: String) -> Bool {
         fm.fileExists(atPath: url(for: relativePath).path)
     }

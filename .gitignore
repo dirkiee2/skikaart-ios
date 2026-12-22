@@ -28,3 +28,5 @@ ui-test-results/
 # Gegenereerde bestanden voor de SwiftUI-app (apple/)
 apple/*.xcodeproj/
 apple/Skikaart/Resources/SkiCore.js
+apple/Skikaart/Resources/MapEngine.txt
+apple/Skikaart/Resources/SourceNotices.txt

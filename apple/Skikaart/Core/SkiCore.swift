@@ -232,10 +232,11 @@ public actor SkiCore {
         centerLon: Double,
         centerLat: Double,
         zoom: Int = 14,
-        maxTiles: Int = 160
+        maxTiles: Int = 160,
+        areaJSON: String = ""
     ) throws -> PoiTilePlan {
         let bboxJson = try encodeJSON(bbox)
-        return try invokeJSON("areaPoiTiles", [bboxJson, centerLon, centerLat, zoom, maxTiles])
+        return try invokeJSON("areaPoiTiles", [bboxJson, centerLon, centerLat, zoom, maxTiles, areaJSON])
     }
 
     public func loadMergedAreas(
@@ -342,6 +343,10 @@ public actor SkiCore {
     public func liftTypeLabel(_ liftType: String, occupancy: Int? = nil) throws -> String {
         let occArg: Any = occupancy ?? NSNull()
         return try invokeString("liftTypeLabel", [liftType, occArg])
+    }
+
+    public func colorBounds(areaId: String, color: String) throws -> [Double]? {
+        try invokeJSON("colorBounds", [areaId, color])
     }
 
     public func runMeta(key: String) throws -> RunMeta? {

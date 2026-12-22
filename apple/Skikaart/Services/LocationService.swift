@@ -7,12 +7,21 @@ import Observation
 @Observable
 public final class LocationService: NSObject {
     public private(set) var authorizationStatus: CLAuthorizationStatus
-    public private(set) var lastCoordinate: CLLocationCoordinate2D?
+    private(set) var lastFix: CLLocation?
+    public var lastCoordinate: CLLocationCoordinate2D? {
+        guard showsUserLocation, let lastFix, Self.usable(lastFix) else { return nil }
+        return lastFix.coordinate
+    }
+
+    nonisolated static func usable(_ fix: CLLocation) -> Bool {
+        CLLocationCoordinate2DIsValid(fix.coordinate) && (0...100).contains(fix.horizontalAccuracy) && (-5..<30).contains(-fix.timestamp.timeIntervalSinceNow)
+    }
     public var showsUserLocation: Bool {
         authorizationStatus == .authorizedWhenInUse || authorizationStatus == .authorizedAlways
     }
 
     private let manager = CLLocationManager()
+    private var timeout: Task<Void, Never>?
     private var pendingContinuation: CheckedContinuation<CLLocationCoordinate2D?, Never>?
 
     public override init() {
@@ -28,30 +37,35 @@ public final class LocationService: NSObject {
         if status == .denied || status == .restricted {
             return nil
         }
-        if status == .notDetermined {
-            manager.requestWhenInUseAuthorization()
-            // Wacht kort op gebruikerskeuze; locatie-update of statuswijziging volgt via delegate.
-        }
-        if let loc = manager.location, abs(loc.timestamp.timeIntervalSinceNow) < 30 {
-            lastCoordinate = loc.coordinate
+        if showsUserLocation, let loc = manager.location, Self.usable(loc) {
+            lastFix = loc
             return loc.coordinate
         }
         return await withCheckedContinuation { continuation in
-            if let old = pendingContinuation {
-                old.resume(returning: nil)
+            timeout?.cancel()
+            pendingContinuation?.resume(returning: nil)
+            timeout = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(12)) } catch { return }
+                guard !Task.isCancelled else { return }
+                self?.manager.stopUpdatingLocation()
+                self?.finishPending(with: nil)
             }
             pendingContinuation = continuation
-            manager.requestLocation()
+            if status == .notDetermined {
+                manager.requestWhenInUseAuthorization()
+            } else {
+                manager.requestLocation()
+            }
         }
     }
 
-    private func finishPending(with coordinate: CLLocationCoordinate2D?) {
-        if let coordinate {
-            lastCoordinate = coordinate
-        }
+    private func finishPending(with fix: CLLocation?) {
+        timeout?.cancel()
+        timeout = nil
+        lastFix = fix
         if let cont = pendingContinuation {
             pendingContinuation = nil
-            cont.resume(returning: coordinate)
+            cont.resume(returning: lastCoordinate)
         }
     }
 }
@@ -72,7 +86,7 @@ extension LocationService: CLLocationManagerDelegate {
     }
 
     nonisolated public func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        let coord = locations.last?.coordinate
+        let coord = locations.last(where: Self.usable)
         Task { @MainActor in
             self.finishPending(with: coord)
         }
@@ -80,7 +94,7 @@ extension LocationService: CLLocationManagerDelegate {
 
     nonisolated public func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor in
-            self.finishPending(with: self.lastCoordinate)
+            self.finishPending(with: nil)
         }
     }
 }

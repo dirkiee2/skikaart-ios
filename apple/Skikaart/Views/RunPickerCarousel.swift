@@ -50,7 +50,7 @@ struct RunPickerCarousel: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)
-                    .frame(width: 40, height: 40)
+                    .frame(width: 48, height: 48)
                     .contentShape(.circle)
             }
             .buttonStyle(.plain)

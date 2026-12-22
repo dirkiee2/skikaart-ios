@@ -14,15 +14,32 @@ public struct FamilyPosition: Codable, Sendable, Equatable {
     public let ts: Double
 }
 
+public struct FamilyQuick: Codable, Sendable, Equatable {
+    let kind: String
+    let ts: Double
+
+    func visible(at now: Date) -> FamilyQuickKind? {
+        let age = now.timeIntervalSince1970 - ts / 1000
+        guard age >= -60, age < 1800 else { return nil }
+        return FamilyQuickKind(rawValue: kind)
+    }
+}
+
 public struct FamilyMember: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let name: String
     public let color: String
     public let pos: FamilyPosition?
     public let hasPush: Bool?
+    public var quick: FamilyQuick? = nil
 }
 
 public struct FamilyMeet: Codable, Sendable, Equatable {
+    public var meetingId: String? = nil
+    public var coming: [String]? = nil
+    public var createdAt: Date { Date(timeIntervalSince1970: ts / 1000) }
+    public var isToday: Bool { Calendar.current.isDateInToday(createdAt) }
+
     public let name: String
     public let lon: Double
     public let lat: Double
@@ -55,6 +72,11 @@ public struct FamilyState: Codable, Sendable, Equatable {
     public let members: [FamilyMember]
     public let meet: FamilyMeet?
     public var plan: [FamilyPlanItem]
+    public var blockedIds: [String]? = nil
+    public var adminId: String? = nil
+    public var invitation: String? = nil
+    public var isAdmin: Bool { adminId == you }
+    public var inviteCode: String { invitation ?? group.code }
 }
 
 public struct FamilyPrefs: Codable, Sendable, Equatable {
@@ -116,10 +138,34 @@ public actor FamilyClient {
     }
 
     public func joinGroup(code: String, memberName: String) async throws -> FamilyCredentials {
-        struct Body: Encodable { let memberName: String }
-        let encoded = code.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? code
-        let res: JoinResponse = try await request(path: "/\(encoded)/members", method: "POST", body: Body(memberName: memberName))
+        struct Body: Encodable { let memberName: String; let invitation: String }
+        let invitation = Self.normalizeCode(code)
+        guard invitation.range(of: #"^[A-Z0-9]{3}(?:-[A-Z0-9]{3}){1,3}$"#, options: .regularExpression) != nil,
+              invitation.count == 7 || invitation.count == 15 else {
+            throw FamilyError(status: 400, message: "Vul de volledige code in of scan de QR-code.")
+        }
+        let res: JoinResponse = try await request(path: "/\(invitation.prefix(7))/members", method: "POST",
+                                                   body: Body(memberName: memberName, invitation: invitation))
         return FamilyCredentials(code: res.code, memberId: res.member.id, token: res.token, name: res.member.name)
+    }
+
+    func rotateInvite(creds: FamilyCredentials) async throws {
+        try await requestVoid(path: "/\(creds.code)/invitation", method: "POST", auth: creds)
+    }
+
+    func respond(creds: FamilyCredentials, meetingId: String, coming: Bool) async throws {
+        struct Body: Encodable { let meetingId: String; let coming: Bool }
+        try await requestVoid(path: "/\(creds.code)/respond", method: "PUT",
+                              body: Body(meetingId: meetingId, coming: coming), auth: creds)
+    }
+
+    func block(creds: FamilyCredentials, id: String, enabled: Bool) async throws {
+        try await requestVoid(path: "/\(creds.code)/block/\(id)", method: "PUT", body: ["enabled": enabled], auth: creds)
+    }
+
+    func quick(creds: FamilyCredentials, kind: FamilyQuickKind?) async throws {
+        let body: [String: String?] = ["kind": kind?.rawValue]
+        try await requestVoid(path: "/\(creds.code)/quick", method: "PUT", body: body, auth: creds)
     }
 
     public func getState(creds: FamilyCredentials) async throws -> FamilyState {
@@ -179,6 +225,9 @@ public actor FamilyClient {
 
     public static func normalizeCode(_ input: String) -> String {
         let cleaned = input.uppercased().filter { $0.isLetter || $0.isNumber }
+        if cleaned.count == 12 {
+            return normalizeCode(String(cleaned.prefix(6))) + "-" + normalizeCode(String(cleaned.suffix(6)))
+        }
         if cleaned.count == 6 {
             return "\(cleaned.prefix(3))-\(cleaned.suffix(3))"
         }
@@ -219,7 +268,7 @@ public actor FamilyClient {
         do {
             (data, response) = try await session.data(for: req)
         } catch {
-            throw FamilyError(status: 0, message: "De familieserver is niet bereikbaar. Heb je internet?")
+            throw FamilyError(status: 0, message: "Geen verbinding met Familie. Je ziet de laatst opgehaalde gegevens. We proberen het opnieuw.")
         }
         guard let http = response as? HTTPURLResponse else {
             throw FamilyError(status: 0, message: "Onbekend antwoord van de familieserver.")

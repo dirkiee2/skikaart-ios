@@ -1,3 +1,4 @@
+import UIKit
 import Foundation
 import Testing
 @testable import Skikaart
@@ -164,5 +165,66 @@ struct TrackStatsTests {
             view3d.embedURL.absoluteString
                 == "https://ski-app.skikaart.workers.dev/#embed3d=7c2f2690d339%7C1"
         )
+    }
+}
+
+@Suite("Opname starten en herstellen")
+@MainActor
+struct RecordingLifecycleTests {
+    @Test func rejectsInvalidAndOutdatedSamples() {
+        let start = Date(timeIntervalSince1970: 1000)
+        func point(_ seconds: Double, error: Double? = 5, latitude: Double = 47) -> TrackPoint {
+            TrackPoint(t: seconds * 1000, lon: 12, lat: latitude, alt: nil, speed: nil, acc: error)
+        }
+        let samples = [point(900), point(1001, error: nil), point(1002, error: 110), point(1003),
+                       point(1003), point(1004, latitude: 49), point(1005), point(1250)]
+        let result = TrackRecorder.acceptedSamples(samples, since: start, after: nil, now: start.addingTimeInterval(10))
+        #expect(result.map(\.t) == [1003000, 1005000])
+    }
+
+    @Test func recoveryRequiresExplicitActionAndExpires() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = FileStore(rootURL: root)
+        let current = TrackingStateFile(areaId: "bbbfaa27816f", startedAt: Date().timeIntervalSince1970 * 1000)
+        try await files.writeJSON(current, to: "tracking.json")
+        let recorder = TrackRecorder(files: files)
+        await recorder.loadInitialState()
+        #expect(recorder.interruptedSession == current)
+        #expect(!recorder.isRecording)
+        let old = TrackingStateFile(areaId: current.areaId, startedAt: current.startedAt - 172800000)
+        try await files.writeJSON(old, to: "tracking.json")
+        let next = TrackRecorder(files: files)
+        await next.loadInitialState()
+        #expect(next.interruptedSession == nil)
+        #expect(await files.exists("tracking.json") == false)
+    }
+}
+
+extension TrackStatsTests {
+    @MainActor
+    @Test("Deelkaart gebruikt alleen ski-afstand en rendert op 1080 × 1350")
+    func shareImage() throws {
+        let stats = TrackAnalyzer.analyzeDay(sampleDay())
+        let card = DayPostcard(date: "Dinsdag 10 februari", stats: stats)
+        #expect(card.distance == TrackAnalyzer.formatDistance(stats.skiMeters).replacingOccurrences(of: ".", with: ","))
+        #expect(card.count == "2")
+        #expect(!card.description.contains("46.96"))
+        let image = try #require(PostcardArt(card: card).render())
+        #expect(image.cgImage?.width == 1080)
+        #expect(image.cgImage?.height == 1350)
+        #if targetEnvironment(simulator)
+        let png = try #require(image.pngData())
+        Attachment.record(png, named: "skikaart-voorbeeld.png")
+        #endif
+    }
+
+    @Test("Wandeling wordt niet als ski-afstand gedeeld")
+    func walkSummary() {
+        let points = leg(t0: 1_770_714_000_000, from: (10,47,800), to: (10,47.002,800), secs: 180)
+        let card = DayPostcard(date: "Vrijdag", stats: TrackAnalyzer.analyzeDay(points))
+        #expect(card.distanceLabel == "afgelegd")
+        #expect(card.durationLabel == "Duur")
+        #expect(!card.hasRuns)
     }
 }

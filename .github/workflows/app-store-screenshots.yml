@@ -4,6 +4,15 @@ name: App Store-schermafbeeldingen
 # Handmatig starten (na merge naar main), of automatisch op een releasebranch als deze workflow of het script verandert.
 on:
   workflow_dispatch:
+    inputs:
+      watch_only:
+        description: Alleen de Apple Watch-beelden maken
+        type: boolean
+        default: false
+      zillertal:
+        description: Maak de Nederlandse reeks in Zillertal Arena
+        type: boolean
+        default: false
   push:
     branches: ["claude/**", "release/**"]
     paths:
@@ -12,16 +21,18 @@ on:
       - scripts/png-store-ready.py
 
 concurrency:
-  group: app-store-screenshots-${{ github.ref }}
+  group: app-store-screenshots-${{ github.ref }}-${{ inputs.watch_only || false }}
   cancel-in-progress: true
 
 jobs:
   screenshots:
-    runs-on: macos-latest
+    if: ${{ !inputs.watch_only }}
+    runs-on: xcode-27
     timeout-minutes: 45
     env:
-      SIM_DEVICE_NAME: iPhone 17 Pro Max
+      SIM_DEVICE_NAME: iPhone 18 Pro Max
       EXPECT_SIZE: 1320x2868
+      ZILLERTAL: ${{ inputs.zillertal }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,7 +43,7 @@ jobs:
       - run: npm run build:core
       - name: Xcode-versie & XcodeGen
         run: |
-          xcodebuild -version
+          bash scripts/check-xcode.sh
           brew install xcodegen
           cd apple && xcodegen generate
       - name: Simulator aanwezig
@@ -59,3 +70,26 @@ jobs:
         with:
           name: App-Store-schermafbeeldingen
           path: store-shots
+
+  watch:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:core
+      - name: Watch-app bouwen en simulatorbeeld vastleggen
+        run: |
+          bash scripts/check-xcode.sh
+          brew install xcodegen
+          (cd apple && xcodegen generate)
+          bash scripts/simulator-watch-store.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: App-Store-Watch
+          path: watch-shots/*.png
+          if-no-files-found: error

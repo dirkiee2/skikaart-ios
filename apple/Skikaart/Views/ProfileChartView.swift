@@ -87,6 +87,7 @@ struct ProfileChartView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Hoogteprofiel")
+                    .accessibilityIdentifier("run.profileTitle")
                     .font(.headline)
                 Spacer()
                 if let idx = selectedIndex {
