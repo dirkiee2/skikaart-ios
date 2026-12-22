@@ -178,6 +178,11 @@ public struct SharedSkiDaySnapshot: Codable, Sendable, Equatable {
         skiMeters > 0 ? skiMeters : totalMeters
     }
 
+    /// Alleen bruikbaar op de dag zelf: de cijfers van gisteren horen niet op de widget.
+    public func today(at now: Date = Date()) -> Self? {
+        Calendar.current.isDate(updatedAt, inSameDayAs: now) ? self : nil
+    }
+
     public var formattedDistance: String {
         DutchDistance.text(displayMeters)
     }

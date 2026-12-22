@@ -98,14 +98,17 @@ jobs:
           root = Path(sys.argv[1])
           for test in json.loads((root / "manifest.json").read_text()):
               for item in test.get("attachments", []):
-                  if item.get("suggestedHumanReadableName", "").startswith("skikaart-voorbeeld"):
-                      shutil.copyfile(root / item["exportedFileName"], "skikaart-voorbeeld.png")
+                  for name in ("skikaart-voorbeeld", "skikaart-widgets"):
+                      if item.get("suggestedHumanReadableName", "").startswith(name):
+                          shutil.copyfile(root / item["exportedFileName"], name + ".png")
           PY
       - name: Voorbeeld van de deelkaart uit de synthetische skidag
         uses: actions/upload-artifact@v4
         with:
           name: Voorbeeld-skidag
-          path: skikaart-voorbeeld.png
+          path: |
+            skikaart-voorbeeld.png
+            skikaart-widgets.png
           if-no-files-found: ignore
           retention-days: 7
       - name: SwiftUI-app bouwen voor simulator
