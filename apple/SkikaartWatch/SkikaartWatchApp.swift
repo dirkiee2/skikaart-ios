@@ -153,6 +153,8 @@ private struct SkiDayFace: View {
             switch action {
             case .stop:
                 Button("Stop opname", role: .destructive) { phone.send(action) }
+            case .pause:
+                Button("Pauzeer") { phone.send(action) }
             default:
                 Button("Start opname") { phone.send(action) }
             }
@@ -161,6 +163,7 @@ private struct SkiDayFace: View {
             switch action {
             case .start(true): Text("Je deelt je locatie live met je familie tijdens de opname.")
             case .start(false): Text("Je iPhone neemt op. Live delen staat uit.")
+            case .pause: Text("Je iPhone neemt niets op en deelt je locatie niet, tot je hervat.")
             default: Text("De opname op je iPhone stopt. Je spoor blijft bewaard.")
             }
         }
@@ -170,10 +173,13 @@ private struct SkiDayFace: View {
         let fresh = day.current(at: now) && phone.exchange.connected
         if fresh, let start = day.started {
             HStack {
-                Image(systemName: "record.circle.fill").foregroundStyle(.red)
-                Text(start, style: .timer).monospacedDigit()
+                Image(systemName: day.paused == nil ? "record.circle.fill" : "pause.circle.fill")
+                    .foregroundStyle(day.paused == nil ? .red : .orange)
+                SkiClock.timer(from: day.clock ?? start, pausedAt: day.paused).monospacedDigit()
             }.font(.headline)
-            if let fix = day.lastFix {
+            if day.paused != nil {
+                Text("Op pauze").font(.caption).foregroundStyle(.orange)
+            } else if let fix = day.lastFix {
                 if now.timeIntervalSince(fix) > 60 {
                     Text("Laatste GPS om \(fix, style: .time)").font(.caption).foregroundStyle(.orange)
                 }
@@ -207,6 +213,15 @@ private struct SkiDayFace: View {
         }
         if fresh {
             if let started = day.started {
+                if day.paused == nil {
+                    Button("Pauze") { confirmation = .pause(session: started) }
+                        .disabled(phone.exchange.pending)
+                } else {
+                    Button("Hervat") { phone.send(.resume(session: started)) }
+                        .buttonStyle(.glassProminent)
+                        .tint(.blue)
+                        .disabled(phone.exchange.pending)
+                }
                 Button("Stop", role: .destructive) { confirmation = .stop(session: started) }
                     .disabled(phone.exchange.pending)
             } else {

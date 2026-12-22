@@ -22,11 +22,26 @@ struct TrackView: View {
         return recorder.livePoints.isEmpty ? "Start skidag" : "Ga verder met vandaag"
     }
 
+    /// Een lijst kleurt het symbool van een Label altijd in de accentkleur. Op een blauwe knop valt het dan weg.
+    private func buttonLabel(_ title: String, symbol: String, color: Color) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(color)
+        }
+    }
+
     private var recordingControls: some View {
         Section {
             if recorder.isRecording {
                 VStack(alignment: .leading, spacing: 8) {
-                    if let fix = recorder.latestFix {
+                    if recorder.isPaused {
+                        Label("Op pauze", systemImage: "pause.circle.fill")
+                            .foregroundStyle(SkikaartColor.warn)
+                            .accessibilityIdentifier("track.pausedLabel")
+                        Text("Er wordt niets opgenomen. Je iPhone herinnert je als je weer op pad gaat.")
+                            .font(.subheadline)
+                    } else if let fix = recorder.latestFix {
                         Label("Opname actief", systemImage: "record.circle.fill")
                             .foregroundStyle(SkikaartColor.danger)
                         Text("Laatste GPS-meting om \(fix.dutch(date: .omitted, time: .standard))")
@@ -37,20 +52,44 @@ struct TrackView: View {
                         Text("Ga naar buiten en controleer of ‘Exacte locatie’ aanstaat.")
                             .font(.subheadline)
                     }
-                    if let start = recorder.startedAt {
-                        Text("Duur · \(start, style: .timer)").monospacedDigit()
+                    if let start = recorder.clockStart {
+                        Text("Duur · \(SkiClock.timer(from: start, pausedAt: recorder.pausedAt))").monospacedDigit()
                     }
                     if model.family.creds != nil {
-                        Label(model.family.shareLocation ? "Live delen ingeschakeld" : "Live delen uit", systemImage: "person.2")
+                        Label(!model.family.shareLocation ? "Live delen uit" : recorder.isPaused ? "Live delen op pauze" : "Live delen ingeschakeld",
+                              systemImage: "person.2")
                             .font(.subheadline)
                     }
                 }
                 .font(.headline)
+                if recorder.isPaused {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        model.resumeSkiDay()
+                    } label: {
+                        buttonLabel("Hervat skidag", symbol: "play.fill", color: .white)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("track.resumeButton")
+                } else {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        model.pauseSkiDay()
+                    } label: {
+                        buttonLabel("Pauze", symbol: "pause.fill", color: .primary)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("track.pauseButton")
+                }
                 Button(role: .destructive) {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     model.stopSkiDay()
                 } label: {
-                    Label("Stop met opnemen", systemImage: "stop.circle.fill")
+                    buttonLabel("Stop met opnemen", symbol: "stop.circle.fill", color: SkikaartColor.danger)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glass)
@@ -70,7 +109,7 @@ struct TrackView: View {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     Task { _ = await model.startSkiDay() }
                 } label: {
-                    Label(startLabel, systemImage: "record.circle")
+                    buttonLabel(startLabel, symbol: "record.circle", color: .white)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
@@ -136,7 +175,9 @@ struct TrackView: View {
             Section {
                 if recorder.livePoints.count < 2 {
                     Text(
-                        recorder.isRecording
+                        recorder.isPaused
+                            ? "Nog geen spoor vandaag. Hervat de opname als je weer gaat skiën."
+                            : recorder.isRecording
                             ? "Wachten op GPS-beweging… Zodra je beweegt verschijnen hier afstand, snelheid en je spoor."
                             : "Nog niets opgenomen vandaag. Tik op \"Start skidag\" als je de piste op gaat."
                     )
@@ -319,8 +360,8 @@ struct TrackView: View {
                 Divider()
                 HStack {
                     MetricColumn(
-                        label: recorder.isRecording ? "Nu" : "Gemiddeld",
-                        value: TrackAnalyzer.formatKmh(recorder.isRecording ? liveStats.currentSpeed : liveStats.avgMovingSpeed)
+                        label: recorder.isRecording && !recorder.isPaused ? "Nu" : "Gemiddeld",
+                        value: TrackAnalyzer.formatKmh(recorder.isRecording && !recorder.isPaused ? liveStats.currentSpeed : liveStats.avgMovingSpeed)
                     )
                     Divider()
                     MetricColumn(label: "Afdalingen", value: "\(liveStats.runs.count)")

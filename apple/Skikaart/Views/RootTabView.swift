@@ -123,9 +123,16 @@ private struct LiveTrackAccessoryBar: View {
     private var stats: DayStats { model.track.liveStats }
 
     private var startDate: Date {
-        model.track.startedAt
+        model.track.clockStart
             ?? stats.startT.map { Date(timeIntervalSince1970: $0 / 1000.0) }
             ?? Date()
+    }
+
+    private var clock: Text { SkiClock.timer(from: startDate, pausedAt: model.track.pausedAt) }
+
+    private var status: String {
+        if model.track.isPaused { return "Op pauze" }
+        return model.track.latestFix == nil ? "Wacht op GPS" : "Skidag actief"
     }
 
     private var statsSummary: String {
@@ -138,7 +145,7 @@ private struct LiveTrackAccessoryBar: View {
         let dist = TrackAnalyzer.formatDistance(stats.totalMeters)
         let cur = TrackAnalyzer.formatKmh(stats.currentSpeed)
         let top = TrackAnalyzer.formatKmh(stats.effectiveTopSpeed)
-        if stats.currentSpeed >= 0.4 {
+        if stats.currentSpeed >= 0.4 && !model.track.isPaused {
             return "\(dist) · \(cur) · max \(top)"
         }
         return "\(dist) · max \(top)"
@@ -157,14 +164,20 @@ private struct LiveTrackAccessoryBar: View {
                 model.openTrack()
             } label: {
                 HStack(spacing: 8) {
-                    Circle()
-                        .fill(SkikaartColor.danger)
-                        .frame(width: 9, height: 9)
-                        .opacity(reduceMotion ? 1.0 : (pulse ? 0.35 : 1.0))
+                    if model.track.isPaused {
+                        Image(systemName: "pause.fill")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(SkikaartColor.warn)
+                    } else {
+                        Circle()
+                            .fill(SkikaartColor.danger)
+                            .frame(width: 9, height: 9)
+                            .opacity(reduceMotion ? 1.0 : (pulse ? 0.35 : 1.0))
+                    }
 
                     if placement == .inline {
                         HStack(spacing: 6) {
-                            Text(startDate, style: .timer)
+                            clock
                                 .font(.subheadline.weight(.semibold))
                                 .monospacedDigit()
                             Text(inlineMetricText)
@@ -176,11 +189,11 @@ private struct LiveTrackAccessoryBar: View {
                     } else {
                         VStack(alignment: .leading, spacing: 1) {
                             HStack(spacing: 6) {
-                                Text(model.track.latestFix == nil ? "Wacht op GPS" : "Skidag actief")
+                                Text(status)
                                     .font(.subheadline.weight(.semibold))
-                                Text(startDate, style: .timer)
+                                clock
                                     .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(SkikaartColor.danger)
+                                    .foregroundStyle(model.track.isPaused ? SkikaartColor.warn : SkikaartColor.danger)
                                     .monospacedDigit()
                             }
                             Text(statsSummary)
@@ -195,8 +208,24 @@ private struct LiveTrackAccessoryBar: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(model.track.latestFix == nil ? "Wacht op GPS" : "Skidag actief, \(statsSummary). Tik om te openen.")
+            .accessibilityLabel("\(status), \(statsSummary). Tik om te openen.")
             .accessibilityIdentifier("accessory.trackOpenButton")
+
+            // In de smalle balk naast de tabs is te weinig ruimte. Tik daar op de balk om te pauzeren.
+            if placement != .inline {
+                Button {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    if model.track.isPaused { model.resumeSkiDay() } else { model.pauseSkiDay() }
+                } label: {
+                    Image(systemName: model.track.isPaused ? "play.circle.fill" : "pause.circle.fill")
+                        .font(.system(size: 22, weight: .semibold))
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(model.track.isPaused ? "Hervat skidag" : "Pauzeer skidag")
+                .accessibilityIdentifier("accessory.trackPauseButton")
+            }
 
             Button(role: .destructive) {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()

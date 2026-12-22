@@ -2,14 +2,26 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
+private struct SkiDayActivityView: View {
+    @Environment(\.activityFamily) private var family
+    let areaName: String
+    let state: SkiDayActivityAttributes.ContentState
+    let isStale: Bool
+
+    var body: some View {
+        if family == .small {
+            SmartStackSkiDayView(state: state)
+        } else {
+            LockScreenSkiDayView(areaName: areaName, state: state, isStale: isStale)
+        }
+    }
+}
+
 /// Live Activity (Vergrendelscherm) & Dynamic Island voor een actieve "Mijn skidag"-opname (#2).
 struct SkiDayLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: SkiDayActivityAttributes.self) { context in
-            LockScreenSkiDayView(
-                areaName: context.attributes.areaName,
-                state: context.state
-            )
+            SkiDayActivityView(areaName: context.attributes.areaName, state: context.state, isStale: context.isStale)
             .environment(\.locale, .dutch)
             .activityBackgroundTint(Color(red: 0.06, green: 0.10, blue: 0.16).opacity(0.88))
             .activitySystemActionForegroundColor(.white)
@@ -26,10 +38,10 @@ struct SkiDayLiveActivity: Widget {
                                 .lineLimit(1)
                         }
                         if context.state.isRecording {
-                            Text(context.state.startedAt, style: .timer)
+                            SkiClock.timer(from: context.state.startedAt, pausedAt: context.state.pausedAt)
                                 .font(.subheadline.weight(.bold))
                                 .monospacedDigit()
-                                .foregroundStyle(.white)
+                                .foregroundStyle(context.state.pausedAt == nil ? .white : .orange)
                         } else {
                             Text("Gestopt")
                                 .font(.subheadline.weight(.semibold))
@@ -74,24 +86,27 @@ struct SkiDayLiveActivity: Widget {
                                 islandMetric(title: "Top", value: "\(context.state.topSpeedKmh) km/u")
                             }
                         }
-                        if let last = context.state.lastActivityLabel, !last.isEmpty {
-                            HStack(spacing: 5) {
-                                Image(systemName: "flag.checkered")
-                                    .font(.caption2)
-                                Text(last)
+                        HStack(spacing: 8) {
+                            if let last = context.state.lastActivityLabel, !last.isEmpty {
+                                Label(last, systemImage: "flag.checkered")
                                     .font(.caption2.weight(.medium))
+                                    .foregroundStyle(.secondary)
                                     .lineLimit(1)
-                                Spacer()
                             }
-                            .foregroundStyle(.secondary)
+                            Spacer()
+                            if context.state.isRecording {
+                                PauseControl(paused: context.state.pausedAt != nil)
+                            }
                         }
+                        // Vrij van de ronde hoeken van het eiland.
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 4)
                     }
                     .padding(.top, 2)
                 }
             } compactLeading: {
                 HStack(spacing: 4) {
-                    Image(systemName: "figure.skiing.downhill")
-                        .foregroundStyle(.cyan)
+                    islandSymbol(context.state)
                     if context.state.runCount > 0 {
                         Text("\(context.state.runCount)")
                             .font(.caption.weight(.bold))
@@ -112,12 +127,20 @@ struct SkiDayLiveActivity: Widget {
                 .monospacedDigit()
                 .foregroundStyle(.white)
             } minimal: {
-                Image(systemName: "figure.skiing.downhill")
-                    .foregroundStyle(.cyan)
+                islandSymbol(context.state)
             }
             .widgetURL(URL(string: "skikaart://skidag"))
             .keylineTint(.cyan)
         }
+        // Eigen, compacte weergave in de Smart Stack van de Apple Watch.
+        .supplementalActivityFamilies([.small])
+    }
+
+    private func islandSymbol(_ state: SkiDayActivityAttributes.ContentState) -> some View {
+        let paused = state.pausedAt != nil
+        return Image(systemName: paused ? "pause.fill" : "figure.skiing.downhill")
+            .foregroundStyle(paused ? .orange : .cyan)
+            .accessibilityLabel(paused ? "Skidag op pauze" : "Skidag actief")
     }
 
     private func islandMetric(title: String, value: String) -> some View {
@@ -130,96 +153,6 @@ struct SkiDayLiveActivity: Widget {
                 .monospacedDigit()
                 .foregroundStyle(.white)
         }
-    }
-}
-
-private struct LockScreenSkiDayView: View {
-    let areaName: String
-    let state: SkiDayActivityAttributes.ContentState
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "figure.skiing.downhill")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.cyan)
-                Text(areaName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                Spacer()
-                if state.isRecording {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(.red)
-                            .frame(width: 7, height: 7)
-                        Text(state.startedAt, style: .timer)
-                            .font(.subheadline.weight(.bold))
-                            .monospacedDigit()
-                            .foregroundStyle(.white)
-                    }
-                } else {
-                    Text("Gestopt")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.white.opacity(0.7))
-                }
-            }
-
-            if state.runCount > 0 || state.verticalMeters > 0 {
-                HStack(spacing: 12) {
-                    lockMetric(label: "Afdalingen", value: "\(state.runCount)")
-                    Divider().overlay(Color.white.opacity(0.2))
-                    lockMetric(label: "Skiën", value: formatDistance(state.displayMeters))
-                    Divider().overlay(Color.white.opacity(0.2))
-                    lockMetric(label: "Hoogte ↓", value: "\(state.verticalMeters) m")
-                    if let alt = state.currentAltitude {
-                        Divider().overlay(Color.white.opacity(0.2))
-                        lockMetric(label: "Nu op", value: "\(alt) m")
-                    }
-                }
-            } else {
-                HStack(spacing: 12) {
-                    lockMetric(label: "Afstand", value: formatDistance(state.displayMeters))
-                    Divider().overlay(Color.white.opacity(0.2))
-                    lockMetric(label: "Snelheid", value: "\(state.currentSpeedKmh) km/u")
-                    Divider().overlay(Color.white.opacity(0.2))
-                    lockMetric(label: "Top", value: "\(state.topSpeedKmh) km/u")
-                    if let alt = state.currentAltitude {
-                        Divider().overlay(Color.white.opacity(0.2))
-                        lockMetric(label: "Hoogte", value: "\(alt) m")
-                    }
-                }
-            }
-
-            if let last = state.lastActivityLabel, !last.isEmpty {
-                HStack(spacing: 6) {
-                    Image(systemName: "sparkles")
-                        .font(.caption2)
-                        .foregroundStyle(.cyan)
-                    Text(last)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.white.opacity(0.85))
-                        .lineLimit(1)
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-    }
-
-    private func lockMetric(label: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label)
-                .font(.caption2)
-                .foregroundStyle(Color.white.opacity(0.68))
-            Text(value)
-                .font(.headline.weight(.bold))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

@@ -1,6 +1,7 @@
 import ActivityKit
 import Foundation
 import os
+import UIKit
 import WidgetKit
 
 /// Beheert de ActivityKit Live Activity (Vergrendelscherm & Dynamic Island) en de gedeelde WidgetKit-snapshot.
@@ -44,7 +45,7 @@ public final class LiveActivityManager {
             return
         }
 
-        let staleDate = Date().addingTimeInterval(30 * 60)
+        let staleDate: Date? = Date().addingTimeInterval(30 * 60)
         let sig = signature(for: activeState)
         let prev = operationTask
 
@@ -104,7 +105,8 @@ public final class LiveActivityManager {
         lastActivitySignature = sig
         let token = generation
         let wantedId = activityId
-        let staleDate = now.addingTimeInterval(30 * 60)
+        // Tijdens een pauze komen er bewust geen nieuwe cijfers.
+        let staleDate = activeState.pausedAt == nil ? now.addingTimeInterval(30 * 60) : nil
         let prev = operationTask
 
         operationTask = Task { [weak self] in
@@ -127,6 +129,7 @@ public final class LiveActivityManager {
 
         var stoppedState = finalState
         stoppedState.isRecording = false
+        stoppedState.pausedAt = nil
         stoppedState.currentSpeedKmh = 0
 
         saveWidgetSnapshot(
@@ -191,7 +194,7 @@ public final class LiveActivityManager {
     private nonisolated static func requestActivity(
         areaName: String,
         state: SkiDayActivityAttributes.ContentState,
-        staleDate: Date
+        staleDate: Date?
     ) -> String? {
         let attributes = SkiDayActivityAttributes(areaName: areaName)
         let content = ActivityContent(state: state, staleDate: staleDate)
@@ -207,7 +210,7 @@ public final class LiveActivityManager {
     private nonisolated static func updateActivity(
         id: String?,
         state: SkiDayActivityAttributes.ContentState,
-        staleDate: Date
+        staleDate: Date?
     ) async {
         let content = ActivityContent(state: state, staleDate: staleDate)
         let list = Activity<SkiDayActivityAttributes>.activities
@@ -261,13 +264,16 @@ public final class LiveActivityManager {
             topSpeedKmh: state.topSpeedKmh,
             durationSeconds: durationSeconds,
             lastActivityLabel: state.lastActivityLabel,
-            updatedAt: Date()
+            updatedAt: Date(),
+            pausedAt: state.pausedAt
         )
         SkiDaySharedStore.save(snapshot)
 
         let now = Date()
-        let sig = "\(date)|\(isRecording)|\(state.runCount)|\(state.liftCount)|\(Int(state.displayMeters / 100))|\(state.verticalMeters / 25)|\(state.topSpeedKmh)"
-        if forceReload || (sig != lastWidgetSignature && now.timeIntervalSince(lastWidgetReloadAt) >= 20) {
+        let sig = "\(date)|\(isRecording)|\(state.pausedAt != nil)|\(state.runCount)|\(state.liftCount)|\(Int(state.displayMeters / 100))|\(state.verticalMeters / 25)|\(state.topSpeedKmh)"
+        // iOS beperkt het aantal verversingen per dag zodra de app op de achtergrond staat.
+        let interval: TimeInterval = UIApplication.shared.applicationState == .active ? 20 : 300
+        if forceReload || (sig != lastWidgetSignature && now.timeIntervalSince(lastWidgetReloadAt) >= interval) {
             lastWidgetSignature = sig
             lastWidgetReloadAt = now
             WidgetCenter.shared.reloadTimelines(ofKind: Self.widgetKind)
@@ -275,6 +281,6 @@ public final class LiveActivityManager {
     }
 
     private func signature(for state: SkiDayActivityAttributes.ContentState) -> String {
-        "\(state.runCount)|\(state.liftCount)|\(Int(state.displayMeters / 100))|\(state.topSpeedKmh)|\(state.lastActivityLabel ?? "")"
+        "\(state.runCount)|\(state.liftCount)|\(Int(state.displayMeters / 100))|\(state.topSpeedKmh)|\(state.lastActivityLabel ?? "")|\(state.pausedAt != nil)"
     }
 }

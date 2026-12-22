@@ -84,14 +84,15 @@ extension AppModel {
                                 coming: meet.coming?.contains(state.you) ?? false, refreshed: refreshed)
         }
         let today = stats.endT.map { Calendar.current.isDateInToday(Date(timeIntervalSince1970: $0 / 1000)) } ?? false
-        let sample = track.isRecording && track.latestFix != nil ? track.livePoints.last : nil
+        let sample = track.isRecording && !track.isPaused && track.latestFix != nil ? track.livePoints.last : nil
         let speed = sample?.speed.flatMap { (0...54).contains($0) ? Int(($0 * 3.6).rounded()) : nil }
         let altitude = sample?.alt.flatMap { (-500...9000).contains($0) ? Int($0.rounded()) : nil }
         return WatchSkiDay(sent: now, started: track.startedAt, lastFix: track.latestFix,
                            meters: today ? stats.effectiveMeters : 0, descents: today ? stats.runs.count : 0,
                            vertical: today ? Int(stats.vertical.rounded()) : 0, sharing: family.shareLocation,
                            meeting: appointment, message: message, speedKmh: speed,
-                           altitude: altitude, distanceToMeeting: distance, group: group)
+                           altitude: altitude, distanceToMeeting: distance, group: group,
+                           clock: track.clockStart, paused: track.pausedAt)
     }
 
     func handleWatchRequest(_ request: WatchRequest) async -> WatchSkiDay {
@@ -112,6 +113,11 @@ extension AppModel {
             }
         case .stop:
             stopSkiDay()
+        case .pause:
+            pauseSkiDay()
+        case .resume:
+            resumeSkiDay()
+            guard track.isRecording else { return watchDay(message: "De skidag is afgelopen. Start een nieuwe opname op je iPhone.") }
         case let .quick(session, kind):
             guard !family.updatingGroup else { return watchDay(message: "Probeer het zo opnieuw.") }
             await family.perform(.quick(kind))

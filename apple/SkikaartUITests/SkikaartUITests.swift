@@ -671,3 +671,72 @@ extension SkikaartUITests {
         capture("22-kitzski-bewaard", app: again)
     }
 }
+
+extension SkikaartUITests {
+    @MainActor
+    private func captureScreen(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    func test18_pauseAndResumeSkiDay() {
+        let app = launchApp()
+        XCTAssertTrue(app.buttons["map.layersButton"].waitForExistence(timeout: 20), "Kaart laadde niet")
+        tapTab(["Skidag"], in: app)
+        tapWhenReady(app.buttons["track.startButton"], in: app, timeout: 10)
+        dismissSystemAlertsIfNeeded()
+
+        // Pauzeren en de teller stilzetten op het Skidag-tabblad.
+        tapWhenReady(app.buttons["track.pauseButton"], in: app, timeout: 15)
+        dismissSystemAlertsIfNeeded()
+        let resume = app.buttons["track.resumeButton"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 10), "Skidag ging niet op pauze")
+        let clock = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Duur · ")).firstMatch
+        XCTAssertTrue(clock.exists)
+        let frozen = clock.label
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertEqual(clock.label, frozen, "De teller liep door tijdens de pauze")
+        XCTAssertTrue(app.buttons["track.stopButton"].exists)
+        capture("23-skidag-pauze", app: app)
+
+        // Hervatten vanaf de balk boven de kaart.
+        tapTab(["Kaart"], in: app)
+        let toggle = app.buttons["accessory.trackPauseButton"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        XCTAssertEqual(toggle.label, "Hervat skidag")
+        capture("24-kaart-pauze", app: app)
+        toggle.tap()
+        XCTAssertTrue(app.buttons["Pauzeer skidag"].waitForExistence(timeout: 5), "Hervatten vanaf de kaart lukte niet")
+
+        // Pauzeren in het Dynamic Island, zonder de app te openen.
+        // Op een drukke testmachine breekt iOS het tekenen van alle widgets soms af en probeert het later opnieuw.
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 2)
+        captureScreen("25-eiland-compact")
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let pause = springboard.buttons["Pauzeer skidag"].firstMatch
+        var found = false
+        for attempt in 0..<4 where !found {
+            if attempt > 0 {
+                XCUIDevice.shared.press(.home)
+                Thread.sleep(forTimeInterval: 2)
+            }
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 1.2)
+            found = pause.waitForExistence(timeout: 15)
+        }
+        captureScreen("26-eiland-knop")
+        XCTAssertTrue(found, "Pauzeknop ontbreekt in het Dynamic Island")
+        pause.tap()
+        XCTAssertTrue(springboard.buttons["Hervat skidag"].firstMatch.waitForExistence(timeout: 45), "Pauzeren in het Dynamic Island lukte niet")
+        captureScreen("27-eiland-pauze")
+
+        app.activate()
+        XCTAssertTrue(app.buttons["Hervat skidag"].waitForExistence(timeout: 10), "De app nam de pauze niet over")
+        tapTab(["Skidag"], in: app)
+        tapWhenReady(app.buttons["track.stopButton"], in: app, timeout: 10)
+        XCTAssertTrue(app.buttons["track.startButton"].waitForExistence(timeout: 10), "Stoppen vanuit de pauze lukte niet")
+    }
+}

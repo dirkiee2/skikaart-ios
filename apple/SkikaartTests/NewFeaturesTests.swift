@@ -182,6 +182,17 @@ struct NewFeaturesTests {
         let decodedState = try JSONDecoder().decode(SkiDayActivityAttributes.ContentState.self, from: encodedState)
         #expect(decodedState.isRecording == false)
         #expect(decodedState.displayMeters == 4_820)
+        #expect(decodedState.pausedAt == nil)
+
+        // Een gepauzeerde skidag blijft gepauzeerd op het toegangsscherm en in de widget.
+        var pausedState = stoppedState
+        pausedState.isRecording = true
+        pausedState.pausedAt = Date(timeIntervalSince1970: 1_770_004_560)
+        #expect(try JSONDecoder().decode(SkiDayActivityAttributes.ContentState.self, from: JSONEncoder().encode(pausedState)) == pausedState)
+        #expect(SkiClock.text(pausedState.pausedAt!.timeIntervalSince(pausedState.startedAt)) == "1:16:00")
+        #expect(SkiClock.text(25) == "0:25")
+        #expect(SkiClock.text(727) == "12:07")
+        #expect(SkiClock.text(-3) == "0:00")
     }
 
     @Test("LiftProps.duration is in minuten en rondt af met minimaal 1 min")

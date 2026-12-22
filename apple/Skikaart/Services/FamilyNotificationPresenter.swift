@@ -6,6 +6,6 @@ final class FamilyNotificationPresenter: NSObject, UNUserNotificationCenterDeleg
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        notification.request.identifier.hasPrefix("skikaart-arrival-") ? [.banner, .sound] : []
+        ["skikaart-arrival-", PauseReminder.prefix].contains { notification.request.identifier.hasPrefix($0) } ? [.banner, .sound] : []
     }
 }

@@ -16,6 +16,8 @@ public struct SkiDayActivityAttributes: ActivityAttributes, Sendable {
         public var currentSpeedKmh: Int
         public var currentAltitude: Int?
         public var lastActivityLabel: String?
+        /// Tijdstip van de pauze. `startedAt` is al verschoven, zodat de teller alleen opnametijd toont.
+        public var pausedAt: Date?
 
         public var displayMeters: Double {
             skiMeters > 0 ? skiMeters : totalMeters
@@ -32,8 +34,10 @@ public struct SkiDayActivityAttributes: ActivityAttributes, Sendable {
             topSpeedKmh: Int,
             currentSpeedKmh: Int = 0,
             currentAltitude: Int? = nil,
-            lastActivityLabel: String? = nil
+            lastActivityLabel: String? = nil,
+            pausedAt: Date? = nil
         ) {
+            self.pausedAt = pausedAt
             self.startedAt = startedAt
             self.isRecording = isRecording
             self.runCount = runCount
@@ -59,6 +63,7 @@ public struct SkiDayActivityAttributes: ActivityAttributes, Sendable {
             case currentSpeedKmh
             case currentAltitude
             case lastActivityLabel
+            case pausedAt
         }
 
         public init(from decoder: Decoder) throws {
@@ -74,6 +79,7 @@ public struct SkiDayActivityAttributes: ActivityAttributes, Sendable {
             currentSpeedKmh = try c.decodeIfPresent(Int.self, forKey: .currentSpeedKmh) ?? 0
             currentAltitude = try c.decodeIfPresent(Int.self, forKey: .currentAltitude)
             lastActivityLabel = try c.decodeIfPresent(String.self, forKey: .lastActivityLabel)
+            pausedAt = try c.decodeIfPresent(Date.self, forKey: .pausedAt)
         }
     }
 
@@ -99,6 +105,7 @@ public struct SharedSkiDaySnapshot: Codable, Sendable, Equatable {
     public var durationSeconds: Int
     public var lastActivityLabel: String?
     public var updatedAt: Date
+    public var pausedAt: Date?
 
     public init(
         date: String,
@@ -113,8 +120,10 @@ public struct SharedSkiDaySnapshot: Codable, Sendable, Equatable {
         topSpeedKmh: Int,
         durationSeconds: Int = 0,
         lastActivityLabel: String? = nil,
-        updatedAt: Date = Date()
+        updatedAt: Date = Date(),
+        pausedAt: Date? = nil
     ) {
+        self.pausedAt = pausedAt
         self.date = date
         self.areaName = areaName
         self.isRecording = isRecording
@@ -144,6 +153,7 @@ public struct SharedSkiDaySnapshot: Codable, Sendable, Equatable {
         case durationSeconds
         case lastActivityLabel
         case updatedAt
+        case pausedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -161,10 +171,16 @@ public struct SharedSkiDaySnapshot: Codable, Sendable, Equatable {
         durationSeconds = try c.decodeIfPresent(Int.self, forKey: .durationSeconds) ?? 0
         lastActivityLabel = try c.decodeIfPresent(String.self, forKey: .lastActivityLabel)
         updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+        pausedAt = try c.decodeIfPresent(Date.self, forKey: .pausedAt)
     }
 
     public var displayMeters: Double {
         skiMeters > 0 ? skiMeters : totalMeters
+    }
+
+    /// Alleen bruikbaar op de dag zelf: de cijfers van gisteren horen niet op de widget.
+    public func today(at now: Date = Date()) -> Self? {
+        Calendar.current.isDate(updatedAt, inSameDayAs: now) ? self : nil
     }
 
     public var formattedDistance: String {
