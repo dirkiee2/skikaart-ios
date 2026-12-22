@@ -48,6 +48,7 @@ struct SkiDayWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: SkiDayTimelineProvider()) { entry in
             SkiDayWidgetEntryView(entry: entry)
+                .environment(\.locale, .dutch)
                 .containerBackground(.fill.tertiary, for: .widget)
         }
         .configurationDisplayName("Mijn skidag")

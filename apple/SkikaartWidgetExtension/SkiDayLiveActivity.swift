@@ -10,6 +10,7 @@ struct SkiDayLiveActivity: Widget {
                 areaName: context.attributes.areaName,
                 state: context.state
             )
+            .environment(\.locale, .dutch)
             .activityBackgroundTint(Color(red: 0.06, green: 0.10, blue: 0.16).opacity(0.88))
             .activitySystemActionForegroundColor(.white)
             .widgetURL(URL(string: "skikaart://skidag"))
@@ -223,8 +224,5 @@ private struct LockScreenSkiDayView: View {
 }
 
 private func formatDistance(_ meters: Double) -> String {
-    if meters >= 1000 {
-        return String(format: "%.1f km", meters / 1000.0)
-    }
-    return "\(Int(meters.rounded())) m"
+    DutchDistance.text(meters)
 }

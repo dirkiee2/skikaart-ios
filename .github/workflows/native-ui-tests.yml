@@ -1,7 +1,7 @@
 name: Native SwiftUI UI-tests (Simulator)
 
 # Draait de interactieve XCUITest-suite (tikken, typen, slepen, asserties) gratis op de GitHub Actions
-# iOS 26-simulator en slaat schermafdrukken per stap + een volledige MP4-schermvideo op als artefact.
+# iOS 27-simulator en slaat schermafdrukken per stap + een volledige MP4-schermvideo op als artefact.
 on:
   workflow_dispatch:
     inputs:
@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   ui-tests:
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +36,7 @@ jobs:
       - run: python3 docs/liquid-glass/scripts/check_glass.py apple --target 26.0 --strict
       - name: Xcode-versie & XcodeGen
         run: |
-          xcodebuild -version
+          bash scripts/check-xcode.sh
           brew install xcodegen
           cd apple && xcodegen generate
       - name: Swift-pakketten ophalen (met herhaling bij netwerkfouten)
@@ -46,7 +46,7 @@ jobs:
             echo "Poging $i mislukt, opnieuw over 20 s"; sleep 20
           done
           exit 1
-      - name: Interactieve XCUITests draaien op iOS 26-simulator
+      - name: Interactieve XCUITests draaien op iOS 27-simulator
         env:
           TEST_FILTER: ${{ inputs.test_filter }}
           APPEARANCE: ${{ inputs.appearance }}

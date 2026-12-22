@@ -203,6 +203,7 @@ public final class AppModel {
     public let dem = DEMStore()
     public let offline = OfflineStore()
     public let track = TrackRecorder()
+    private let watchLink = WatchLink()
     public let family = FamilyModel()
     public let skiedRuns = SkiedRunsStore()
     public let liveActivity = LiveActivityManager()
@@ -228,6 +229,7 @@ public final class AppModel {
 
     // Tabbladen & modale presentatie (iOS 26 Liquid Glass TabView)
     public enum MapSheetKind: String, Identifiable, Sendable {
+        case safety
         case area
         case layers
 
@@ -370,6 +372,7 @@ public final class AppModel {
 
     // Zoeken & "Vraag de berg"
     public var isSearchActive = false
+    public var wantsSearchFocus = false
     public var searchQuery = ""
     public var searchResults = SearchResults()
     public private(set) var genUICanvas: SkiGenUICanvas?
@@ -384,6 +387,7 @@ public final class AppModel {
 
     private var currentConvention: RunConvention = .europe
     private var activeLoadTask: Task<Void, Never>?
+    private var refreshTask: Task<Void, Never>?
     private var placesTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
     private var genUITask: Task<Void, Never>?
@@ -425,6 +429,7 @@ public final class AppModel {
             self.mapStyleJSON = try await skiCore.fullNativeMapStyleJSON(convention: .europe, dark: effectiveDark)
             self.mapStyleRevision += 1
 
+            track.onForcedStop = { [weak self] in self?.stopSkiDay() }
             track.onRecordedPoint = { [weak self] point in
                 self?.family.handleTrackedPoint(point)
             }
@@ -442,6 +447,7 @@ public final class AppModel {
                 }
             }
 
+            await files.excludeDownloadsFromBackup()
             await offline.loadRecords()
             await skiedRuns.load()
             await track.loadInitialState()
@@ -449,6 +455,7 @@ public final class AppModel {
                 liveActivity.cleanupOrphanedActivitiesIfIdle()
             }
             await family.loadInitialState()
+            watchLink.connect(to: self)
             syncFamilyOverlay()
             if let prefs: RoutePrefs = await files.readJSON("route-prefs.json", as: RoutePrefs.self) {
                 routeDraft.max = prefs.max
@@ -603,6 +610,7 @@ public final class AppModel {
             isSearchActive = true
         } else {
             isSearchActive = false
+            wantsSearchFocus = false
         }
     }
 
@@ -616,6 +624,7 @@ public final class AppModel {
         presentSheet: Bool = true
     ) {
         activeLoadTask?.cancel()
+        refreshTask?.cancel()
         placesTask?.cancel()
         weatherTask?.cancel()
         runProfiles.reset(areaId: area.id)
@@ -631,6 +640,11 @@ public final class AppModel {
 
         let previousId = activeArea?.id
         activeArea = area
+        whereAmIResult = nil
+        clearRouteOverlay()
+        routeDraft.from = nil
+        routeDraft.to = nil
+        routeDraft.outcome = nil
         colorFilterHex = nil
         skiedRunFilter = .all
         placeFilter = nil
@@ -673,8 +687,9 @@ public final class AppModel {
                 let mergeNeighbors = nearAll.filter { $0.km >= 3 }.prefix(4)
 
                 // Hoofdgebied laden (cache-first bij offline)
-                let primaryLoaded = try await self.areaStore.loadAreaData(areaId: area.id)
-                let shapeJSON = await self.areaStore.loadAreaShapeJSON(areaId: area.id)
+                let saved = self.offline.record(for: area.id) != nil
+                let primaryLoaded = try await self.areaStore.loadAreaData(areaId: area.id, preferCache: saved)
+                let shapeJSON = await self.areaStore.loadAreaShapeJSON(areaId: area.id, localOnly: primaryLoaded.fromCache)
 
                 if Task.isCancelled { return }
 
@@ -685,7 +700,7 @@ public final class AppModel {
                     entries.append(primaryEntry)
                 }
                 for nb in mergeNeighbors {
-                    if let nbEntry = await self.loadEntry(nb) {
+                    if let nbEntry = await self.loadEntry(nb, localOnly: primaryLoaded.fromCache) {
                         entries.append(nbEntry)
                     }
                 }
@@ -710,7 +725,9 @@ public final class AppModel {
                 self.nearbyAreas = nearAll
                 self.runs = loadedRuns
                 self.lifts = loadedLifts
-                self.statusBanner = primaryLoaded.fromCache ? "Geen verbinding: dit zijn de bewaarde gegevens op je toestel." : nil
+                // Een bewaard gebied komt met opzet van het toestel. Alleen een mislukte aanvraag is een melding waard.
+                self.statusBanner = primaryLoaded.fromCache && !saved
+                    ? "Geen verbinding. Je bekijkt de eerder bewaarde pistes en liften." : nil
                 self.isLoadingArea = false
 
                 self.activeEntries = entries
@@ -725,6 +742,13 @@ public final class AppModel {
                     self.pois = []
                     await self.refreshPlacesSource()
                     await self.refreshWorldAreasSource()
+                }
+
+                if saved {
+                    self.refreshTask = Task { [weak self] in
+                        await self?.refreshSavedArea(area, primaryJSON: primaryLoaded.dataJSON,
+                                                     neighbours: Array(mergeNeighbors), shown: entries)
+                    }
                 }
 
                 self.placesTask = Task { [weak self] in
@@ -751,10 +775,55 @@ public final class AppModel {
         }
     }
 
+    /// Een bewaard gebied staat direct op de kaart. Met internet halen we daarna stil nieuwere pistes en ontbrekende buurgebieden op.
+    private func refreshSavedArea(_ area: SkiArea, primaryJSON: String, neighbours: [SkiArea], shown: [AreaEntry]) async {
+        guard let core else { return }
+        let shownIds = Set(shown.map(\.area.id))
+        let missing = neighbours.filter { !shownIds.contains($0.id) }
+        let stale = await areaStore.isStale(areaId: area.id)
+        guard stale || !missing.isEmpty else { return }
+        // Eén aanvraag laat zien of er verbinding is. Zonder bereik blijft de bewaarde kaart staan.
+        guard let fresh = try? await areaStore.loadAreaData(areaId: area.id), !fresh.fromCache,
+              !Task.isCancelled else { return }
+        var entries = shown
+        let changed = fresh.dataJSON != primaryJSON
+        if changed, let entry = AreaEntry(area: area, dataJSON: fresh.dataJSON) {
+            rememberAreaData(area.id, fresh.dataJSON)
+            entries.removeAll { $0.area.id == area.id }
+            entries.insert(entry, at: 0)
+        }
+        for neighbour in missing {
+            if Task.isCancelled { return }
+            if let entry = await loadEntry(neighbour) { entries.append(entry) }
+        }
+        guard changed || entries.count > shown.count else { return }
+        let shapeJSON = await areaStore.loadAreaShapeJSON(areaId: area.id)
+        guard !Task.isCancelled, activeArea?.id == area.id else { return }
+        do {
+            _ = try await core.loadMergedAreas(
+                entriesJson: "[\(entries.map(\.fragment).joined(separator: ","))]",
+                primaryAreaId: area.id,
+                primaryShapeJson: shapeJSON,
+                convention: area.rc
+            )
+            let newRuns = try await core.listedRuns()
+            let newLifts = try await core.listedLifts()
+            guard !Task.isCancelled, activeArea?.id == area.id else { return }
+            runs = newRuns
+            lifts = newLifts
+            activeEntries = entries
+            await rebuildSkiSources()
+            await refreshSkiedRunsSource()
+        } catch {
+            // De bewaarde versie staat al op de kaart.
+        }
+    }
+
     public func closeArea() {
         if runPicker != nil { closeRunPicker() }
         clearRunFill()
         activeLoadTask?.cancel()
+        refreshTask?.cancel()
         placesTask?.cancel()
         weatherTask?.cancel()
         activeArea = nil
@@ -970,11 +1039,11 @@ public final class AppModel {
         }
     }
 
-    private func loadEntry(_ area: SkiArea) async -> AreaEntry? {
+    private func loadEntry(_ area: SkiArea, localOnly: Bool = false) async -> AreaEntry? {
         if let cached = areaDataCache[area.id] {
             return AreaEntry(area: area, dataJSON: cached)
         }
-        guard let loaded = try? await areaStore.loadAreaData(areaId: area.id, preferCache: true) else { return nil }
+        guard let loaded = try? await areaStore.loadAreaData(areaId: area.id, preferCache: true, localOnly: localOnly) else { return nil }
         rememberAreaData(area.id, loaded.dataJSON)
         return AreaEntry(area: area, dataJSON: loaded.dataJSON)
     }
@@ -1086,6 +1155,14 @@ public final class AppModel {
         return out
     }
 
+    /// De snelkoppeling op de kaart blijft ook werken na favoriet maken of downloaden.
+    public var resumeArea: SkiArea? {
+        for id in recentAreaIds {
+            if let area = areasById[id] { return area }
+        }
+        return myAreas.first
+    }
+
     /// Recent geopende gebieden die niet al bij "Mijn skigebieden" staan.
     public var recentAreas: [SkiArea] {
         let mine = Set(myAreas.map(\.id))
@@ -1097,7 +1174,7 @@ public final class AppModel {
     }
 
     public func isSavedOffline(_ areaId: String) -> Bool {
-        offline.records[areaId] != nil
+        offline.records[areaId]?.isFull == true
     }
 
     // MARK: - 3D-kaart
@@ -1127,9 +1204,17 @@ public final class AppModel {
         issueCamera(.fitBounds(area.b, animated: true))
     }
 
+    /// Waar de gebruiker naar kijkt, voor het juiste noodnummer zonder GPS.
+    var safetySpot: CLLocationCoordinate2D? {
+        if let p = activeArea?.p, p.count >= 2 { return .init(latitude: p[1], longitude: p[0]) }
+        return viewport.map { .init(latitude: $0.lat, longitude: $0.lon) }
+    }
+
     // MARK: - Zoeken
 
-    public func openSearch() {
+    /// `focus` zet de cursor meteen in het zoekveld, zodat één tik op "Zoek je skigebied" genoeg is.
+    public func openSearch(focus: Bool = true) {
+        wantsSearchFocus = focus
         isMapSheetPresented = false
         isSearchActive = true
         selectedTab = .search
@@ -1535,6 +1620,61 @@ public final class AppModel {
 
     // MARK: - Routeplanner
 
+    public func routeToMeeting(_ meet: FamilyMeet) async {
+        await routeToFamilyPoint(lon: meet.lon, lat: meet.lat, area: meet.area) {
+            guard let current = self.family.state?.meet, current.isToday,
+                  current.meetingId == meet.meetingId, current.ts == meet.ts,
+                  current.lon == meet.lon, current.lat == meet.lat else { return nil }
+            return RouteEndpoint(label: meet.name, lon: meet.lon, lat: meet.lat)
+        }
+    }
+
+    func routeToMember(_ id: String) async {
+        guard let member = family.state?.members.first(where: { $0.id == id }),
+              let pos = FamilyProximity.fresh(member.pos, at: Date()) else {
+            family.actionError = "Geen recente positie. Ververs de groep en probeer opnieuw."
+            return
+        }
+        await routeToFamilyPoint(lon: pos.lon, lat: pos.lat, area: nil) {
+            guard let current = self.family.state?.members.first(where: { $0.id == id }),
+                  let fresh = FamilyProximity.fresh(current.pos, at: Date()),
+                  let area = self.activeArea, Self.bbox(area.b, contains: fresh.lon, fresh.lat) else { return nil }
+            let measured = Date(timeIntervalSince1970: fresh.ts / 1000)
+            var endpoint = RouteEndpoint(label: current.name, lon: fresh.lon, lat: fresh.lat)
+            endpoint.familyMeasurement = measured
+            return endpoint
+        }
+    }
+
+    private func routeToFamilyPoint(lon: Double, lat: Double, area: String?,
+                                    destination: () -> RouteEndpoint?) async {
+        let session = family.membershipSession
+        let target = area.flatMap { areasById[$0] }
+            ?? activeArea.flatMap { Self.bbox($0.b, contains: lon, lat) ? $0 : nil }
+            ?? areas.first { Self.bbox($0.b, contains: lon, lat) }
+        guard let target else {
+            family.actionError = "Geen skigebied gevonden voor dit punt. Bekijk de positie op de kaart."
+            return
+        }
+        if activeArea?.id != target.id || errorMessage != nil {
+            openArea(target)
+        } else {
+            selectedTab = .map
+        }
+        await activeLoadTask?.value
+        guard selectedTab == .map, activeArea?.id == target.id, errorMessage == nil else { return }
+        let coordinate = await location.requestCurrentLocation()
+        guard selectedTab == .map, activeArea?.id == target.id else { return }
+        guard session == family.membershipSession, !family.isLeaving, let endpoint = destination() else {
+            selectedTab = .family
+            family.actionError = "De bestemming is gewijzigd of verouderd. Controleer de groep en probeer opnieuw."
+            return
+        }
+        routeDraft.from = nil
+        let start = coordinate.map { RouteEndpoint(label: "Mijn locatie", lon: $0.longitude, lat: $0.latitude) }
+        openRoute(to: endpoint, from: start)
+    }
+
     public func openRoute(to: RouteEndpoint? = nil, from: RouteEndpoint? = nil) {
         if runPicker != nil { closeRunPicker() }
         isSearchActive = false
@@ -1622,6 +1762,10 @@ public final class AppModel {
         }
 
         let maxDiff = routeDraft.max
+        routeDraft.outcome = nil
+        mapSources.routeLinesJSON = MapSourcesSnapshot.emptyGeoJSON
+        mapSources.routePointsJSON = MapSourcesSnapshot.emptyGeoJSON
+        mapSources.routeRev += 1
         routeDraft.isCalculating = true
         routeDraft.errorMessage = nil
         routeDraft.activeLegIndex = nil
@@ -1684,8 +1828,10 @@ public final class AppModel {
 
     private static func routeErrorMessage(_ code: String?) -> String {
         switch code {
-        case "too-far-from": return "Het beginpunt ligt te ver van de pistes en liften."
-        case "too-far-to": return "De bestemming ligt te ver van de pistes en liften."
+        case "missing-elevation": return "Hoogtes ontbreken. Vul de offline kaart aan en probeer opnieuw."
+        case "difficulty": return "Geen route gevonden binnen dit niveau. Kies een ander begin- of eindpunt."
+        case "start-far", "too-far-from": return "Het beginpunt ligt te ver van de pistes en liften."
+        case "end-far", "too-far-to": return "De bestemming ligt te ver van de pistes en liften."
         case "same-spot": return "Beginpunt en bestemming liggen op dezelfde plek."
         default: return "Geen route gevonden tussen deze twee punten."
         }
@@ -1704,12 +1850,14 @@ public final class AppModel {
     // MARK: - "Waar ben ik?"
 
     public func runWhereAmI() async {
+        whereAmIResult = nil
+        let requestedArea = activeArea?.id
         isLocatingWhereAmI = true
         whereAmIError = nil
         defer { isLocatingWhereAmI = false }
 
         guard let coord = await location.requestCurrentLocation() else {
-            whereAmIError = "Zet locatie aan voor de Skikaart in Instellingen."
+            whereAmIError = "Geen nauwkeurige GPS-positie. Ga naar buiten en controleer je locatietoestemming."
             return
         }
         issueCamera(.flyTo(lon: coord.longitude, lat: coord.latitude, zoom: 15.0, animated: true))
@@ -1722,7 +1870,7 @@ public final class AppModel {
                 let elev = dem.syncElevationProvider()
                 desc = try? await core.describeNearCurrentArea(lon: coord.longitude, lat: coord.latitude, elevation: elev)
             }
-            let whereText = desc ?? (activeArea.map { "in \($0.n)" } ?? "hier")
+            let whereText = desc ?? String(format: "op %.5f, %.5f", coord.latitude, coord.longitude)
             let eleText: String
             if let ele {
                 let formatted = (try? await core.formatMeters(ele)) ?? "\(Int(ele.rounded())) m"
@@ -1748,10 +1896,8 @@ public final class AppModel {
             )
             let url = (try? await core.sharedLink(base: AppConstants.webBase.absoluteString, payload: payload))
                 ?? AppConstants.webBase.absoluteString
+            guard requestedArea == activeArea?.id else { return }
             whereAmIResult = WhereAmIResult(text: sentence, shareURL: url, lon: coord.longitude, lat: coord.latitude)
-            if family.creds != nil {
-                await family.shareLocationText(sentence, lon: coord.longitude, lat: coord.latitude, areaId: activeArea?.id)
-            }
         }
     }
 
@@ -1807,6 +1953,7 @@ public final class AppModel {
         guard let core else { return }
         Task {
             await offline.saveArea(area, core: core, areaStore: areaStore, placeStore: placeStore, demStore: dem)
+            await refreshDownloadedPlaces(area, core: core)
         }
     }
 
@@ -1814,7 +1961,21 @@ public final class AppModel {
         guard let area = activeArea, let core else { return }
         Task {
             await offline.retryMissing(area, core: core, areaStore: areaStore, placeStore: placeStore, demStore: dem)
+            await refreshDownloadedPlaces(area, core: core)
         }
+    }
+
+    private func refreshDownloadedPlaces(_ area: SkiArea, core: SkiCore) async {
+        guard activeArea?.id == area.id, offline.record(for: area.id)?.placesOk == true,
+              offline.errorByArea[area.id] == nil else { return }
+        let downloaded = await placeStore.loadPlacesResult(area: area, core: core)
+        guard activeArea?.id == area.id, downloaded.saved else { return }
+        let known = Set(pois.map(\.id))
+        let extra = downloaded.pois.filter { !known.contains($0.id) }
+        guard !extra.isEmpty else { return }
+        pois = Self.sortPlaces(pois + extra)
+        await refreshPlacesSource()
+        if !searchQuery.isEmpty { updateSearch(query: searchQuery) }
     }
 
     public func removeActiveAreaOffline() {
@@ -1836,8 +1997,9 @@ public final class AppModel {
 
     @discardableResult
     public func startSkiDay(askNotifications: Bool = true) async -> TrackStartOutcome {
-        let outcome = await track.start(areaId: activeArea?.id, askNotifications: askNotifications)
-        if outcome != .noPermission {
+        let outcome = await track.start(areaId: activeArea?.id, askNotifications: askNotifications && family.creds != nil)
+        if outcome == .started {
+            watchLink.publish(force: true)
             showTrackOnMap = true
             viewingTrackDate = TrackAnalyzer.todayDateString()
             syncTrackOverlay()
@@ -1853,15 +2015,23 @@ public final class AppModel {
     }
 
     public func stopSkiDay() {
+        track.prepareToStop()
         let finalState = makeLiveActivityState(isRecording: false)
         let areaName = activeArea?.n ?? resolvedTrackAreaName()
         let date = TrackAnalyzer.todayDateString()
         let duration = Int(track.liveStats.effectiveDurationSeconds.rounded())
+        family.endPositionSession()
         track.stop()
+        watchLink.publish(force: true)
         liveActivity.stop(areaName: areaName, finalState: finalState, date: date, durationSeconds: duration)
     }
 
     private func handleTrackStatsChanged() {
+        watchLink.publish()
+        if track.isRecording && !track.foreground {
+            syncLiveActivityAndWidget(force: false)
+            return
+        }
         if showTrackOnMap || track.isRecording {
             if viewingTrackDate == nil || viewingTrackDate == TrackAnalyzer.todayDateString() || track.isRecording {
                 syncTrackOverlay()
@@ -1882,13 +2052,13 @@ public final class AppModel {
         defer { isImportingTracks = false }
 
         // Lees alle bestanden direct (met security-scoped toegang waar nodig) en parseer daarna buiten de hoofdthread.
-        let loadedFiles = TrackImportParser.readFiles(from: urls)
         let parseOutcome: (days: [ImportedSkiDay], failed: [String], firstError: String?) = await Task.detached(priority: .userInitiated) {
             var allDays: [ImportedSkiDay] = []
             var failedNames: [String] = []
             var firstMessage: String?
 
-            for item in loadedFiles {
+            for url in urls {
+                guard let item = TrackImportParser.readFiles(from: [url]).first else { continue }
                 switch item.result {
                 case .failure(let error):
                     failedNames.append(item.fileName)
@@ -1925,9 +2095,15 @@ public final class AppModel {
             return nil
         }
 
+        if !summary.failedFiles.isEmpty && summary.importedDates.isEmpty {
+            importErrorMessage = track.isRecording
+                ? "Stop eerst je opname en probeer de import opnieuw."
+                : "Kon de skidag niet veilig bewaren. Controleer het bestand en de vrije opslagruimte."
+            return
+        }
         var message = summary.headlineMessage
-        if !parseOutcome.failed.isEmpty {
-            let count = parseOutcome.failed.count
+        if !parseOutcome.failed.isEmpty || !summary.failedFiles.isEmpty {
+            let count = parseOutcome.failed.count + summary.failedFiles.count
             message += count == 1 ? " (1 bestand overgeslagen)" : " (\(count) bestanden overgeslagen)"
         }
         importBannerMessage = message
@@ -2032,8 +2208,7 @@ public final class AppModel {
             date: today,
             areaId: track.liveAreaId,
             points: track.livePoints,
-            stats: track.liveStats,
-            trackGeoJSON: TrackAnalyzer.geoJSON(for: track.liveStats.points)
+            stats: track.liveStats
         )
 
         trackMatchTask?.cancel()
@@ -2215,7 +2390,7 @@ public final class AppModel {
             topSpeedKmh: Int((s.effectiveTopSpeed * 3.6).rounded()),
             currentSpeedKmh: isRecording ? Int((s.currentSpeed * 3.6).rounded()) : 0,
             currentAltitude: track.livePoints.last?.alt.map { Int($0.rounded()) },
-            lastActivityLabel: latestTrackActivityLabel()
+            lastActivityLabel: isRecording && track.latestFix == nil ? "Wacht op GPS" : latestTrackActivityLabel()
         )
     }
 
@@ -2440,7 +2615,7 @@ public final class AppModel {
 
         switch head {
         case "zoek":
-            openSearch()
+            openSearch(focus: false)
         case "bewaard":
             openSaved()
         case "lagen":
@@ -2456,7 +2631,7 @@ public final class AppModel {
                     await activeLoadTask?.value
                     let sub = parts[2]
                     if sub == "zoek" {
-                        openSearch()
+                        openSearch(focus: false)
                     } else if sub == "weer" {
                         openWeather()
                     } else if sub == "piste", parts.count >= 4 {
@@ -2514,9 +2689,10 @@ public final class AppModel {
                 openMap3D()
             }
         case "skidag":
-            if parts.count >= 2, parts[1] == "start" {
-                _ = await startSkiDay(askNotifications: false)
-            }
+            // Een externe link mag nooit een opname en daarmee live delen starten.
+            #if targetEnvironment(simulator)
+            if raw == "skidag/start" { _ = await startSkiDay(askNotifications: false) }
+            #endif
             openTrack()
         case "familie":
             let code = parts.count >= 2 ? parts[1].uppercased() : nil

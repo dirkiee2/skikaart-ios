@@ -8,14 +8,86 @@ name: Native SwiftUI naar TestFlight
 #   - APPLE_TEAM_ID    (10-tekens Apple Developer Team ID)
 on:
   workflow_dispatch:
+    inputs:
+      draft_mode:
+        description: Alleen het besloten Nederlandse App Store-concept bijwerken
+        type: choice
+        options: [none, text, images, markets]
+        default: none
+      status_only:
+        description: Alleen de laatste TestFlight-builds controleren, zonder upload
+        type: boolean
+        default: false
+      crashes_for_build:
+        description: Controleer gedeelde crashrapporten van dit buildnummer zonder persoonsgegevens of upload
+        type: string
+        default: ''
+      notes_for_build:
+        description: Vul alleen lege Nederlandse testinstructies in voor dit buildnummer (zonder upload)
+        type: string
+        default: ''
+
+run-name: ${{ inputs.draft_mode == 'markets' && 'Gratis in Nederland en België voorbereiden' || inputs.draft_mode == 'images' && 'App Store-beelden voorbereiden' || inputs.draft_mode == 'text' && 'App Store-concept voorbereiden' || inputs.notes_for_build && 'TestFlight-instructies toevoegen' || inputs.crashes_for_build && 'TestFlight-crashes controleren' || inputs.status_only && 'TestFlight-status controleren' || 'Native SwiftUI naar TestFlight' }}
 
 concurrency:
   group: native-testflight
   cancel-in-progress: false
 
 jobs:
+  draft:
+    if: inputs.draft_mode == 'markets' || inputs.draft_mode == 'text' || inputs.draft_mode == 'images'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Geselecteerde simulatorbeelden ophalen
+        if: inputs.draft_mode == 'images'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for type in APP_IPHONE_67 APP_WATCH_SERIES_10; do
+            run_id=$(jq -er --arg type "$type" '.[] | select(.type == $type) | .runId' docs/app-store/screens.json)
+            [[ "$run_id" =~ ^[0-9]+$ ]]
+            name=App-Store-schermafbeeldingen
+            if [[ "$type" == APP_WATCH_SERIES_10 ]]; then name=App-Store-Watch; fi
+            gh run download "$run_id" --name "$name" --dir "selected-shots/$type"
+          done
+      - name: Besloten concept voorbereiden
+        env:
+          DRAFT_MODE: ${{ inputs.draft_mode }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: node scripts/testflight-status.mjs
+
+  status:
+    if: inputs.status_only || inputs.notes_for_build != '' || inputs.crashes_for_build != ''
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Controleer verwerking en teststatus bij Apple
+        env:
+          CRASHES_FOR_BUILD: ${{ inputs.crashes_for_build }}
+          NOTES_FOR_BUILD: ${{ !inputs.status_only && !inputs.crashes_for_build && inputs.notes_for_build || '' }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: node scripts/testflight-status.mjs
+
   upload:
-    runs-on: macos-latest
+    if: ${{ inputs.draft_mode == 'none' && !inputs.status_only && !inputs.notes_for_build && !inputs.crashes_for_build }}
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -45,7 +117,7 @@ jobs:
 
       - name: XcodeGen & Swift-pakketten ophalen
         run: |
-          xcodebuild -version
+          bash scripts/check-xcode.sh
           brew install xcodegen
           cd apple && xcodegen generate
           cd ..
@@ -109,6 +181,7 @@ jobs:
           ARCHIVE_APP="$RUNNER_TEMP/Skikaart.xcarchive/Products/Applications/Skikaart.app"
           test -f apple/SkikaartWidgetExtension/SkikaartWidgetExtension.entitlements
           test -f apple/Skikaart/Skikaart.entitlements
+          codesign -f -s "-" "$ARCHIVE_APP/Watch/SkikaartWatch.app"
           codesign --entitlements apple/SkikaartWidgetExtension/SkikaartWidgetExtension.entitlements -f -s "-" \
             "$ARCHIVE_APP/PlugIns/SkikaartWidgetExtension.appex"
           codesign --entitlements apple/Skikaart/Skikaart.entitlements -f -s "-" \

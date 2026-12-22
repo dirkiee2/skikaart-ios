@@ -4,6 +4,9 @@ import UIKit
 /// Routeplanner: Van/Naar (met zoeken, eigen locatie en "Kies op de kaart"), moeilijkheidsvoorkeur en routestukken.
 struct RouteView: View {
     @Bindable var model: AppModel
+    @Environment(\.dynamicTypeSize) private var textSize
+    @State private var missingLocation = false
+    @State private var locating = false
     @State private var pickerQuery = ""
     @State private var pickerMatchedPlaces: [Poi] = []
     @State private var shareText: String?
@@ -34,9 +37,9 @@ struct RouteView: View {
             easyLabel = "groen"; interLabel = "rood"; easyHex = "#1f9a4b"; interHex = "#d8283a"
         }
         return [
-            PrefOption(max: .all, label: "Snelste", note: "Alle geprepareerde pistes", dotColor: .primary),
-            PrefOption(max: .intermediate, label: "Tot \(interLabel)", note: "Zoveel mogelijk \(interLabel) of makkelijker", dotColor: Color(hex: interHex)),
-            PrefOption(max: .easy, label: "Liever \(easyLabel)", note: "Zwaarder alleen als het moet", dotColor: Color(hex: easyHex)),
+            PrefOption(max: .all, label: "Snelste", note: "Ook moeilijke pistes. Geen freeride.", dotColor: .primary),
+            PrefOption(max: .intermediate, label: "Tot \(interLabel)", note: "Alleen \(interLabel) of makkelijker", dotColor: Color(hex: interHex)),
+            PrefOption(max: .easy, label: "Liever \(easyLabel)", note: "Let op, ook moeilijkere pistes zijn mogelijk.", dotColor: Color(hex: easyHex)),
             PrefOption(max: .easyStrict, label: "Alleen \(easyLabel)", note: "Desnoods een lift omlaag", dotColor: Color(hex: easyHex)),
         ]
     }
@@ -44,6 +47,18 @@ struct RouteView: View {
     var body: some View {
         List {
             endpointsSection
+            if let date = model.routeDraft.to?.familyMeasurement ?? model.routeDraft.from?.familyMeasurement {
+                Section {
+                    TimelineView(.periodic(from: .now, by: 10)) { tick in
+                        let stale = tick.date.timeIntervalSince(date) >= 180
+                        Label(stale ? "Oude positie van \(date.dutch(date: .omitted, time: .shortened)). Kijk bij Familie voor een nieuwere positie."
+                              : "Positie om \(date.dutch(date: .omitted, time: .shortened)). De route volgt dit familielid niet live.",
+                              systemImage: stale ? "clock.badge.exclamationmark" : "mappin")
+                            .font(.footnote)
+                            .foregroundStyle(stale ? SkikaartColor.warn : Color.secondary)
+                    }
+                }
+            }
 
             if let field = model.routeDraft.picking {
                 pickerSection(for: field)
@@ -55,7 +70,7 @@ struct RouteView: View {
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .safeAreaPadding(.bottom, 28)
         .navigationTitle("Route")
         .navigationBarTitleDisplayMode(.inline)
@@ -86,8 +101,14 @@ struct RouteView: View {
         }
     }
 
+    private var hasFamilyPosition: Bool {
+        model.routeDraft.to?.familyMeasurement != nil || model.routeDraft.from?.familyMeasurement != nil
+    }
+
     private var shareTriggerKey: String {
-        "\(model.routeDraft.from?.label ?? "")|\(model.routeDraft.to?.label ?? "")|\(model.routeDraft.max.rawValue)"
+        if hasFamilyPosition { return "private-family-position" }
+        let points = [model.routeDraft.from, model.routeDraft.to].compactMap { $0 }.map { "\($0.lon),\($0.lat)" }.joined(separator: "|")
+        return points + "|\(model.routeDraft.from?.label ?? "")|\(model.routeDraft.to?.label ?? "")|\(model.routeDraft.max.rawValue)"
     }
 
     private var endpointsSection: some View {
@@ -134,6 +155,7 @@ struct RouteView: View {
                 model.routeDraft.picking = nil
                 model.routeDraft.mapPickActive = false
             } else {
+                model.sheetDetent = .large
                 model.routeDraft.picking = field
                 model.routeDraft.mapPickActive = false
             }
@@ -166,34 +188,46 @@ struct RouteView: View {
                 )
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .submitLabel(.done)
                 .accessibilityIdentifier("route.pickerField")
             }
 
-            HStack(spacing: 10) {
-                if let coord = model.location.lastCoordinate {
+            if pickerQuery.isEmpty {
+                HStack(spacing: 10) {
                     Button {
-                        model.setRouteEndpoint(
-                            RouteEndpoint(label: "Mijn locatie", lon: coord.longitude, lat: coord.latitude),
-                            for: field
-                        )
+                        locating = true
+                        missingLocation = false
+                        Task {
+                            defer { locating = false }
+                            guard let coord = await model.location.requestCurrentLocation() else {
+                                missingLocation = true
+                                return
+                            }
+                            guard model.routeDraft.picking == field, !model.routeDraft.mapPickActive else { return }
+                            model.setRouteEndpoint(RouteEndpoint(label: "Mijn locatie", lon: coord.longitude, lat: coord.latitude), for: field)
+                        }
                     } label: {
-                        Label("Mijn locatie", systemImage: "location.fill")
+                        Label(locating ? "Zoeken…" : "Mijn locatie", systemImage: "location.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass)
+                    .disabled(locating)
+
+                    Button {
+                        model.startRouteMapPick(for: field)
+                    } label: {
+                        Label("Kies op de kaart", systemImage: "mappin.and.ellipse")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.glass)
                     .tint(.primary)
                 }
-
-                Button {
-                    model.startRouteMapPick(for: field)
-                } label: {
-                    Label("Kies op de kaart", systemImage: "mappin.and.ellipse")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.glass)
-                .tint(.primary)
             }
 
+            if missingLocation {
+                Text("Geen nauwkeurige positie. Kies een punt op de kaart of zoek een piste.")
+                    .font(.footnote)
+            }
             if model.routeDraft.mapPickActive {
                 Label("Tik op de kaart op het punt dat je wilt.", systemImage: "hand.tap")
                     .font(.subheadline)
@@ -205,12 +239,18 @@ struct RouteView: View {
         let filteredPlaces: [Poi] = q.isEmpty
             ? Array(model.browsablePlaces.filter { $0.onSlope == true && ["restaurant", "hut", "cafe", "bar"].contains($0.kind) }.prefix(6))
             : pickerMatchedPlaces
-        let filteredRuns = Array((q.isEmpty ? model.runs : model.runs.filter {
+        let matches = q.isEmpty ? model.runs : model.runs.filter {
             $0.props.name.lowercased().contains(q) || $0.props.ref.lowercased().contains(q) || $0.props.label.lowercased().contains(q)
-        }).prefix(20))
+        }
+        let exact = matches.filter { !q.isEmpty && $0.props.ref.lowercased() == q }
+        let filteredRuns = Array(matches.lazy.filter { q.isEmpty || $0.props.ref.lowercased() != q }.prefix(20))
         let filteredLifts = Array((q.isEmpty ? model.lifts : model.lifts.filter {
             $0.props.name.lowercased().contains(q) || $0.props.label.lowercased().contains(q)
         }).prefix(20))
+
+        if !exact.isEmpty {
+            runChoices(exact, title: "Piste " + q.uppercased(), field: field)
+        }
 
         if !filteredPlaces.isEmpty {
             Section(q.isEmpty ? "Hutten en restaurants op de berg" : "Plekken") {
@@ -226,17 +266,7 @@ struct RouteView: View {
         }
 
         if !filteredRuns.isEmpty {
-            Section("Pistes") {
-                ForEach(filteredRuns) { run in
-                    Button {
-                        pickRunEndpoint(run, for: field)
-                    } label: {
-                        RunListRow(run: run)
-                    }
-                    .tint(.primary)
-                    .accessibilityIdentifier("route.pickRun.\(run.props.ref.isEmpty ? run.key : run.props.ref)")
-                }
-            }
+            runChoices(filteredRuns, title: exact.isEmpty ? "Pistes" : "Andere pistes", field: field)
         }
 
         if !filteredLifts.isEmpty {
@@ -255,17 +285,11 @@ struct RouteView: View {
 
     private var preferencesSection: some View {
         Section {
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(prefOptions) { opt in
-                        prefButton(opt)
-                    }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: textSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
+                ForEach(prefOptions) { opt in
+                    prefButton(opt)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 2)
             }
-            .scrollIndicators(.hidden)
-            .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 2, trailing: 0))
             .listRowBackground(Color.clear)
 
             if let note = prefOptions.first(where: { $0.max == model.routeDraft.max })?.note {
@@ -277,35 +301,26 @@ struct RouteView: View {
         }
     }
 
-    @ViewBuilder
     private func prefButton(_ opt: PrefOption) -> some View {
         let active = model.routeDraft.max == opt.max
-        if active {
-            Button {
-                model.setRouteMax(opt.max)
-            } label: {
-                HStack(spacing: 6) {
-                    Circle().fill(.white).frame(width: 8, height: 8)
-                    Text(opt.label).font(.caption.weight(.semibold))
+        return Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            model.setRouteMax(opt.max)
+        } label: {
+            HStack(spacing: 6) {
+                if active {
+                    Image(systemName: "checkmark")
+                } else {
+                    Circle().fill(opt.dotColor).frame(width: 9, height: 9)
                 }
+                Text(opt.label).font(.subheadline.weight(.semibold))
             }
-            .buttonStyle(.glassProminent)
-            .controlSize(.small)
-            .accessibilityAddTraits(.isSelected)
-        } else {
-            Button {
-                UISelectionFeedbackGenerator().selectionChanged()
-                model.setRouteMax(opt.max)
-            } label: {
-                HStack(spacing: 6) {
-                    Circle().fill(opt.dotColor).frame(width: 8, height: 8)
-                    Text(opt.label).font(.caption.weight(.medium))
-                }
-            }
-            .buttonStyle(.glass)
-            .tint(.primary)
-            .controlSize(.small)
+            .frame(maxWidth: .infinity, minHeight: 36)
         }
+        .buttonStyle(.glass)
+        .tint(active ? Color.accentColor : Color.primary)
+        .accessibilityLabel(opt.label)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     @ViewBuilder
@@ -332,6 +347,7 @@ struct RouteView: View {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(totalMinutes) min")
+                            .accessibilityIdentifier("route.totalMinutes")
                             .font(.title2.bold())
                             .monospacedDigit()
                         Text("\(liftCount) \(liftCount == 1 ? "lift" : "liften") · \(formatDist(skiMeters)) skiën")
@@ -340,7 +356,7 @@ struct RouteView: View {
                             .monospacedDigit()
                     }
                     Spacer()
-                    if let shareText {
+                    if !hasFamilyPosition, let shareText {
                         ShareLink(item: shareText) {
                             Label("Deel", systemImage: "square.and.arrow.up")
                         }
@@ -350,6 +366,23 @@ struct RouteView: View {
                     }
                 }
                 .padding(.vertical, 2)
+                if !hasFamilyPosition, let meet = model.family.state?.meet, let to = model.routeDraft.to,
+                   to.lon == meet.lon, to.lat == meet.lat {
+                    TimelineView(.everyMinute) { tick in
+                        if let eta = meet.arrival(at: tick.date, minutes: totalMinutes) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Label("Aankomst rond \(eta.time, style: .time)", systemImage: "clock")
+                                    .font(.headline).monospacedDigit()
+                                Text(eta.margin == 0 ? "Rond de afgesproken tijd" :
+                                        "\(abs(eta.margin)) min \(eta.margin > 0 ? "vóór" : "na") de afspraak van \(meet.time)")
+                                    .foregroundStyle(eta.margin < 0 ? SkikaartColor.warn : Color.primary)
+                                Text("Bij vertrek nu vanaf het gekozen startpunt. Wachttijden kunnen afwijken.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("family.meetingETA")
+                }
             }
 
             Section("Routestukken") {
@@ -370,7 +403,7 @@ struct RouteView: View {
             }
 
             Section {
-                Text("Tijden zijn een schatting: skiën in een rustig tempo, liften inclusief wachten.")
+                Text("Geschatte reistijd. Geen actuele sluitingen of laatste lifttijden. Controleer de borden op de piste.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -379,6 +412,20 @@ struct RouteView: View {
                 Text("Kies een begin- en eindpunt door op een veld hierboven te tikken.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func runChoices(_ runs: [RunSummary], title: String, field: RouteField) -> some View {
+        Section(title) {
+            ForEach(runs) { run in
+                Button {
+                    pickRunEndpoint(run, for: field)
+                } label: {
+                    RunListRow(run: run)
+                }
+                .tint(.primary)
+                .accessibilityIdentifier("route.pickRun.\(run.props.ref.isEmpty ? run.key : run.props.ref)")
             }
         }
     }
@@ -418,7 +465,7 @@ struct RouteView: View {
     }
 
     private func refreshShareText() async {
-        guard let from = model.routeDraft.from, let to = model.routeDraft.to, let core = model.core else {
+        guard !hasFamilyPosition, let from = model.routeDraft.from, let to = model.routeDraft.to, let core = model.core else {
             shareText = nil
             return
         }
@@ -435,8 +482,7 @@ struct RouteView: View {
     }
 
     private func formatDist(_ m: Double) -> String {
-        if m >= 1000 { return String(format: "%.1f km", m / 1000.0) }
-        return "\(Int(m.rounded())) m"
+        PisteFormat.length(m)
     }
 }
 
@@ -451,8 +497,7 @@ private struct RouteLegRow: View {
     }
 
     private var distText: String {
-        if leg.meters >= 1000 { return String(format: "%.1f km", leg.meters / 1000.0) }
-        return "\(Int(leg.meters.rounded())) m"
+        PisteFormat.length(leg.meters)
     }
 
     private var titleAndSub: (title: String, sub: String) {

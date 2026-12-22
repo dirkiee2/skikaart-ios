@@ -22,6 +22,10 @@ public actor FileStore {
         rootURL.appendingPathComponent(relativePath)
     }
 
+    func modificationDate(_ relativePath: String) -> Date? {
+        try? url(for: relativePath).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+    }
+
     public func exists(_ relativePath: String) -> Bool {
         fm.fileExists(atPath: url(for: relativePath).path)
     }
@@ -34,6 +38,30 @@ public actor FileStore {
         let dest = url(for: relativePath)
         try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: dest, options: .atomic)
+        if let top = relativePath.split(separator: "/").first.map(String.init), Self.downloads.contains(top) {
+            excludeFromBackup(top)
+        }
+    }
+
+    // Opnieuw te downloaden gegevens horen niet in de iCloud-reservekopie. Skidagen, favorieten en familie wel.
+    static let downloads: Set<String> = ["dem", "areas", "places-v2", "ski-areas.json", "ski-area-shapes.json", "style-offline-base.json"]
+    private var excludedFolders: Set<String> = []
+
+    /// Een map houdt zijn markering, een bestand verliest haar bij elke nieuwe versie.
+    private func excludeFromBackup(_ name: String) {
+        guard !excludedFolders.contains(name) else { return }
+        var item = url(for: name)
+        var isFolder: ObjCBool = false
+        guard fm.fileExists(atPath: item.path, isDirectory: &isFolder) else { return }
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        guard (try? item.setResourceValues(values)) != nil else { return }
+        if isFolder.boolValue { excludedFolders.insert(name) }
+    }
+
+    /// Voor gegevens die een eerdere versie al had gedownload.
+    func excludeDownloadsFromBackup() {
+        for name in Self.downloads { excludeFromBackup(name) }
     }
 
     public func readString(_ relativePath: String) -> String? {

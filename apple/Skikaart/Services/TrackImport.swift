@@ -3,13 +3,14 @@ import Foundation
 import UniformTypeIdentifiers
 
 extension UTType {
+    public static let fitActivity = UTType(importedAs: "com.garmin.fit", conformingTo: .data)
     /// Slopes-exportbestand (`.slopes`, ZIP-archief met `Metadata.xml` en `GPS.csv`).
     public static let slopesArchive = UTType(importedAs: "com.getslopes.slopes", conformingTo: .zip)
     /// Standaard GPX-spoorbestand (`.gpx`, XML).
     public static let gpxTrack = UTType(importedAs: "com.topografix.gpx", conformingTo: .xml)
 }
 
-/// Eén geparste skidag uit een extern bestand (`.slopes` of `.gpx`).
+/// Eén geparste skidag uit een extern bestand (`.fit`, `.slopes` of `.gpx`).
 public struct ImportedSkiDay: Sendable, Equatable {
     public let date: String
     public let locationName: String?
@@ -77,14 +78,14 @@ public enum TrackImportError: LocalizedError, Sendable, Equatable {
         case .missingGpsData:
             return "Dit bestand bevat geen GPS-spoor (`GPS.csv`)."
         case .unsupportedFormat(let name):
-            return "\"\(name)\" is geen geldig Slopes- (`.slopes`) of GPX-bestand (`.gpx`)."
+            return "\"\(name)\" is geen geldige FIT-, Slopes- of GPX-opname."
         case .tooFewPoints:
             return "Het bestand bevat te weinig geldige GPS-punten om een skidag te maken."
         }
     }
 }
 
-// MARK: - Hoofdparser voor .slopes, .zip-bundels en .gpx
+// MARK: - Hoofdparser voor .fit, .slopes, .zip-bundels en .gpx
 
 /// Uitgelezen ruwe bestandsdata voor verwerking buiten de hoofdthread (Swift 6 `Sendable`).
 public struct LoadedTrackFile: Sendable {
@@ -100,7 +101,8 @@ public struct LoadedTrackFile: Sendable {
 public enum TrackImportParser {
     /// Bestandstypen die de iOS Bestanden-kiezer toestaat bij het importeren.
     public static var supportedContentTypes: [UTType] {
-        [.slopesArchive, .gpxTrack, .zip, .xml]
+        Array(Set([.slopesArchive, .gpxTrack, .zip, .xml, .fitActivity,
+                   UTType(filenameExtension: "fit") ?? .fitActivity]))
     }
 
     /// Leest geselecteerde URL's (met security-scoped toegang waar nodig) direct uit naar geheugen.
@@ -122,11 +124,17 @@ public enum TrackImportParser {
         }
     }
 
-    /// Parseert ruwe bestandsdata van een `.slopes`-, `.zip`- (met meerdere `.slopes`/`.gpx`-bestanden) of `.gpx`-bestand.
+    /// Parseert ruwe bestandsdata van een `.fit`-, `.slopes`-, `.zip`- (met meerdere `.slopes`/`.gpx`-bestanden) of `.gpx`-bestand.
     public static func parse(data: Data, fileName: String) throws -> [ImportedSkiDay] {
+        try parse(data: data, fileName: fileName, depth: 0)
+    }
+
+    private static func parse(data: Data, fileName: String, depth: Int) throws -> [ImportedSkiDay] {
+        guard depth <= 2 else { throw TrackImportError.corruptArchive }
         let lowerExt = (fileName as NSString).pathExtension.lowercased()
+        if lowerExt == "fit" { return try FITTrack.parse(data) }
         if isZipArchive(data) || lowerExt == "slopes" || lowerExt == "zip" {
-            return try parseZipContainer(data: data, fileName: fileName)
+            return try parseZipContainer(data: data, fileName: fileName, depth: depth)
         }
         if lowerExt == "gpx" || lowerExt == "xml" || looksLikeXML(data) {
             return try parseGPX(data: data, fallbackName: stripExtension(fileName))
@@ -134,28 +142,33 @@ public enum TrackImportParser {
         throw TrackImportError.unsupportedFormat(fileName)
     }
 
-    private static func parseZipContainer(data: Data, fileName: String) throws -> [ImportedSkiDay] {
+    private static func parseZipContainer(data: Data, fileName: String, depth: Int) throws -> [ImportedSkiDay] {
         let reader = try MiniZipReader(data: data)
 
-        // Controleer eerst of dit een map/bundel-ZIP is met meerdere losse .slopes- of .gpx-bestanden erin.
+        // Controleer eerst of dit een map/bundel-ZIP is met meerdere losse spoorbestanden erin.
         let nestedArchives = reader.entries.filter { entry in
             let lower = entry.name.lowercased()
             if lower.hasPrefix("__macosx/") || entry.lastPathComponent.hasPrefix("._") || lower.hasSuffix("/") {
                 return false
             }
-            return lower.hasSuffix(".slopes") || lower.hasSuffix(".gpx")
+            return lower.hasSuffix(".fit") || lower.hasSuffix(".slopes") || lower.hasSuffix(".gpx")
         }
         if !nestedArchives.isEmpty {
             var collected: [ImportedSkiDay] = []
+            var remainingBytes = 64 * 1024 * 1024
+            var firstFailure: Error?
             for entry in nestedArchives {
-                if let nestedData = try? reader.extract(entry),
-                   let days = try? parse(data: nestedData, fileName: entry.lastPathComponent) {
+                guard entry.uncompressedSize <= remainingBytes else { throw TrackImportError.corruptArchive }
+                remainingBytes -= entry.uncompressedSize
+                do {
+                    let nestedData = try reader.extract(entry)
+                    guard nestedData.count == entry.uncompressedSize else { throw TrackImportError.corruptArchive }
+                    let days = try parse(data: nestedData, fileName: entry.lastPathComponent, depth: depth + 1)
                     collected.append(contentsOf: days)
-                }
+                } catch { if firstFailure == nil { firstFailure = error } }
             }
-            if !collected.isEmpty {
-                return collected
-            }
+            if !collected.isEmpty { return collected }
+            if let firstFailure { throw firstFailure }
         }
 
         // Anders: enkel Slopes-archief met Metadata.xml en GPS.csv (of RawGPS.csv).

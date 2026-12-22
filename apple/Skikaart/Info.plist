@@ -22,6 +22,16 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
+			<string>FIT-activiteit</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.garmin.fit</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
 			<string>Slopes-skidag</string>
 			<key>LSHandlerRank</key>
 			<string>Alternate</string>
@@ -60,10 +70,8 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Met "Altijd" neemt de Skikaart je skidag op en deelt hij je plek met je familie, ook als je telefoon in je zak zit.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>De Skikaart toont waar je bent op de kaart en zoekt skigebieden in de buurt.</string>
+	<string>Skikaart toont je plek en neemt je skidag op als je die start, ook bij vergrendeld scherm. Je familie ziet je positie alleen als je die deelt.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>
@@ -79,14 +87,29 @@
 	<array>
 		<string>arm64</string>
 	</array>
-	<key>UIRequiresFullScreen</key>
-	<true/>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.garmin.fit</string>
+			<key>UTTypeDescription</key>
+			<string>FIT-activiteit</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>fit</string>
+				</array>
+			</dict>
+		</dict>
 		<dict>
 			<key>UTTypeConformsTo</key>
 			<array>

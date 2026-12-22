@@ -29,8 +29,7 @@ struct PoiDetailView: View {
         guard let user = model.location.lastCoordinate else { return nil }
         let d = CLLocation(latitude: user.latitude, longitude: user.longitude)
             .distance(from: CLLocation(latitude: poi.lat, longitude: poi.lon))
-        if d >= 1000 { return String(format: "%.1f km", d / 1000.0) }
-        return "\(Int(d.rounded())) m"
+        return PisteFormat.length(d)
     }
 
     var body: some View {

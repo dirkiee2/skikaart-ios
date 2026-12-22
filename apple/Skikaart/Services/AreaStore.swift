@@ -28,50 +28,82 @@ public actor AreaStore {
 
     public func loadIndex() async throws -> LoadedIndex {
         let path = "ski-areas.json"
-        if let cached = await files.readData(path),
-           let parsed = parseIndex(data: cached) {
-            // Achtergrondverversing zonder de start te vertragen.
-            Task { [weak self] in
-                await self?.refreshIndexSilently()
+        if let cached = await files.readData(path), let parsed = parseIndex(data: cached) {
+            let modified = await files.modificationDate(path)
+            if let modified, (0..<21_600).contains(-modified.timeIntervalSinceNow) {
+                return LoadedIndex(areas: parsed.areas, areasJSON: parsed.areasJSON, fromCache: true)
             }
-            return LoadedIndex(areas: parsed.areas, areasJSON: parsed.areasJSON, fromCache: false)
+            Task { [weak self] in await self?.refreshIndexSilently() }
+            return LoadedIndex(areas: parsed.areas, areasJSON: parsed.areasJSON, fromCache: true)
+        }
+        // Ook bij een trage verbinding direct zoeken. De nieuwe index geldt vanaf de volgende start.
+        if let data = bundled("index"), let parsed = parseIndex(data: data) {
+            Task { [weak self] in await self?.refreshIndexSilently() }
+            return LoadedIndex(areas: parsed.areas, areasJSON: parsed.areasJSON, fromCache: true)
         }
         let data = try await fetchData(AppConstants.webBase.appendingPathComponent("data/ski-areas.json"))
+        guard let parsed = parseIndex(data: data) else { throw URLError(.cannotDecodeContentData) }
         try? await files.writeData(data, to: path)
-        guard let parsed = parseIndex(data: data) else {
-            throw URLError(.cannotDecodeContentData)
-        }
         return LoadedIndex(areas: parsed.areas, areasJSON: parsed.areasJSON, fromCache: false)
     }
 
-    public func loadAreaData(areaId: String, preferCache: Bool = false) async throws -> LoadedAreaJSON {
-        let path = "areas/\(areaId).json"
-        if preferCache, let cached = await files.readString(path) {
-            return LoadedAreaJSON(dataJSON: cached, fromCache: true)
-        }
-        let url = AppConstants.webBase.appendingPathComponent("data/areas/\(areaId).json")
-        do {
-            let data = try await fetchData(url)
-            if let text = String(data: data, encoding: .utf8) {
-                try? await files.writeData(data, to: path)
-                return LoadedAreaJSON(dataJSON: text, fromCache: false)
-            }
-        } catch {
-            if let cached = await files.readString(path) {
-                return LoadedAreaJSON(dataJSON: cached, fromCache: true)
-            }
-            throw error
-        }
-        throw URLError(.cannotDecodeContentData)
+    private func bundled(_ id: String) -> Data? {
+        guard let url = Bundle.main.url(forResource: "reserve-\(id)", withExtension: "json") else { return nil }
+        return try? Data(contentsOf: url)
     }
 
-    public func loadAreaShapeJSON(areaId: String) async -> String? {
+    // De webserver kan bij een ontbrekend bestand de HTML-startpagina met status 200 geven.
+    static func validatedArea(_ data: Data?) -> String? {
+        guard let data,
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        var segments = 0
+        for key in ["runs", "lifts", "stations"] {
+            guard let collection = object[key] as? [String: Any],
+                  collection["type"] as? String == "FeatureCollection",
+                  let features = collection["features"] as? [[String: Any]] else { return nil }
+            for feature in features {
+                guard let props = feature["properties"] as? [String: Any], props["id"] is String,
+                      let geometry = feature["geometry"] as? [String: Any],
+                      let coords = geometry["coordinates"] as? [Any], !coords.isEmpty else { return nil }
+            }
+            if key != "stations" { segments += features.count }
+        }
+        guard segments > 0 else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    public func loadAreaData(areaId: String, preferCache: Bool = false, localOnly: Bool = false) async throws -> LoadedAreaJSON {
+        let path = "areas/\(areaId).json"
+        let cached = Self.validatedArea(await files.readData(path))
+        if (preferCache || localOnly), let cached = cached ?? Self.validatedArea(bundled(areaId)) {
+            return LoadedAreaJSON(dataJSON: cached, fromCache: true)
+        }
+        do {
+            guard !localOnly else { throw URLError(.notConnectedToInternet) }
+            let url = AppConstants.webBase.appendingPathComponent("data/areas/\(areaId).json")
+            let data = try await fetchData(url)
+            guard let text = Self.validatedArea(data) else { throw URLError(.cannotDecodeContentData) }
+            try await files.writeData(data, to: path)
+            return LoadedAreaJSON(dataJSON: text, fromCache: false)
+        } catch {
+            guard let text = cached ?? Self.validatedArea(bundled(areaId)) else { throw error }
+            return LoadedAreaJSON(dataJSON: text, fromCache: true)
+        }
+    }
+
+    /// Gebiedsgegevens ouder dan zes uur mogen worden ververst, net als de gebiedenlijst.
+    func isStale(areaId: String) async -> Bool {
+        guard let modified = await files.modificationDate("areas/\(areaId).json") else { return true }
+        return !(0..<21_600).contains(-modified.timeIntervalSinceNow)
+    }
+
+    public func loadAreaShapeJSON(areaId: String, localOnly: Bool = false) async -> String? {
         if let cachedShapes {
             return cachedShapes[areaId]
         }
         let path = "ski-area-shapes.json"
         var rawData = await files.readData(path)
-        if rawData == nil {
+        if rawData == nil && !localOnly {
             if let fetched = try? await fetchData(AppConstants.webBase.appendingPathComponent("data/ski-area-shapes.json")) {
                 try? await files.writeData(fetched, to: path)
                 rawData = fetched
@@ -109,7 +141,7 @@ public actor AreaStore {
     }
 
     private func parseIndex(data: Data) -> (areas: [SkiArea], areasJSON: String)? {
-        guard let envelope = try? JSONDecoder().decode(SkiAreaIndexEnvelope.self, from: data),
+        guard let envelope = try? JSONDecoder().decode(SkiAreaIndexEnvelope.self, from: data), !envelope.areas.isEmpty,
               let encodedAreas = try? JSONEncoder().encode(envelope.areas),
               let areasJSON = String(data: encodedAreas, encoding: .utf8) else {
             return nil

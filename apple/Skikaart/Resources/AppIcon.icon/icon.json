@@ -1,0 +1,233 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:0.11765,0.50980,1.00000,1.00000",
+          "srgb:0.03922,0.21176,0.58824,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1
+          }
+        }
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": "system-dark"
+    }
+  ],
+  "groups": [
+    {
+      "blend-mode": "normal",
+      "blur": 0.18,
+      "blur-material": 0.18,
+      "hidden": false,
+      "layers": [
+        {
+          "blend-mode": "normal",
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,0.31765,0.27843,1.00000",
+                  "srgb:0.83137,0.07843,0.18039,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,0.34510,0.30588,1.00000",
+                  "srgb:0.85882,0.12549,0.21961,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1
+                  }
+                }
+              }
+            }
+          ],
+          "glass": true,
+          "hidden": false,
+          "image-name": "03-piste-ribbon.svg",
+          "name": "Piste Ribbon",
+          "opacity": 1
+        }
+      ],
+      "lighting": "individual",
+      "name": "Piste Ribbon",
+      "opacity": 1,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.72
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.34
+      }
+    },
+    {
+      "blend-mode": "normal",
+      "blur": 0.34,
+      "blur-material": 0.34,
+      "hidden": false,
+      "layers": [
+        {
+          "blend-mode": "normal",
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,1.00000,1.00000,1.00000",
+                  "srgb:0.86275,0.92157,1.00000,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.13725,0.47843,0.96078,1.00000",
+                  "srgb:0.06667,0.29020,0.74118,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1
+                  }
+                }
+              }
+            }
+          ],
+          "glass": true,
+          "hidden": false,
+          "image-name": "02-main-peak.svg",
+          "name": "Main Alpine Peak",
+          "opacity": 1
+        }
+      ],
+      "lighting": "individual",
+      "name": "Main Alpine Peak",
+      "opacity": 1,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.6
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.34
+      }
+    },
+    {
+      "blend-mode": "normal",
+      "blur": 0.3,
+      "blur-material": 0.3,
+      "hidden": false,
+      "layers": [
+        {
+          "blend-mode": "normal",
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.82353,0.91765,1.00000,1.00000",
+                  "srgb:0.50980,0.74902,1.00000,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.74902,0.86667,0.98824,1.00000",
+                  "srgb:0.47843,0.66667,0.89020,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1
+                  }
+                }
+              }
+            }
+          ],
+          "glass": true,
+          "hidden": false,
+          "image-name": "01-back-peak.svg",
+          "name": "Back Glacier Peak",
+          "opacity": 1
+        }
+      ],
+      "lighting": "individual",
+      "name": "Back Glacier Peak",
+      "opacity": 1,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.48
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.46
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": "shared",
+    "squares": "shared"
+  }
+}

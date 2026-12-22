@@ -77,7 +77,7 @@ struct LiftDetailView: View {
             if let ep = bottomEndpoint {
                 PlaceActionsSection(model: model, name: "Dalstation \(titleText)", kind: "lift", lon: ep.lon, lat: ep.lat)
             } else if lift.midpoint.count >= 2 {
-                PlaceActionsSection(model: model, name: "Dalstation \(titleText)", kind: "lift", lon: lift.midpoint[0], lat: lift.midpoint[1])
+                PlaceActionsSection(model: model, name: titleText, kind: "lift", lon: lift.midpoint[0], lat: lift.midpoint[1], canReturn: false)
             }
 
             Section {
@@ -179,7 +179,6 @@ struct LiftDetailView: View {
     }
 
     private func formatDist(_ m: Double) -> String {
-        if m >= 1000 { return String(format: "%.1f km", m / 1000.0) }
-        return "\(Int(m.rounded())) m"
+        PisteFormat.length(m)
     }
 }

@@ -36,7 +36,6 @@ import {
   summarizeRoute,
   type EndHeights,
   type Endpoint,
-  type Graph,
   type MaxDifficulty,
   type RouteError,
   type RouteLeg,
@@ -86,7 +85,7 @@ export interface LiftSummary {
 
 export interface RoutePlanOutcome {
   ok: boolean;
-  error?: RouteError;
+  error?: RouteError | "missing-elevation" | "difficulty";
   result?: RouteResult;
   legs?: RouteLeg[];
 }
@@ -98,12 +97,12 @@ let searchableAreas: SearchableArea[] = [];
 
 let currentAreaId: string | null = null;
 let currentData: AreaData | null = null;
+let primaryData: AreaData | null = null;
 let currentRc: RunConvention = "e";
 let currentGroups = new Map<string, RunGroup>();
 let currentRuns: RunGroup[] = [];
 let currentLifts: LiftFeature[] = [];
 let currentEndHeights: EndHeights | null = null;
-let currentGraphs = new Map<MaxDifficulty, Graph>();
 let currentLandmarks: Landmark[] | null = null;
 
 function toRunSummary(g: RunGroup, rc: RunConvention): RunSummary {
@@ -136,13 +135,13 @@ function toLiftSummary(f: LiftFeature): LiftSummary {
 function setLoadedArea(areaId: string, data: AreaData, shape: AreaShape | null, rc: RunConvention, listData: AreaData = data) {
   currentAreaId = areaId;
   currentData = data;
+  primaryData = listData;
   currentRc = rc;
   currentGroups = groupRuns(listData);
   const inArea: AreaTest = shape ? (p: Position) => pointInShape(shape, p[0], p[1]) : null;
   currentRuns = listedRuns(currentGroups, inArea);
   currentLifts = listedLifts(listData, inArea);
   currentEndHeights = null;
-  currentGraphs = new Map();
   currentLandmarks = null;
   return {
     areaId,
@@ -716,6 +715,7 @@ function computeAreaPoiTiles(
   centerLat: number,
   zoom: number,
   maxTiles: number,
+  areaData: AreaData | null,
 ): { tiles: [number, number, number][]; truncated: boolean } {
   const seen = new Map<string, [number, number, number]>();
   const addTile = (x: number, y: number) => {
@@ -723,7 +723,7 @@ function computeAreaPoiTiles(
     if (!seen.has(k)) seen.set(k, [zoom, x, y]);
   };
 
-  if (currentData && bbox.length === 4) {
+  if (areaData && bbox.length === 4) {
     const padOuter = 0.005;
     const minLon = bbox[0] - padOuter;
     const minLat = bbox[1] - padOuter;
@@ -745,14 +745,14 @@ function computeAreaPoiTiles(
       }
     };
 
-    for (const f of currentData.runs.features) {
+    for (const f of areaData.runs.features) {
       const coords = f.geometry.type === "Polygon" ? f.geometry.coordinates[0] : f.geometry.coordinates;
       for (const [lon, lat] of coords) touch(lon, lat);
     }
-    for (const f of currentData.lifts.features) {
+    for (const f of areaData.lifts.features) {
       for (const [lon, lat] of f.geometry.coordinates) touch(lon, lat);
     }
-    for (const f of currentData.stations.features) {
+    for (const f of areaData.stations.features) {
       const [lon, lat] = f.geometry.coordinates;
       touch(lon, lat);
     }
@@ -1255,16 +1255,38 @@ const asyncMethods: Record<string, (args: unknown[], elev: SyncElevation) => Pro
   async planRoute(args, elev): Promise<RoutePlanOutcome> {
     const [from, to, max = "all"] = args as [Endpoint, Endpoint, MaxDifficulty?];
     if (!currentData) return { ok: false, error: "no-route" };
-    if (!currentEndHeights) {
-      currentEndHeights = await sampleEndHeights(currentData, async (lon, lat) => elev(lon, lat));
-    }
-    let graph = currentGraphs.get(max);
-    if (!graph) {
-      graph = buildGraph(currentData, currentEndHeights, max);
-      currentGraphs.set(max, graph);
-    }
+    // Filter vóór het koppelen van knooppunten, ook voor gedeelde routes en Vraag de berg.
+    // Hoogtes kunnen intussen zijn aangevuld. Hergebruik geen graaf met ontbrekende tegels.
+    let missing = false;
+    const heights = new Map<Position[], { start: number; end: number }>();
+    const measured = (coords: Position[]) => {
+      if (coords.length < 2) return false;
+      const a = coords[0], b = coords[coords.length - 1];
+      const start = elev(a[0], a[1]), end = elev(b[0], b[1]);
+      // DEMStore geeft momenteel 0 terug als een tegel ontbreekt.
+      if (![start, end].every(h => Number.isFinite(h) && h !== 0)) {
+        missing = true;
+        return false;
+      }
+      heights.set(coords, { start, end });
+      return true;
+    };
+    const runs = currentData.runs.features.filter(({ properties: p, geometry: g }) => {
+      if (p.outside || g.type !== "LineString" || !["downhill", "connection"].includes(p.pisteType)) return false;
+      if (["freeride", "extreme"].includes(p.difficulty)) return false;
+      if (max === "easy-strict" && !["novice", "easy"].includes(p.difficulty)) return false;
+      if (max === "intermediate" && !["novice", "easy", "intermediate"].includes(p.difficulty)) return false;
+      return measured(g.coordinates);
+    });
+    const lifts = currentData.lifts.features.filter(f => !f.properties.outside && measured(f.geometry.coordinates));
+    const data = { ...currentData, runs: { ...currentData.runs, features: runs }, lifts: { ...currentData.lifts, features: lifts } };
+    const graph = buildGraph(data, coords => heights.get(coords)!, max);
     const found = findRoute(graph, from, to);
-    if (typeof found === "string") return { ok: false, error: found };
+    if (typeof found === "string") {
+      if (missing) return { ok: false, error: "missing-elevation" };
+      if (max === "easy-strict" || max === "intermediate") return { ok: false, error: "difficulty" };
+      return { ok: false, error: found };
+    }
     return { ok: true, result: found, legs: summarizeRoute(found.steps) };
   },
 
@@ -1333,6 +1355,17 @@ export const SkiCore = {
     const shape = primaryShapeJson ? (JSON.parse(primaryShapeJson) as AreaShape) : null;
     const summary = setLoadedArea(primaryAreaId, merged, shape, rc, primary);
     return JSON.stringify({ summary, data: merged });
+  },
+
+  // De lijst bevat alleen benoemde pistes. De kaart toont ook stukken zonder naam of nummer.
+  colorBounds(areaId: string, color: string): string {
+    if (areaId !== currentAreaId || !primaryData) return "null";
+    const lines: Position[][] = [];
+    for (const { properties, geometry } of primaryData.runs.features) {
+      if (properties.outside || difficultyHex(properties.difficulty, currentRc) !== color) continue;
+      lines.push(geometry.type === "Polygon" ? geometry.coordinates[0] : geometry.coordinates);
+    }
+    return JSON.stringify(boundsOf(lines));
   },
 
   listedRuns(): string {
@@ -1415,9 +1448,11 @@ export const SkiCore = {
     return POI_KINDS[kind as keyof typeof POI_KINDS]?.label ?? EXTRA_KIND_LABELS[kind] ?? "Plek";
   },
 
-  areaPoiTiles(bboxJson: string, centerLon: number, centerLat: number, zoom = 14, maxTiles = 160): string {
+  areaPoiTiles(bboxJson: string, centerLon: number, centerLat: number, zoom = 14, maxTiles = 160, areaJSON = ""): string {
     const bbox = JSON.parse(bboxJson) as [number, number, number, number];
-    return JSON.stringify(computeAreaPoiTiles(bbox, centerLon, centerLat, zoom, maxTiles));
+    // Vanuit Bewaard kan de kaart van een ander gebied openstaan.
+    const data = areaJSON ? JSON.parse(areaJSON) as AreaData : primaryData;
+    return JSON.stringify(computeAreaPoiTiles(bbox, centerLon, centerLat, zoom, maxTiles, data));
   },
 
   // Kaartstijl & GeoJSON-bronnen voor MapLibre Native
@@ -1436,7 +1471,6 @@ export const SkiCore = {
     currentRuns = [];
     currentLifts = [];
     currentEndHeights = null;
-    currentGraphs = new Map();
     currentLandmarks = null;
   },
 

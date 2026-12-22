@@ -1202,7 +1202,7 @@ public enum MountainLocalPlanner {
                     .summary(
                         id: "summary",
                         headline: "Nog geen skidagen opgeslagen",
-                        detail: "Start een skidag-opname of importeer een .slopes- of .gpx-bestand in het tabblad Skidag.",
+                        detail: "Start een skidag-opname of importeer een FIT-, Slopes- of GPX-bestand in het tabblad Skidag.",
                         originNotice: nil
                     ),
                 ],
@@ -1260,8 +1260,8 @@ public enum MountainLocalPlanner {
 
             let headline = "\(titleDate)\(place.isEmpty ? "" : " (\(place))") vs. je gemiddelde"
             let detail = String(
-                format: "%@%.1f km afstand · %@%d m hoogteverschil t.o.v. gemiddeld (%d skidagen).",
-                kmSign, kmDiff, vertSign, vertDiff, allDays.count
+                format: "%@%@ km afstand · %@%d m hoogteverschil t.o.v. gemiddeld (%d skidagen).",
+                kmSign, DutchDistance.number(kmDiff, decimals: 1), vertSign, vertDiff, allDays.count
             )
             blocks.append(.summary(id: "summary", headline: headline, detail: detail, originNotice: nil))
 
@@ -1271,7 +1271,7 @@ public enum MountainLocalPlanner {
                     date: focusDay.date,
                     title: place.isEmpty ? titleDate : "\(titleDate) · \(place)",
                     subtitle: formatDayMetrics(focusDay),
-                    badge: String(format: "%@%.1f km", kmSign, kmDiff),
+                    badge: "\(kmSign)\(DutchDistance.number(kmDiff, decimals: 1)) km",
                     summary: focusDay
                 )
             )
@@ -1318,7 +1318,7 @@ public enum MountainLocalPlanner {
                 .summary(
                     id: "summary",
                     headline: "\(filteredDays.count) skidagen over \(seasons.count) \(seasons.count == 1 ? "seizoen" : "seizoenen")",
-                    detail: String(format: "Totaal %.1f km geskied en %d hoogtemeters.", totalKm, totalVert),
+                    detail: "Totaal \(DutchDistance.number(totalKm, decimals: 1)) km geskied en \(DutchDistance.number(Double(totalVert), decimals: 0)) hoogtemeters.",
                     originNotice: nil
                 )
             )
@@ -1734,7 +1734,7 @@ public enum MountainLocalPlanner {
 
     public static func formatShortDistance(_ meters: Double) -> String {
         if meters >= 1000 {
-            return String(format: "%.1f km", meters / 1000.0)
+            return DutchDistance.text(meters)
         }
         return "\(max(10, Int((meters / 10.0).rounded()) * 10)) m"
     }

@@ -2,7 +2,7 @@
 # Installeert de native SwiftUI-app in een iPhone-simulator en maakt licht- & donkermodus schermafdrukken
 # van alle kern-schermen (start met tabbalk, gebied + weer, piste + profiel, route, familie, skidag, lagen, bewaard, zoeken, donker).
 # Gebruik: scripts/simulator-native-screens.sh <pad/naar/Skikaart.app> <uitvoermap>
-# Optioneel: SIM_DEVICE_NAME="iPhone 17 Pro Max" kiest exact dat toestel (stopt als het ontbreekt);
+# Optioneel: SIM_DEVICE_NAME="iPhone 18 Pro Max" kiest exact dat toestel (stopt als het ontbreekt);
 #            EXPECT_SIZE=1320x2868 controleert elke afdruk op die maat en verwijdert het alfakanaal (App Store).
 set -euo pipefail
 APP="$1"
@@ -11,7 +11,7 @@ mkdir -p "$OUT"
 BUNDLE=nl.skikaart.app
 
 DEVICE_INFO=$(xcrun simctl list devices available -j | SIM_DEVICE_NAME="${SIM_DEVICE_NAME:-}" python3 -c '
-import json, os, sys
+import json, os, re, sys
 devs = [(rt, d) for rt, ds in json.load(sys.stdin)["devices"].items() if "iOS" in rt for d in ds]
 want = os.environ.get("SIM_DEVICE_NAME", "")
 if want:
@@ -19,7 +19,8 @@ if want:
     if not pick:
         sys.exit("Simulator \"%s\" niet gevonden. Beschikbaar: %s" % (want, ", ".join(sorted({d["name"] for _, d in devs}))))
 else:
-    pick = [(rt, d) for rt, d in devs if d["name"].startswith("iPhone") and "Plus" not in d["name"] and "Max" not in d["name"] and "SE" not in d["name"]]
+    # Een gewone iPhone met nummer, geen opvouwbaar, mini- of extra groot model.
+    pick = [(rt, d) for rt, d in devs if re.fullmatch(r"iPhone \d+( Pro)?", d["name"])]
 rt, d = (pick or devs)[-1]
 print(d["udid"] + "|" + d["name"] + "|" + rt)
 ')
@@ -46,7 +47,9 @@ shot() {
   local name="$1" mode="$2" start="${3:-}" wait="${4:-15}"
   xcrun simctl ui "$DEVICE" appearance "$mode" || true
   xcrun simctl terminate "$DEVICE" "$BUNDLE" 2>/dev/null || true
-  if [ -n "$start" ]; then
+  if [ "${ZILLERTAL:-}" = true ]; then
+    xcrun simctl launch "$DEVICE" "$BUNDLE" -AppleLocale nl_NL -AppleLanguages '(nl)' -skikaartStart "$start"
+  elif [ -n "$start" ]; then
     xcrun simctl launch "$DEVICE" "$BUNDLE" -skikaartStart "$start"
   else
     xcrun simctl launch "$DEVICE" "$BUNDLE" -skikaartStart ""
@@ -58,6 +61,26 @@ shot() {
   fi
   echo "Schermafdruk: $name ($mode)"
 }
+
+# Losse App Store-reeks. Gebruik voor alle afdrukken dezelfde skiregio en een gesimuleerde positie.
+if [ "${ZILLERTAL:-}" = true ]; then
+  AREA="gebied/bbbfaa27816f"
+  xcrun simctl location "$DEVICE" set 47.2281,12.1443
+  shot 00-start light "" 12
+  shot 01-gebied light "$AREA" 22
+  shot 02-pistekiezer light "$AREA/pistekiezer/85" 22
+  shot 03-piste light "$AREA/piste/85" 24
+  shot 04-route light "$AREA/route/52-85" 30
+  shot 05-kaart light "kaart/47.237,12.124,13.7" 24
+  shot 06-weer light "$AREA/weer" 20
+  shot 07-donker dark "kaart/47.24,12.12,13.6" 26
+  shot 08-3d light "kaart/47.24,12.12,13.6/3d" 42
+  shot 09-familie light "familie" 12
+  xcrun simctl location "$DEVICE" start --speed=8 --interval=2 47.22713,12.14392 47.22727,12.14396 47.22907,12.1448 47.2303,12.1452
+  shot 10-skidag light "skidag/start" 23
+  xcrun simctl location "$DEVICE" clear || true
+  exit 0
+fi
 
 shot 1-native-start-tabs light "" 15
 shot 2-native-ischgl light "gebied/7c2f2690d339" 18

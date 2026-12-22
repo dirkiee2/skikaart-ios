@@ -148,7 +148,7 @@ struct NewFeaturesTests {
         let data = try JSONEncoder().encode(snap)
         let decoded = try JSONDecoder().decode(SharedSkiDaySnapshot.self, from: data)
         #expect(decoded == snap)
-        #expect(decoded.formattedDistance == "14.4 km")
+        #expect(decoded.formattedDistance == "14,4 km")
 
         // Vlakke opname (0 skiMeters) valt netjes terug op totalMeters
         let flat = SharedSkiDaySnapshot(
@@ -164,7 +164,7 @@ struct NewFeaturesTests {
             durationSeconds: 720
         )
         #expect(flat.displayMeters == 4_820)
-        #expect(flat.formattedDistance == "4.8 km")
+        #expect(flat.formattedDistance == "4,8 km")
 
         // Live Activity ContentState ondersteunt isRecording=false zonder fouten
         let stoppedState = SkiDayActivityAttributes.ContentState(

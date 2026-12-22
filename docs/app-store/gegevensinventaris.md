@@ -1,51 +1,61 @@
-# Gegevensinventaris Skikaart (Task 0)
+# Gegevensinventaris Skikaart 2.22.2
 
-Stand: 2026-12-08. Bronnen: deze repo (`apple/`) en de web-app-repo `dirkiee2/Ski-app` op commit `10723fc`
-(`worker/groupLogic.ts`, `worker/index.ts`, `wrangler.jsonc`). Dit overzicht is de basis voor het privacymanifest (Task 1),
-het privacybeleid (Task 2) en de App Store-privacylabels (Task 5). Alles is uit de broncode afgeleid; wat alleen
-in de live omgeving te zien is, staat onder *Nog te bevestigen*.
+Bijgewerkt op 22 december 2026 voor iOS 2.22.2 en watchOS 26 en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/b3993bb/worker).
+De controles hieronder gaan over het gedrag in de broncode, de automatische tests en de privacymanifesten van de ondertekende distributiebuild.
 
 ## 1. Familiegroep (server: Cloudflare Worker + Durable Object per groep)
 
-Elke groep is een eigen Durable Object op `ski-app.skikaart.workers.dev`. Alleen wie de groepscode heeft, kan meedoen.
+Elke groep is een eigen Durable Object op `ski-app.skikaart.workers.dev`. Om mee te doen is de actuele uitnodigingscode nodig. Bij verwijdering van een lid vernieuwt de server de code. De beheerder kan dit ook handmatig doen.
 Alleen leden met een geldig `lid-id.token` kunnen de groep lezen of schrijven. De server bewaart alleen een SHA-256-hash van het token.
 
 | Gegeven | Bron in de app | Opgeslagen als | Zichtbaar voor | Bewaartermijn nu | Wist *Groep verlaten* het? | Apple-categorie |
 |---|---|---|---|---|---|---|
 | Naam (≤ 30 tekens) | `createGroup` / `joinGroup` | `members[].name` | alle leden | tot vertrek, of 30 dagen zonder activiteit | **ja** | Contactgegevens › *Naam* |
-| Groepsnaam "Skivakantie van <naam>" | `FamilyModel.createGroup` | `group.name` | alle leden | tot de groep verdwijnt | **nee**, blijft staan zolang er leden zijn | *Naam* (zit in de groepsnaam) |
-| Lid-ID en tokenhash | server bij meedoen | `members[].id`, `tokenHash` | id: alle leden (in `state`) | tot vertrek | **ja** | Identificatoren › *Gebruikers-ID* |
+| Groepsnaam "Skivakantie van <naam>" | `FamilyModel.createGroup` | `group.name` | alle leden | tot de maker vertrekt of de groep verdwijnt | **ja**, bij de standaardnaam verdwijnt het naamdeel | *Naam* (zit in de groepsnaam) |
+| Lid-ID en tokenhash | server bij meedoen | `members[].id`, `tokenHash` | id: alle leden (in `state`) | tot vertrek in het ledenoverzicht | **ja**, met de hieronder beschreven uitzondering | Identificatoren › *Gebruikers-ID* |
+| Blokkades | Keuze van het lid | blocked als lijst van lid-ID’s | Alleen eigen blokkades, wederzijdse afscherming op de server | Tot deblokkeren of vertrek van een van beide leden | Ja | Gebruikers-ID, app-functionaliteit |
+| Uitnodigingscode | groep aanmaken of code vernieuwen | groepscode met na vernieuwing een extra willekeurig deel | groepsleden en hun genodigden | tot vernieuwing of opheffing | bij verwijdering vernieuwd, bij vrijwillig vertrek ongewijzigd | groepsgegeven |
+| Vertrekbevestiging | server na vertrek of verwijdering | `left[]` met lid-ID, tokenhash en tijd, zonder naam | server | maximaal 100 vermeldingen, na 30 dagen bij de volgende opruimronde gewist of bij het opheffen van de groep | blijft tijdelijk voor herhaalde wisverzoeken | Identificatoren › *Gebruikers-ID* |
 | Livepositie (lon/lat afgerond op 1e-5, nauwkeurigheid, tijd) | `sendPosition` tijdens skidag-opname, alleen als *Locatie delen* aan staat | `members[].pos` | alle leden | na 12 uur niet meer getoond; de opruimtimer (elke 6 uur) wist hem binnen ± 18 uur | **ja** | Locatie › *Precieze locatie* |
-| Ontmoetingspunt (plaatsnaam, coördinaten, tijd, gebied, `by`) | `setMeet` | `meet` | alle leden | tot een lid het wist of vervangt, of de groep verdwijnt | **nee** | *Precieze locatie* + Gebruikersinhoud › *Overige gebruikersinhoud* |
-| Gedeelde locatie met tekst (≤ 160 tekens) | `shareLocation` | `members[].pos` + gebeurtenis `"<naam>: <tekst>"` met coördinaten in `hash` | alle leden, ook als melding | positie: zie livepositie; gebeurtenis: laatste 30 gebeurtenissen | positie **ja**, gebeurtenis **nee** | *Precieze locatie* + *Overige gebruikersinhoud* |
-| Planningsitems (label ≤ 60, soort, coördinaten, gebied, `by`) | `addPlan` | `plan[]` | alle leden | tot een lid het verwijdert, of de groep verdwijnt | **nee** | *Overige gebruikersinhoud* (+ locatie van een plek, niet van de gebruiker) |
-| Gebeurtenissen ("<naam> doet mee", "<naam>: verzamelen om …", "<naam> zette … op de planning") | server bij meedoen/ontmoeten/delen/plannen | `events[]` (max 30) | via `/notifications` aan de andere leden | rollend: oudste valt weg na 30 nieuwere | **nee** | *Naam* / *Overige gebruikersinhoud* |
+| Ontmoetingspunt (plaatsnaam, coördinaten, tijd, gebied, `by`) | `setMeet` | `meet` | alle leden | tot een lid het wist of vervangt, of de groep verdwijnt | **ja** | *Precieze locatie* + Gebruikersinhoud › *Overige gebruikersinhoud* |
+| Gedeelde locatie met tekst (≤ 160 tekens) | `shareLocation` | `members[].pos` + gebeurtenis `"<naam>: <tekst>"` met coördinaten in `hash` | alle leden, ook als melding | 12 uur opvraagbaar, daarna bij de volgende opruimronde gewist | **ja** | *Precieze locatie* + *Overige gebruikersinhoud* |
+| Snelbericht | PUT quick | laatste keuze en tijd per lid | alle leden | 30 minuten zichtbaar, gewist bij eerstvolgende opruimronde of eerder bij intrekken | **ja** | Overige gebruikersinhoud |
+| Toezegging | PUT respond | lid-ID bij de afspraak | alle leden | tot intrekking, wijziging of wissen van de afspraak | **ja** | Overige gebruikersinhoud |
+| Planningsitems (label ≤ 60, soort, coördinaten, gebied, `by`) | `addPlan` | `plan[]` | alle leden | tot een lid het verwijdert, of de groep verdwijnt | **ja** | *Overige gebruikersinhoud* (+ locatie van een plek, niet van de gebruiker) |
+| Gebeurtenissen ("<naam> doet mee", "<naam>: verzamelen om …", "<naam> zette … op de planning") | server bij meedoen/ontmoeten/delen/plannen | `events[]` (max 30) | via `/notifications` aan de andere leden | laatste 30 gebeurtenissen, met kortere termijnen voor locatiemeldingen en vervangen afspraken | **ja** | *Naam* / *Overige gebruikersinhoud* |
 | Web-push-abonnement | alleen de web-app (`/push`); de iPhone-app gebruikt het niet | `members[].push` | niemand | tot vertrek | ja | n.v.t. voor de iOS-app |
 | Hele groep | – | alle sleutels | – | 30 dagen zonder activiteit (`GROUP_TTL_MS`), of als het laatste lid vertrekt: `deleteAll()` | ja, bij het laatste lid | – |
 | Serverlogs | `console.error` / `console.warn` bij fouten | Cloudflare Workers-logs | eigenaar | **nog te bevestigen** (Cloudflare-instelling) | – | – |
 
-**Afwijkingen die vóór de release opgelost moeten worden (input voor Task 3, stap 1):**
-1. *Groep verlaten* (`Group.leave`) verwijdert alleen het ledenrecord. Het ontmoetingspunt en de planningsitems van het lid
-   blijven staan, net als de gebeurtenissen met zijn naam, tekst en coördinaten. Ook een groepsnaam met zijn naam blijft staan. Andere leden zien die gegevens nog.
-   Apple eist dat het wissen van een (gast)account ook de bijbehorende gegevens wist.
-2. Een tweede `leave` met hetzelfde token geeft `401 "Niet (meer) lid van deze groep"`. Dat is niet te onderscheiden van een
-   ongeldig token. Er is dus geen herkenbare bevestiging dat het lid al gewist is.
-3. De tekst in `FamilyView` ("je laatste positie (hooguit 12 uur)") klopt voor wat leden zien, maar de opslag duurt tot ± 18 uur.
-   Ook bewaart de groep meer dan "je naam, je laatste positie en wat jullie delen": de gebeurtenissen met je naam blijven na vertrek staan.
+### Controle van de familiefunctie
 
-**Locatiedeling staat nu standaard aan** (`FamilyModel.shareLocation = true`). Zodra je in een groep zit en een skidag opneemt,
-gaat je positie zonder aparte keuze naar de server. Task 3 maakt dit opt-in.
+- Live delen staat voor nieuwe leden uit. De app onthoudt de keuze per lid. *Waar ben ik?* toont de positie op het toestel. Alleen de aparte deelactie stuurt deze naar de groep.
+- Na twaalf uur levert de server geen positie of bijbehorende locatiemelding meer. De opruimtaak draait elke zes uur. Een al afgeleverde melding kan op een toestel blijven staan.
+- Bij vertrek verdwijnen naam, positie en eigen bijdragen. Een herhaald geldig verzoek krijgt een herkenbare bevestiging. De laatste vertrekker heft de groep op.
+- De tests in `worker/groupLogic.test.ts` gebruiken een gesimuleerde klok en fictieve groepen. Ze controleren vertrek, herhaalde verzoeken, het vervallen van posities en meldingen, vervangen afspraken en nieuwe meldingen na vertrek van een lid. Ze testen ook beheer, uitnodigingen, toezeggingen en het vervallen van snelberichten.
 
-## 2. Op de iPhone (wordt niet verstuurd)
+## 2. Op de iPhone
+
+Het laatste blok met GPS-punten staat tijdelijk in een lokaal bestand met de extensie `.pending`. Bij afronden en na een herstart voegt de app dit samen met het dagbestand. Bij verwijderen van de dag wist de app beide bestanden. De app hervat een opname na een herstart alleen op uitdrukkelijk verzoek.
 
 | Gegeven | Opslag | Verzonden? |
 |---|---|---|
-| Skidagen en GPS-sporen, geïmporteerde `.gpx`/`.slopes` | `Documents/skikaart/` (`FileStore`) | nee, alleen als de gebruiker zelf iets deelt via het deelmenu (`ShareLink`: tekst met link naar een plek of route, geen spoor) |
+| Skidagen en GPS-sporen, geïmporteerde `.fit`/`.gpx`/`.slopes` | `Documents/skikaart/` (`FileStore`) | nee, alleen als de gebruiker zelf iets deelt via het deelmenu (`ShareLink`: afbeelding met datum en dagcijfers of een link naar een plek of route, zonder GPS-spoor) |
 | Favorieten, recent, laaginstellingen, weergave | `UserDefaults.standard` | nee |
+| Terugpunt per skigebied | Lokale voorkeuren, naam en coördinaten | Alleen bij zelf gekozen delen van een route of plek |
+| GPS-meting voor SOS | Werkgeheugen van de iPhone, maximaal 30 seconden zichtbaar | Alleen via het gekozen deelmenu. De app belt niet automatisch. |
 | Snapshot van de lopende skidag voor widget/Live Activity | `UserDefaults(suiteName: "group.nl.skikaart.app")` | nee |
 | Familiecredentials, laatste groepsstatus, deelvoorkeur | `family.json`, `family-state.json`, `family-prefs.json` | nee (alleen het token gaat als header naar de eigen server) |
 | Offline kaartgebieden | MapLibre-offlinedatabase | nee |
 | *Vraag de berg* | Apple Foundation Models op het toestel | nee |
+
+De geschatte aankomsttijd, afstanden en controle op nabijheid worden op de iPhone berekend. De melding binnen 200 m vereist toestemming per afspraak en toestemming voor iOS-meldingen. Tijdens een achtergrondopname vraagt de app hiervoor hoogstens eenmaal per minuut extra de groepsstatus op. Een melding met naam kan in het Berichtencentrum blijven staan.
+
+## Apple Watch en FIT
+
+De Watch ontvangt via WatchConnectivity de opnamestatus, deelvoorkeur en dagcijfers van de iPhone. Het laatste overzicht kan ook zonder verbinding op het horloge staan, met het tijdstip van de update. De afspraak van vandaag (ID, naam, tijd en toezegging) gaat alleen mee bij een rechtstreeks antwoord. Directe antwoorden kunnen ook namen van groepsleden, meetmomenten, afstanden, windrichtingen en een tijdelijke groepsidentificatie bevatten. Die informatie staat alleen in het werkgeheugen van de Watch-app. De Watch stuurt de keuze voor deelname of een snelbericht terug via de iPhone. Geen coördinaten of toegangstokens in de berichten. Geen HealthKit.
+
+De lokale FIT-lezer verwerkt onder meer tijdstempels en de tijdzone van de activiteit voor de datum. De opgeslagen punten bevatten tijd, positie, hoogte, snelheid en nauwkeurigheid. De app koppelt niet met Garmin Connect en vraagt geen Garmin-inloggegevens.
 
 ## 3. Diensten van derden
 
@@ -54,23 +64,28 @@ gaat je positie zonder aparte keuze naar de server. Task 3 maakt dit opt-in.
 | OpenFreeMap (`tiles.openfreemap.org`) | kaarttegels en plaatsnamen | IP-adres, bekeken kaartgebied | nee |
 | AWS S3 `elevation-tiles-prod` | hoogtetegels | IP-adres, bekeken gebied | nee |
 | Open-Meteo (`api.open-meteo.com`) | weer voor het skigebied | IP-adres, coördinaten van het **skigebied** (`WeatherStore`, `area.p`) | nee |
-| unpkg / jsDelivr | `maplibre-gl@5` voor de 3D-weergave (WKWebView) | IP-adres | nee |
-| MapLibre Native 7.1.0 (SDK) | – | geen telemetrie | nee; SDK-manifest controleren in Task 1 stap 2 |
+| unpkg / jsDelivr | `maplibre-gl@5` voor de webweergave en oudere versies. De 3D-gebiedskaart gebruikt vanaf 2.22 lokaal gebundelde software | IP-adres | nee |
+| MapLibre Native 7.1.0 (SDK) | – | geen telemetrie | nee volgens de SDK-documentatie |
 
 Geen analytics, geen advertenties, geen tracking-SDK's, geen inlog.
 
 ## 4. Gevolgen voor Apple
 
 - **Privacymanifest (app):** geen tracking, `NSPrivacyTrackingDomains` leeg. `UserDefaults` met redenen `CA92.1` en `1C8F.1`.
-  Verzamelde typen: `PreciseLocation`, `Name`, `UserID` en `OtherUserContent`. Alle typen zijn gekoppeld aan de gebruiker,
+  Verzamelde typen: `PreciseLocation`, `Name`, `UserID`, `OtherUserContent`, `EmailsOrTextMessages`, `EmailAddress`, `CustomerSupport` en `OtherDiagnosticData`. Alle typen zijn gekoppeld aan de gebruiker,
   worden niet voor tracking gebruikt en hebben als doel `AppFunctionality`.
 - **Privacymanifest (widget):** geen tracking, geen verzamelde gegevens. `UserDefaults` met reden `1C8F.1`.
 - **Privacylabels in App Store Connect:** *Precieze locatie*, *Naam*, *Gebruikers-ID* en *Overige gebruikersinhoud*.
-  Alle vier zijn gekoppeld aan de gebruiker, worden niet gebruikt om te volgen en dienen voor app-functionaliteit.
-  De derden in §3 bewaren voor zover bekend niets langer dan nodig voor het verzoek. Bevestig dit bij Task 5.
+  Ook *E-mails of tekstberichten*, *E-mailadres*, *Klantenservice* en *Andere diagnostische gegevens*. Alle acht zijn gekoppeld aan de gebruiker, worden niet gebruikt om te volgen en dienen voor app-functionaliteit.
+  Controleer de actuele voorwaarden van de kaart- en weerdiensten vóór indiening.
+
+Bestandsdatums in de eigen container vallen onder C617.1. Open-Meteo kan technische logs met IP en coördinaten van het gekozen skigebied 90 dagen bewaren. We behandelen deze als gekoppeld omdat anonimisering vóór ontvangst niet is gegarandeerd. Zie [formulieren](formulieren.md).
+
+[Ondertekende build 108](https://github.com/dirkiee2/skikaart-ios/actions/runs/50631925273) bevat vier manifesten zonder tracking. De app noemt acht soorten, Watch, widget en MapLibre elk nul. Het openbare privacylabel moet apart worden bevestigd.
+
+Historisch. De [controle van de ondertekende IPA van build 91](https://github.com/dirkiee2/skikaart-ios/actions/runs/50488181232) vond vier manifesten. App, widget, Apple Watch en MapLibre verklaren alle vier geen tracking. Het manifest van de app noemt vier gegevenstypen, de andere drie noemen er nul. Het Xcode-privacyrapport en de feitelijke gegevensstromen blijven de basis voor de definitieve antwoorden.
 
 ## Nog te bevestigen
 
 - Bewaartermijn van Cloudflare-logs voor de Worker (dashboard › Workers › ski-app › Logs).
-- Of MapLibre 7.1.0 een eigen `PrivacyInfo.xcprivacy` meelevert. Controleer dat in het Xcode-privacyrapport (Task 6).
-- Het servergedrag na de backendfix uit Task 3, met een test met twee leden.
+- De praktijktest met twee iPhones, inclusief opgehaalde meldingen na een onderbreking en de zichtbare gegevens na vertrek.

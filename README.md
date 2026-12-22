@@ -1,7 +1,9 @@
 # Skikaart voor iPhone
 
 Native SwiftUI-app van de Skikaart voor **iOS 26+** met echt Liquid Glass, MapLibre Native iOS, MapKit-routepreviews, Swift Charts-hoogteprofielen, Live Activities en widgets.
-Pistes, liften en hoogteprofielen van ±4.000 skigebieden wereldwijd — ook offline voor eerder geopende gebieden.
+Pistes, liften en hoogteprofielen van ongeveer 4.000 skigebieden wereldwijd. Download een gebied vooraf om het offline te gebruiken.
+
+Zie ook [het testplan per TestFlight-build](docs/testflight-winter.md).
 
 De web-app staat op https://ski-app.skikaart.workers.dev; deze app gebruikt dezelfde gegevens en dezelfde gedeelde TypeScript-rekencode (map `shared/`, gebundeld naar `SkiCore.js` voor Apple JavaScriptCore).
 
@@ -10,7 +12,7 @@ De web-app staat op https://ski-app.skikaart.workers.dev; deze app gebruikt deze
 - **Kaart**: winterkaart met reliëf, pistes (in hun kleur), liften en POI-icoontjes (hutten, restaurants, uitzichtpunten, parkeren, skiverhuur, EHBO) van ±4.000 skigebieden wereldwijd, inclusief buurgebieden binnen 15 km en donkere/lichte modus.
 - **Zoeken & filteren**: zoeken naar skigebieden, pistes (op nummer of naam), liften en plekken, inclusief kleurfilter en favorieten.
 - **Piste- en liftdetails**: lengte, hoogteverschil, steilste stuk, interactief hoogteprofiel (Swift Charts) en 3D-vlucht over de piste.
-- **Routeplanner**: route over pistes en liften met moeilijkheidsvoorkeur en laatste-liftwaarschuwing.
+- **Routeplanner**: route over pistes en liften met moeilijkheidsvoorkeur. Openingstijden en actuele afsluitingen worden niet gecontroleerd.
 - **Offline bewaren**: kaart, reliëf, pistes, plekken en hoogtetegels van een heel gebied opslaan voor gebruik zonder bereik.
 - **Mijn skidag**: GPS-opname (ook op de achtergrond) met live statistieken, Live Activity op het toegangsscherm en Dynamic Island, plus per opgenomen dag een volledig dagoverzicht met kaartpreview, statistieken, gereden pistes/liften en chronologische tijdlijn.
 - **Familiegroep**: zelfde groep als in de web-app, met elkaars locatie op de kaart, ontmoetingspunt en dagplanning.
@@ -26,7 +28,11 @@ De app wordt rechtstreeks vanuit GitHub Actions gebouwd, ondertekend en geüploa
    - `ASC_KEY_P8` (volledige inhoud van `AuthKey_<ID>.p8`)
    - `APPLE_TEAM_ID` (10-tekens Apple Developer Team ID)
 2. Start **Actions › Native SwiftUI naar TestFlight › Run workflow** (`.github/workflows/native-testflight.yml`).
-3. Na ±5 minuten buildtijd en ±5–15 minuten verwerking door Apple verschijnt de nieuwe build automatisch in de **TestFlight**-app op je iPhone.
+3. Laat voor een nieuwe upload beide opties op de standaardwaarde staan. Reken na het bouwen op enkele minuten verwerking door Apple.
+
+Kies voor controle van een eerdere upload in dezelfde workflow **Alleen de laatste TestFlight-builds controleren**. De samenvatting toont de laatste zes builds. Bij `IN_BETA_TESTING` en een gekoppelde interne groep kan die groep de build testen. Externe tests vereisen een aparte stap bij Apple.
+
+Om de Nederlandse teststappen in TestFlight te plaatsen, vul je alleen het buildnummer in bij **Vul alleen lege Nederlandse testinstructies in**. De workflow leest de genummerde regels bij de juiste versie uit [het testplan](docs/testflight-winter.md). Bestaande instructies blijven behouden. De controle en de instructies starten geen upload. Iedere workflowrun telt wel mee voor het volgende buildnummer.
 
 ## CI & lokaal ontwikkelen
 
@@ -45,7 +51,9 @@ npm test             # Vitest gouden tests voor SkiCore
 npm run lint:glass   # Liquid Glass-linter (0 errors, 0 warnings)
 ```
 
-Op macOS met Xcode en XcodeGen:
+Alle Apple-builds op GitHub Actions gebruiken de runner `xcode-27`. De minimale systeemversies blijven iOS 26 en watchOS 26.
+
+Op macOS met Xcode 27 en XcodeGen:
 ```bash
 cd apple && xcodegen generate && open Skikaart.xcodeproj
 ```
