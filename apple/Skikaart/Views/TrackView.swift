@@ -29,7 +29,7 @@ struct TrackView: View {
                     if let fix = recorder.latestFix {
                         Label("Opname actief", systemImage: "record.circle.fill")
                             .foregroundStyle(SkikaartColor.danger)
-                        Text("Laatste GPS-meting om \(fix.formatted(date: .omitted, time: .standard))")
+                        Text("Laatste GPS-meting om \(fix.dutch(date: .omitted, time: .standard))")
                             .font(.subheadline)
                             .monospacedDigit()
                     } else {

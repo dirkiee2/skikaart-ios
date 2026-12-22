@@ -19,6 +19,7 @@ struct SkikaartApp: App {
     var body: some Scene {
         WindowGroup {
             RootTabView(launchTarget: launchTarget, incomingTrackFile: incomingTrackFile)
+                .environment(\.locale, .dutch)
                 .onOpenURL { url in
                     if url.isFileURL || ["slopes", "gpx", "zip", "fit"].contains(url.pathExtension.lowercased()) {
                         incomingTrackFile = IncomingTrackFile(url: url)

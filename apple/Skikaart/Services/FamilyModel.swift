@@ -133,7 +133,7 @@ public final class FamilyModel {
         guard !names.isEmpty else { return }
         let content = UNMutableNotificationContent()
         content.title = "Bij het ontmoetingspunt"
-        content.body = names.formatted(.list(type: .and)) +
+        content.body = names.formatted(.list(type: .and).locale(.dutch)) +
             (names.count == 1 ? " is" : " zijn") + " binnen 200 m gezien."
         content.sound = .default
         let request = UNNotificationRequest(identifier: "skikaart-arrival-\(UUID())", content: content, trigger: nil)

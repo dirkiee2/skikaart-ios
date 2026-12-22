@@ -10,6 +10,7 @@ struct SkiDayLiveActivity: Widget {
                 areaName: context.attributes.areaName,
                 state: context.state
             )
+            .environment(\.locale, .dutch)
             .activityBackgroundTint(Color(red: 0.06, green: 0.10, blue: 0.16).opacity(0.88))
             .activitySystemActionForegroundColor(.white)
             .widgetURL(URL(string: "skikaart://skidag"))

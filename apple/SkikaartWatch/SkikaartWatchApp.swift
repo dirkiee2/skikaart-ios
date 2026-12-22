@@ -7,7 +7,7 @@ struct SkikaartWatchApp: App {
     @State private var phone = PhoneLink()
 
     var body: some Scene {
-        WindowGroup { SkiDayFace(phone: phone) }
+        WindowGroup { SkiDayFace(phone: phone).environment(\.locale, .dutch) }
     }
 }
 

@@ -192,7 +192,7 @@ struct FamilyView: View {
                 let setter = st.members.first(where: { $0.id == meet.by })?.name ?? "iemand"
                 VStack(alignment: .leading, spacing: 10) {
                     if !meet.isToday {
-                        Label("Oud ontmoetingspunt · \(meet.createdAt.formatted(date: .abbreviated, time: .omitted))", systemImage: "calendar.badge.exclamationmark")
+                        Label("Oud ontmoetingspunt · \(meet.createdAt.dutch(date: .abbreviated, time: .omitted))", systemImage: "calendar.badge.exclamationmark")
                             .font(.subheadline)
                             .foregroundStyle(SkikaartColor.warn)
                     }

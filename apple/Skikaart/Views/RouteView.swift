@@ -51,8 +51,8 @@ struct RouteView: View {
                 Section {
                     TimelineView(.periodic(from: .now, by: 10)) { tick in
                         let stale = tick.date.timeIntervalSince(date) >= 180
-                        Label(stale ? "Oude positie van \(date.formatted(date: .omitted, time: .shortened)). Kijk bij Familie voor een nieuwere positie."
-                              : "Positie om \(date.formatted(date: .omitted, time: .shortened)). De route volgt dit familielid niet live.",
+                        Label(stale ? "Oude positie van \(date.dutch(date: .omitted, time: .shortened)). Kijk bij Familie voor een nieuwere positie."
+                              : "Positie om \(date.dutch(date: .omitted, time: .shortened)). De route volgt dit familielid niet live.",
                               systemImage: stale ? "clock.badge.exclamationmark" : "mappin")
                             .font(.footnote)
                             .foregroundStyle(stale ? SkikaartColor.warn : Color.secondary)

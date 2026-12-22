@@ -98,7 +98,7 @@ struct MountainSafetyView: View {
                                 Text("Gemeten om \(point.measured, style: .time) · ±\(point.accuracy) m")
                                     .font(.footnote).foregroundStyle(.secondary)
                                 if let meters = point.altitude { Text("Hoogte circa \(meters) m") }
-                                ShareLink(item: "GPS · \(point.coordinates) · \(point.measured.formatted(date: .abbreviated, time: .standard)) · ±\(point.accuracy) m") {
+                                ShareLink(item: "GPS · \(point.coordinates) · \(point.measured.dutch(date: .abbreviated, time: .standard)) · ±\(point.accuracy) m") {
                                     Label("Deel deze meting", systemImage: "square.and.arrow.up")
                                 }.buttonStyle(.borderless)
                             }
