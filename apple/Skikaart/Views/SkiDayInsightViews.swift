@@ -40,7 +40,7 @@ struct SkiDayRecordsSection: View {
     var body: some View {
         if !records.isEmpty {
             Section("Persoonlijk record") {
-                ForEach(records) { SkiRecordRow(record: $0, detail: "Je beste tot nu toe") }
+                ForEach(records) { SkiRecordRow(record: $0, detail: $0.kind == .bestDay ? "Je beste dag tot nu toe" : "Je beste tot nu toe") }
             }
         }
     }
@@ -263,6 +263,7 @@ struct SkiDayTimeSection: View {
                     item("In de lift", split.lift, .orange),
                     item("Rust en overig", split.rest, .gray),
                 ])
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("dayDetail.timeSplit")
             } header: {
                 Text("Je tijd")
@@ -294,6 +295,7 @@ struct SkiDayColorsSection: View {
                         outlined: colorScheme == .dark && PisteBadge.isBlackPiste(share.colorHex ?? "")
                     )
                 })
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("dayDetail.colorShares")
             }
         }

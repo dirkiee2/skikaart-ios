@@ -771,8 +771,15 @@ extension SkikaartUITests {
             ("dayDetail.best.fastest", "32-beste-afdalingen"),
             ("dayDetail.areaProgress", "33-vergelijking-en-gebied"),
         ] {
-            reveal(element(id), in: app, name: name)
-            capture(name, app: app)
+            // Kleine stukken scrollen, anders schiet een blok tussen twee vegen door uit beeld.
+            for _ in 0..<12 where !(element(id).exists && element(id).isHittable) {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.7))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.4)),
+                           withVelocity: .slow, thenHoldForDuration: 0.2)
+            }
+            let visible = element(id).waitForExistence(timeout: 10) && element(id).isHittable
+            capture(visible ? name : "ontbreekt-" + name, app: app)
+            XCTAssertTrue(visible, "Niet zichtbaar: " + name)
         }
     }
 }

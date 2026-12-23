@@ -7,7 +7,7 @@ struct SkiRecord: Equatable, Identifiable {
 
         var title: String {
             switch self {
-            case .bestDay: "Meeste hoogtemeters op één dag"
+            case .bestDay: "Meeste hoogtemeters"
             case .longestRun: "Langste afdaling"
             case .highestPoint: "Hoogste punt"
             }
@@ -109,7 +109,7 @@ final class RecordNotifier {
         guard let first = fresh.first else { return }
         let content = UNMutableNotificationContent()
         content.title = fresh.count == 1 ? "Nieuw persoonlijk record" : "\(fresh.count) nieuwe persoonlijke records"
-        content.body = fresh.map { "\($0.kind.title): \($0.text)." }.joined(separator: " ")
+        content.body = fresh.map { "\($0.kind.title)\($0.kind == .bestDay ? " op één dag" : ""): \($0.text)." }.joined(separator: " ")
         content.sound = .default
         UNUserNotificationCenter.current().add(
             UNNotificationRequest(identifier: Self.prefix + first.date + "-" + first.id, content: content, trigger: nil))

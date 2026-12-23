@@ -349,7 +349,7 @@ struct TrackView: View {
                     Divider()
                     MetricColumn(label: "Skiën", value: TrackAnalyzer.formatDistance(liveStats.skiMeters))
                     Divider()
-                    MetricColumn(label: "Hoogtemeters", value: "\(Int(liveStats.vertical.rounded())) m")
+                    MetricColumn(label: "Hoogtemeters", value: PisteFormat.altitude(liveStats.vertical))
                 }
                 Divider()
                 HStack {
@@ -381,7 +381,7 @@ struct TrackView: View {
                     Divider()
                     MetricColumn(
                         label: "Hoogste punt",
-                        value: liveStats.maxAlt.map { "\(Int($0.rounded())) m" } ?? "–"
+                        value: liveStats.maxAlt.map { PisteFormat.altitude($0) } ?? "–"
                     )
                 }
             }
@@ -405,7 +405,7 @@ struct TrackView: View {
                 if season.hasSkiActivity {
                     MetricColumn(
                         label: "Hoogtemeters",
-                        value: "\(Int(season.totalVertical.rounded())) m"
+                        value: PisteFormat.altitude(season.totalVertical)
                     )
                 } else {
                     MetricColumn(
@@ -439,7 +439,7 @@ struct TrackView: View {
             parts.append("top \(TrackAnalyzer.formatKmh(season.topSpeed))")
         }
         if let maxAlt = season.maxAlt, maxAlt > 0 {
-            parts.append("max \(Int(maxAlt.rounded())) m")
+            parts.append("max \(PisteFormat.altitude(maxAlt))")
         }
         return parts.joined(separator: " · ")
     }
@@ -505,7 +505,7 @@ struct TrackView: View {
         if summary.runCount > 0 {
             parts.append("\(summary.runCount) afd.")
             parts.append(TrackAnalyzer.formatDistance(summary.displayMeters))
-            parts.append("\(Int(summary.vertical.rounded())) m ↓")
+            parts.append("\(PisteFormat.altitude(summary.vertical)) ↓")
         } else {
             parts.append(TrackAnalyzer.formatDistance(summary.displayMeters))
             if summary.topSpeed > 0 {
