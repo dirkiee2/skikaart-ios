@@ -28,12 +28,12 @@ function loadBareCore(): typeof SkiCoreType {
   return (sandbox as unknown as { SkiCore: typeof SkiCoreType }).SkiCore;
 }
 
-function callAsync(core: typeof SkiCoreType, method: string, args: unknown[]): Promise<unknown> {
+function callAsync(core: typeof SkiCoreType, method: string, args: unknown[], elev = syntheticElevation): Promise<unknown> {
   return new Promise((resolvePromise, rejectPromise) => {
     core.callAsync(
       method,
       JSON.stringify(args),
-      syntheticElevation,
+      elev,
       (json) => resolvePromise(JSON.parse(json)),
       (err) => rejectPromise(new Error(err)),
     );
@@ -298,6 +298,23 @@ describe("SkiCore (kale JavaScriptCore-sandbox & gouden uitkomsten)", () => {
       expect(style.layers[at("run-fill-points")].paint["circle-radius"]).toEqual(["match", ["get", "role"], "start", 6, 4.5]);
     }
   });
+});
+
+it("toont geen half hoogteprofiel als een hoogtetegel ontbreekt", async () => {
+  const core = loadBareCore();
+  const { areas, areaData } = JSON.parse(readFileSync(fixturePath, "utf8"));
+  core.loadAreas(JSON.stringify(areas));
+  core.loadArea(areas[0].id, JSON.stringify(areaData), null, "e");
+  const lift = areaData.lifts.features[0];
+  const calls: [string, unknown[]][] = [["profileStatsForRun", ["14", true]], ["profileStatsForLift", [lift.properties.id]]];
+  for (const [method, args] of calls) {
+    let asked = 0;
+    // Alleen de eerste hoogte ontbreekt: vroeger werd dat een val van ruim duizend meter.
+    expect(await callAsync(core, method, args, (lon, lat) => (asked++ === 0 ? 0 : syntheticElevation(lon, lat)))).toBeNull();
+    expect(await callAsync(core, method, args, () => 0)).toBeNull();
+    // Na het laden van de tegel is het profiel compleet.
+    expect(await callAsync(core, method, args)).not.toBeNull();
+  }
 });
 
 describe("Routes met harde grenzen", () => {
