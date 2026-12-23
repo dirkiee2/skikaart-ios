@@ -8,8 +8,8 @@ struct RecordingPause: Equatable {
     private var anchor: TrackPoint?
     private var alerted = false
 
-    /// Zo ver van de pauzeplek, bovenop de onnauwkeurigheid van de meting, zit je niet meer aan de lunch.
-    static let distance = 300.0
+    /// Zo ver van de pauzeplek, bovenop de onnauwkeurigheid van beide metingen, zit je niet meer aan de lunch.
+    static let distance = 100.0
 
     mutating func begin(at now: Date, near point: TrackPoint?) {
         guard since == nil else { return }

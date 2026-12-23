@@ -4,6 +4,9 @@ import Foundation
 /// Gedeelde ActivityKit-attributen voor Live Activity & Dynamic Island van "Mijn skidag".
 /// Wordt gecompileerd in zowel de hoofdapp (`Skikaart`) als de widget-extensie (`SkikaartWidgetExtension`).
 public struct SkiDayActivityAttributes: ActivityAttributes, Sendable {
+    /// Label tot de eerste GPS-meting binnen is.
+    public static let waitingForGPS = "Wacht op GPS"
+
     public struct ContentState: Codable, Hashable, Sendable {
         public var startedAt: Date
         public var isRecording: Bool

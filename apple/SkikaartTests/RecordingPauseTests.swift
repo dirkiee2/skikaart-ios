@@ -62,8 +62,8 @@ struct RecordingPauseTests {
         var pause = RecordingPause()
         // Het laatste punt is te oud: de eerste meting tijdens de pauze wordt de pauzeplek.
         pause.begin(at: start.addingTimeInterval(200), near: point(0))
-        let samples = [point(210, north: 2000), point(220, north: 2250), point(230, north: 9000, acc: 1500),
-                       point(100, north: 9000), point(240, north: 2400), point(250, north: 5000)]
+        let samples = [point(210, north: 2000), point(220, north: 2090), point(230, north: 9000, acc: 1500),
+                       point(100, north: 9000), point(240, north: 2130), point(250, north: 5000)]
         var alerts: [Bool] = []
         for sample in samples { alerts.append(pause.movedAway(sample)) }
         #expect(alerts == [false, false, false, false, true, false])

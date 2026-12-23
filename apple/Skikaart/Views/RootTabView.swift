@@ -79,10 +79,12 @@ struct RootTabView: View {
         .onChange(of: model.family.familyGeoJSON) { _, _ in
             model.syncFamilyOverlay()
         }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase) { previous, phase in
             let active = (phase == .active)
             model.family.setSceneActive(active)
             model.track.setForeground(active)
+            // Zolang de app nog zichtbaar is, telt het verversen van de widget niet mee voor het dagbudget van iOS.
+            if previous == .active { model.refreshLiveSurfaces() }
             if active && model.track.isRecording {
                 model.syncTrackOverlay()
                 model.scheduleTrackMatching()

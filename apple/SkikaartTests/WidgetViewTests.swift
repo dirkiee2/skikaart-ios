@@ -26,6 +26,18 @@ struct WidgetViewTests {
         #expect(day().today(at: now.addingTimeInterval(86_400)) == nil)
     }
 
+    @Test func firstDataAndRunsDoNotWaitForTheSlowInterval() {
+        func due(_ event: Bool, _ change: Bool, _ elapsed: Double, _ foreground: Bool) -> Bool {
+            LiveActivityManager.needsWidgetReload(event: event, change: change, elapsed: elapsed, foreground: foreground)
+        }
+        #expect(due(true, true, 20, false))
+        #expect(!due(true, true, 5, false))
+        #expect(!due(false, true, 120, false))
+        #expect(due(false, true, 300, false))
+        #expect(due(false, true, 20, true))
+        #expect(!due(false, false, 9000, false))
+    }
+
     /// iOS kapt een Live Activity op het toegangsscherm af boven 160 punten.
     @Test func lockScreenFitsTheSystemLimit() {
         for paused in [false, true] {
