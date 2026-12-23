@@ -19,6 +19,7 @@ struct SkiDayDetailView: View {
     @State private var replay = SkiDayReplayState()
     @State private var inlineCamera: MapCameraPosition = .automatic
     @State private var showFullScreenReplay = false
+    @State private var areaProgress: (skied: Int, total: Int)?
 
     private var isToday: Bool {
         date == TrackAnalyzer.todayDateString()
@@ -77,6 +78,18 @@ struct SkiDayDetailView: View {
             } else if let data = effectiveData, data.stats.points.count >= 2 {
                 routePreviewSection(data: data)
                 statsSection(data: data)
+                SkiDayRecordsSection(records: SkiRecords.held(on: date, days: model.track.daySummaries.values))
+                SkiDayElevationSection(stats: data.stats)
+                SkiDayTimeSection(split: SkiDayInsights.timeSplit(data.stats))
+                SkiDayColorsSection(shares: SkiDayInsights.colorShares(runs: data.stats.runs, matches: effectiveMatches))
+                bestRunsSection(data: data)
+                SkiDayComparisonSection(
+                    comparison: SkiDayInsights.comparison(date: date, stats: data.stats, summaries: model.track.daySummaries),
+                    recording: isRecordingThisDay
+                )
+                if let areaProgress {
+                    SkiDayAreaSection(areaName: resolvedAreaName, skied: areaProgress.skied, total: areaProgress.total)
+                }
                 groupedRunsSection(data: data)
                 groupedLiftsSection(data: data)
                 timelineSection(data: data)
@@ -370,6 +383,33 @@ struct SkiDayDetailView: View {
     }
 
     @ViewBuilder
+    private func bestRunsSection(data: TrackDayData) -> some View {
+        let best = SkiDayInsights.bestRuns(data.stats.runs)
+        if !best.isEmpty {
+            Section("Beste afdalingen") {
+                ForEach(best) { item in
+                    let match = effectiveMatches[item.segment.id]
+                    Button {
+                        replay.pause()
+                        model.showTrackSegmentOnMap(
+                            item.segment,
+                            in: data,
+                            match: match,
+                            matches: effectiveMatches,
+                            colorMode: replay.colorMode,
+                            resolvedAreaId: resolvedAreaId
+                        )
+                    } label: {
+                        BestRunRow(run: item, name: match?.name)
+                    }
+                    .tint(.primary)
+                    .accessibilityIdentifier("dayDetail.best.\(item.id)")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
     private func groupedRunsSection(data: TrackDayData) -> some View {
         let grouped = aggregatedRuns(in: data)
         if !grouped.isEmpty {
@@ -576,6 +616,7 @@ struct SkiDayDetailView: View {
         resolvedAreaId = result.areaId ?? data.areaId
         matches = result.matches
         isMatching = false
+        if let resolvedAreaId { areaProgress = await model.areaProgress(resolvedAreaId) }
     }
 
     private struct AggregatedSegment: Identifiable {
@@ -685,7 +726,7 @@ struct TrackTimelineRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
 
             Spacer(minLength: 4)
@@ -716,8 +757,10 @@ struct TrackTimelineRow: View {
         }
         let dist = TrackAnalyzer.formatDistance(segment.meters)
         let vert = Int(segment.vertical.rounded())
-        let speed = TrackAnalyzer.formatKmh(segment.topSpeed)
-        return "\(time) · \(dist) · \(vert) m ↓ · max \(speed)"
+        let duration = TrackAnalyzer.formatDuration((segment.endT - segment.startT) / 1000)
+        let average = TrackAnalyzer.formatKmh(SkiDayInsights.averageSpeed(segment))
+        let top = TrackAnalyzer.formatKmh(segment.topSpeed)
+        return "\(time) · \(dist) · \(vert) m ↓\n\(duration) · gem. \(average) · max \(top)"
     }
 }
 

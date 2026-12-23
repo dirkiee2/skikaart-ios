@@ -211,7 +211,20 @@ struct TrackView: View {
                 }
             }
 
-            // 3. Geschiedenis gegroepeerd per skiseizoen
+            // 3. Persoonlijke records over alle skidagen
+            let records = SkiRecords.all(recorder.daySummaries.values)
+            if !records.isEmpty {
+                Section("Persoonlijke records") {
+                    ForEach(records) { record in
+                        NavigationLink(value: record.date) {
+                            SkiRecordRow(record: record, detail: SkiDayDateFormatter.longDate(record.date))
+                        }
+                        .accessibilityIdentifier("track.record.\(record.id)")
+                    }
+                }
+            }
+
+            // 4. Geschiedenis gegroepeerd per skiseizoen
             if seasons.isEmpty {
                 Section {
                     Button {

@@ -150,3 +150,5 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 5. Zet de widget Mijn skidag op je beginscherm en op je toegangsscherm. Start een skidag, ga meteen naar je beginscherm en loop een stukje. De eerste cijfers verschijnen zonder dat je de widget aanraakt. Pauzeer en hervat met de knop in de widget op je beginscherm. Kijk de volgende ochtend of de cijfers van gisteren weg zijn.
 6. Draai tijdens een opname aan de Digital Crown van je Watch. In de Smart Stack staan de teller, afstand en afdalingen.
 7. Deel je locatie live met een tweede iPhone. Tijdens de pauze mag je positie daar niet veranderen. Stop daarna de skidag vanuit de pauze en bekijk het dagoverzicht.
+8. Open bij Skidag een eerdere skidag. Bekijk de hoogtegrafiek, je tijd, de pistekleuren, je beste afdalingen en hoeveel pistes je in het gebied hebt geskied. Schuif over de grafiek. Bij drie of meer skidagen in een seizoen zie je ook de vergelijking.
+9. Bekijk bovenaan je persoonlijke records en tik er een aan. Verbreek je tijdens een opname een record, dan krijg je na de afdaling één melding.

@@ -317,6 +317,18 @@ it("toont geen half hoogteprofiel als een hoogtetegel ontbreekt", async () => {
   }
 });
 
+it("telt de pistes van een gebied zoals de pistelijst, zonder het geladen gebied te wijzigen", () => {
+  const core = loadBareCore();
+  const { areas, areaData } = JSON.parse(readFileSync(fixturePath, "utf8"));
+  const data = JSON.stringify(areaData);
+  expect(core.loadAreas(JSON.stringify(areas))).toBeGreaterThan(0);
+  const before = JSON.parse(core.runKeysWithAreaData(data, null));
+  expect(core.listedRuns()).toBe("[]");
+  core.loadArea(areas[0].id, data, null, "e");
+  expect(before.length).toBeGreaterThan(0);
+  expect(before).toEqual(JSON.parse(core.listedRuns()).map((r: { key: string }) => r.key));
+});
+
 describe("Routes met harde grenzen", () => {
   function oneRun(difficulty: string, pisteType = "downhill") {
     const core = loadBareCore();

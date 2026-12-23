@@ -46,6 +46,8 @@ xcrun simctl uninstall "$DEVICE" "$BUNDLE" 2>/dev/null || true
 xcrun simctl install "$DEVICE" "$APP_PATH"
 xcrun simctl privacy "$DEVICE" grant location-always "$BUNDLE" || xcrun simctl privacy "$DEVICE" grant location "$BUNDLE" || true
 xcrun simctl privacy "$DEVICE" grant notifications "$BUNDLE" 2>/dev/null || true
+python3 "$(dirname "$0")/seed-ski-days.py" apple/TestData/skidag-ischgl.json \
+  "$(xcrun simctl get_app_container "$DEVICE" "$BUNDLE" data)/Documents/skikaart"
 
 # Neem het volledige interactieve testverloop op als MP4-schermvideo.
 VIDEO_PATH="$OUT_ABS/ui-tests-video.mp4"

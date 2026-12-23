@@ -38,6 +38,8 @@ public final class TrackRecorder: NSObject {
     public private(set) var selectedDaySource: String?
     public private(set) var days: [String] = []
     public private(set) var daySummaries: [String: TrackDaySummary] = [:]
+    /// Pas waar als alle eerdere dagen zijn doorgerekend. Eerder kan een record ten onrechte nieuw lijken.
+    public private(set) var summariesReady = false
     public private(set) var points: [TrackPoint] = []
     public private(set) var stats: DayStats = TrackAnalyzer.analyzeDay([])
     public private(set) var startAlertMessage: String?
@@ -106,7 +108,10 @@ public final class TrackRecorder: NSObject {
         liveSource = selectedDaySource
 
         // Samenvattingen voor de daglijst op de achtergrond laden. De kaart hoeft daar niet op te wachten.
-        Task { await refreshDaySummaries(for: index) }
+        Task {
+            await refreshDaySummaries(for: index)
+            summariesReady = true
+        }
     }
 
     private static func analyze(_ points: [TrackPoint]) async -> DayStats {
