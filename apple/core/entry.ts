@@ -105,6 +105,20 @@ let currentLifts: LiftFeature[] = [];
 let currentEndHeights: EndHeights | null = null;
 let currentLandmarks: Landmark[] | null = null;
 
+// Geen profiel als er een hoogte ontbreekt. DEMStore geeft 0 terug voor een tegel die niet geladen is,
+// en een half profiel toont anders duizenden meters hoogteverschil.
+async function measuredProfile(lines: Position[][], elev: (lon: number, lat: number) => number, downhill: boolean) {
+  let missing = false;
+  const stats = await profileStats(lines, {
+    elevation: async (lon, lat) => {
+      const h = elev(lon, lat);
+      if (!Number.isFinite(h) || h === 0) missing = true;
+      return h;
+    },
+  }, { downhill });
+  return missing ? null : stats;
+}
+
 function toRunSummary(g: RunGroup, rc: RunConvention): RunSummary {
   const st = difficultyStyle(g.props.difficulty, rc);
   const firstGeom = g.features[0]?.geometry;
@@ -1195,14 +1209,14 @@ const asyncMethods: Record<string, (args: unknown[], elev: SyncElevation) => Pro
     if (!g) return null;
     const lines = g.features.map((f) => (f.geometry.type === "Polygon" ? f.geometry.coordinates[0] : f.geometry.coordinates));
     if (!lines.length) return null;
-    return profileStats(lines, { elevation: async (lon, lat) => elev(lon, lat) }, { downhill: !!downhill });
+    return measuredProfile(lines, elev, !!downhill);
   },
 
   async profileStatsForLift(args, elev) {
     const [liftId] = args as [string];
     const lift = currentLifts.find((f) => f.properties.id === liftId) ?? currentData?.lifts.features.find((f) => f.properties.id === liftId);
     if (!lift) return null;
-    return profileStats([lift.geometry.coordinates], { elevation: async (lon, lat) => elev(lon, lat) }, { downhill: false });
+    return measuredProfile([lift.geometry.coordinates], elev, false);
   },
 
   async profileStatsForLines(args, elev) {

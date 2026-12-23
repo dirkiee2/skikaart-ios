@@ -2424,9 +2424,15 @@ public final class AppModel {
             topSpeedKmh: Int((s.effectiveTopSpeed * 3.6).rounded()),
             currentSpeedKmh: isRecording && paused == nil ? Int((s.currentSpeed * 3.6).rounded()) : 0,
             currentAltitude: track.livePoints.last?.alt.map { Int($0.rounded()) },
-            lastActivityLabel: isRecording && paused == nil && track.latestFix == nil ? "Wacht op GPS" : latestTrackActivityLabel(),
+            lastActivityLabel: isRecording && paused == nil && track.latestFix == nil ? SkiDayActivityAttributes.waitingForGPS : latestTrackActivityLabel(),
             pausedAt: paused
         )
+    }
+
+    /// Zet de laatste cijfers op de widget en in de Live Activity als je de app verlaat.
+    func refreshLiveSurfaces() {
+        guard track.isRecording else { return }
+        syncLiveActivityAndWidget(force: true)
     }
 
     private func syncLiveActivityAndWidget(force: Bool) {

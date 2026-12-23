@@ -20,6 +20,7 @@ public final class LiveActivityManager {
     private var lastWidgetReloadAt: Date = .distantPast
     private var lastActivitySignature = ""
     private var lastWidgetSignature = ""
+    private var lastWidgetEvent = ""
 
     public init() {}
 
@@ -271,13 +272,24 @@ public final class LiveActivityManager {
 
         let now = Date()
         let sig = "\(date)|\(isRecording)|\(state.pausedAt != nil)|\(state.runCount)|\(state.liftCount)|\(Int(state.displayMeters / 100))|\(state.verticalMeters / 25)|\(state.topSpeedKmh)"
-        // iOS beperkt het aantal verversingen per dag zodra de app op de achtergrond staat.
-        let interval: TimeInterval = UIApplication.shared.applicationState == .active ? 20 : 300
-        if forceReload || (sig != lastWidgetSignature && now.timeIntervalSince(lastWidgetReloadAt) >= interval) {
+        let event = "\(date)|\(isRecording)|\(state.pausedAt != nil)|\(state.runCount)|\(state.liftCount)|\(state.displayMeters >= 1)|\(state.lastActivityLabel == SkiDayActivityAttributes.waitingForGPS)"
+        if forceReload || Self.needsWidgetReload(
+            event: event != lastWidgetEvent,
+            change: sig != lastWidgetSignature,
+            elapsed: now.timeIntervalSince(lastWidgetReloadAt),
+            foreground: UIApplication.shared.applicationState == .active
+        ) {
             lastWidgetSignature = sig
+            lastWidgetEvent = event
             lastWidgetReloadAt = now
             WidgetCenter.shared.reloadTimelines(ofKind: Self.widgetKind)
         }
+    }
+
+    /// iOS geeft een widget op de achtergrond zo'n 40 tot 70 verversingen per dag. Die gaan eerst naar wat de skiër
+    /// wil zien: de eerste gegevens en elke nieuwe afdaling of lift. Alleen meer meters wachten vijf minuten.
+    nonisolated static func needsWidgetReload(event: Bool, change: Bool, elapsed: TimeInterval, foreground: Bool) -> Bool {
+        (event && elapsed >= (foreground ? 5 : 15)) || (change && elapsed >= (foreground ? 20 : 300))
     }
 
     private func signature(for state: SkiDayActivityAttributes.ContentState) -> String {

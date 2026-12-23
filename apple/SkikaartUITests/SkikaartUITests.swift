@@ -253,6 +253,16 @@ final class SkikaartUITests: XCTestCase {
             app.staticTexts["Geskied"].waitForExistence(timeout: 5),
             "Piste werd niet als geskied gemarkeerd"
         )
+        // Valt het netwerk even weg, dan moet de skiër het profiel alsnog kunnen laden.
+        let retryProfile = app.buttons["run.retryProfileButton"]
+        let profileOrRetry = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier IN %@", ["run.profileTitle", "run.retryProfileButton"])
+        ).firstMatch
+        reveal(profileOrRetry, in: app, name: "hoogteprofiel of herstelknop")
+        if retryProfile.exists {
+            capture("04a-hoogte-niet-geladen", app: app)
+            tapWhenReady(retryProfile, in: app, timeout: 10)
+        }
         reveal(app.staticTexts["run.profileTitle"], in: app, name: "hoogteprofiel")
         capture("04-piste-26-geskied-profiel", app: app)
 

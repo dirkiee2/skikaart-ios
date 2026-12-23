@@ -108,13 +108,11 @@ struct SkiDayLiveActivity: Widget {
                 HStack(spacing: 4) {
                     islandSymbol(context.state)
                     if context.state.runCount > 0 {
-                        Text("\(context.state.runCount)")
+                        // Alleen afdalingen. Een kale snelheid leest hier als een aantal afdalingen.
+                        Text(verbatim: "\(context.state.runCount)×")
                             .font(.caption.weight(.bold))
                             .monospacedDigit()
-                    } else if context.state.currentSpeedKmh > 0 {
-                        Text("\(context.state.currentSpeedKmh)")
-                            .font(.caption.weight(.bold))
-                            .monospacedDigit()
+                            .accessibilityLabel("\(context.state.runCount) afdalingen")
                     }
                 }
             } compactTrailing: {

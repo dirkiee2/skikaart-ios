@@ -124,6 +124,8 @@ struct RunDetailView: View {
                 } else {
                     Text("Hoogtegegevens konden niet worden geladen.")
                         .foregroundStyle(.secondary)
+                    Button("Opnieuw proberen") { Task { await loadRunData() } }
+                        .accessibilityIdentifier("run.retryProfileButton")
                 }
             }
 

@@ -522,7 +522,7 @@ public final class TrackRecorder: NSObject {
     /// De achtergrondsessie blijft actief, zodat hervatten ook werkt vanaf het toegangsscherm en de Watch.
     private func usePreciseLocation(_ precise: Bool) {
         manager.desiredAccuracy = precise ? kCLLocationAccuracyBest : kCLLocationAccuracyHundredMeters
-        manager.distanceFilter = precise ? 8 : 100
+        manager.distanceFilter = precise ? 8 : 50
     }
 
     public func pause(at now: Date = Date()) {
@@ -635,7 +635,8 @@ public final class TrackRecorder: NSObject {
         foreground = active
         finalRefresh?.cancel()
         finalRefresh = nil
-        if active, isRecording, let startedAt, !stopIfDayPassed() {
+        // Ook bij het verlaten van de app, zodat widget en Live Activity met de laatste cijfers verdergaan.
+        if isRecording, let startedAt, !stopIfDayPassed() {
             finishStats(date: TrackAnalyzer.todayDateString(startedAt))
         }
     }
@@ -680,9 +681,10 @@ public final class TrackRecorder: NSObject {
         if now.timeIntervalSince1970 - newest.t / 1000 < 30 { onRecordedPoint?(newest) }
         guard cadence.shouldUpdate(at: now, foreground: foreground) else {
             // Toon ook het laatste punt als de skiër stilstaat en Core Location niets meer aanlevert.
-            if foreground, finalRefresh == nil {
+            if finalRefresh == nil {
+                let delay = foreground ? 5 : 20
                 finalRefresh = Task { [weak self] in
-                    do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                    do { try await Task.sleep(for: .seconds(delay)) } catch { return }
                     guard let self, self.isRecording else { return }
                     self.finalRefresh = nil
                     self.analyzeSnapshot(date: date)
