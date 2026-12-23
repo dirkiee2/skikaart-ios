@@ -1527,6 +1527,13 @@ export const SkiCore = {
     return JSON.stringify(matchSegmentsAgainst(groups, data.lifts.features, rc, segments));
   },
 
+  /** Sleutels van de pistes in de lijst van een gebied, zonder het geladen gebied te wijzigen. */
+  runKeysWithAreaData(areaDataJson: string, shapeJson: string | null): string {
+    const shape = shapeJson ? (JSON.parse(shapeJson) as AreaShape) : null;
+    const inArea: AreaTest = shape ? (p: Position) => pointInShape(shape, p[0], p[1]) : null;
+    return JSON.stringify(listedRuns(groupRuns(JSON.parse(areaDataJson) as AreaData), inArea).map((g) => g.key));
+  },
+
   liftsGeoJSON(): string {
     return JSON.stringify(currentData?.lifts ?? EMPTY_FC);
   },

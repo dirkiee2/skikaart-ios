@@ -205,6 +205,9 @@ public final class AppModel {
     public let track = TrackRecorder()
     private let watchLink = WatchLink()
     private let pauseReminder = PauseReminder()
+    private let recordNotifier = RecordNotifier()
+    /// Pistes per gebied, zodat de voortgang bij een skidag het gebiedsbestand maar één keer leest.
+    private var areaRunKeys: [String: Set<String>] = [:]
     public let family = FamilyModel()
     public let skiedRuns = SkiedRunsStore()
     public let liveActivity = LiveActivityManager()
@@ -2049,6 +2052,7 @@ public final class AppModel {
     public func stopSkiDay() {
         pauseReminder.cancel()
         track.prepareToStop()
+        announceRecords(finished: true)
         let finalState = makeLiveActivityState(isRecording: false)
         let areaName = activeArea?.n ?? resolvedTrackAreaName()
         let date = TrackAnalyzer.todayDateString()
@@ -2059,8 +2063,26 @@ public final class AppModel {
         liveActivity.stop(areaName: areaName, finalState: finalState, date: date, durationSeconds: duration)
     }
 
+    /// Meldt een verbroken record zodra de afdaling voorbij is, ook met de iPhone in je zak.
+    private func announceRecords(finished: Bool = false) {
+        guard track.isRecording, track.summariesReady, finished || !SkiRecords.isSkiing(track.liveStats) else { return }
+        let date = TrackAnalyzer.todayDateString(track.startedAt ?? Date())
+        recordNotifier.announce(SkiRecords.broken(on: date, days: track.daySummaries.values))
+    }
+
+    /// Hoeveel pistes van een gebied zijn afgevinkt. Vraagt niets op en werkt daarom na `matchSegments`.
+    func areaProgress(_ areaId: String) async -> (skied: Int, total: Int)? {
+        if areaRunKeys[areaId] == nil, let core, let json = areaDataCache[areaId] {
+            let shape = await areaStore.loadAreaShapeJSON(areaId: areaId, localOnly: true)
+            areaRunKeys[areaId] = (try? await core.runKeys(areaDataJSON: json, shapeJSON: shape)).map { Set($0) }
+        }
+        guard let keys = areaRunKeys[areaId], !keys.isEmpty else { return nil }
+        return (skiedRuns.skiedKeys(in: areaId).filter { keys.contains($0) }.count, keys.count)
+    }
+
     private func handleTrackStatsChanged() {
         watchLink.publish()
+        announceRecords()
         if track.isRecording && !track.foreground {
             syncLiveActivityAndWidget(force: false)
             return

@@ -19,6 +19,7 @@ struct SkiDayDetailView: View {
     @State private var replay = SkiDayReplayState()
     @State private var inlineCamera: MapCameraPosition = .automatic
     @State private var showFullScreenReplay = false
+    @State private var areaProgress: (skied: Int, total: Int)?
 
     private var isToday: Bool {
         date == TrackAnalyzer.todayDateString()
@@ -77,6 +78,18 @@ struct SkiDayDetailView: View {
             } else if let data = effectiveData, data.stats.points.count >= 2 {
                 routePreviewSection(data: data)
                 statsSection(data: data)
+                SkiDayRecordsSection(records: SkiRecords.held(on: date, days: model.track.daySummaries.values))
+                SkiDayElevationSection(stats: data.stats)
+                SkiDayTimeSection(split: SkiDayInsights.timeSplit(data.stats))
+                SkiDayColorsSection(shares: SkiDayInsights.colorShares(runs: data.stats.runs, matches: effectiveMatches))
+                bestRunsSection(data: data)
+                SkiDayComparisonSection(
+                    comparison: SkiDayInsights.comparison(date: date, stats: data.stats, summaries: model.track.daySummaries),
+                    recording: isRecordingThisDay
+                )
+                if let areaProgress {
+                    SkiDayAreaSection(areaName: resolvedAreaName, skied: areaProgress.skied, total: areaProgress.total)
+                }
                 groupedRunsSection(data: data)
                 groupedLiftsSection(data: data)
                 timelineSection(data: data)
@@ -314,7 +327,7 @@ struct SkiDayDetailView: View {
                         Divider()
                         MetricColumn(label: "Skiën", value: TrackAnalyzer.formatDistance(s.skiMeters))
                         Divider()
-                        MetricColumn(label: "Hoogte ↓", value: "\(Int(s.vertical.rounded())) m")
+                        MetricColumn(label: "Hoogte ↓", value: PisteFormat.altitude(s.vertical))
                     }
                     Divider()
                     HStack {
@@ -332,7 +345,7 @@ struct SkiDayDetailView: View {
                         Divider()
                         MetricColumn(
                             label: "Hoogste punt",
-                            value: s.maxAlt.map { "\(Int($0.rounded())) m" } ?? "–"
+                            value: s.maxAlt.map { PisteFormat.altitude($0) } ?? "–"
                         )
                     }
                 }
@@ -352,7 +365,7 @@ struct SkiDayDetailView: View {
                         Divider()
                         MetricColumn(
                             label: "Hoogste punt",
-                            value: s.maxAlt.map { "\(Int($0.rounded())) m" } ?? "–"
+                            value: s.maxAlt.map { PisteFormat.altitude($0) } ?? "–"
                         )
                         Divider()
                         MetricColumn(label: "GPS-punten", value: "\(s.points.count)")
@@ -365,6 +378,33 @@ struct SkiDayDetailView: View {
         } footer: {
             if !s.hasSkiActivity {
                 Text("Afdalingen en liften worden automatisch herkend zodra je minstens 30 m daalt of 40 m stijgt.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func bestRunsSection(data: TrackDayData) -> some View {
+        let best = SkiDayInsights.bestRuns(data.stats.runs)
+        if !best.isEmpty {
+            Section("Beste afdalingen") {
+                ForEach(best) { item in
+                    let match = effectiveMatches[item.segment.id]
+                    Button {
+                        replay.pause()
+                        model.showTrackSegmentOnMap(
+                            item.segment,
+                            in: data,
+                            match: match,
+                            matches: effectiveMatches,
+                            colorMode: replay.colorMode,
+                            resolvedAreaId: resolvedAreaId
+                        )
+                    } label: {
+                        BestRunRow(run: item, name: match.map { $0.name == $0.ref ? "Piste \($0.ref)" : $0.name })
+                    }
+                    .tint(.primary)
+                    .accessibilityIdentifier("dayDetail.best.\(item.id)")
+                }
             }
         }
     }
@@ -407,7 +447,7 @@ struct SkiDayDetailView: View {
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
                                 Text(
-                                    "\(item.count)× · \(TrackAnalyzer.formatDistance(item.totalMeters)) · \(Int(item.totalVertical.rounded())) m ↓ · max \(TrackAnalyzer.formatKmh(item.topSpeed))"
+                                    "\(item.count)× · \(TrackAnalyzer.formatDistance(item.totalMeters)) · \(PisteFormat.altitude(item.totalVertical)) ↓ · max \(TrackAnalyzer.formatKmh(item.topSpeed))"
                                 )
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -462,7 +502,7 @@ struct SkiDayDetailView: View {
                                     .lineLimit(1)
                                 let mins = max(1, Int((item.totalSeconds / 60.0).rounded()))
                                 let typePrefix = item.match.typeLabel.map { "\($0) · " } ?? ""
-                                Text("\(item.count)× · \(typePrefix)\(Int(item.totalVertical.rounded())) m ↑ · \(mins) min")
+                                Text("\(item.count)× · \(typePrefix)\(PisteFormat.altitude(item.totalVertical)) ↑ · \(mins) min")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .monospacedDigit()
@@ -576,6 +616,7 @@ struct SkiDayDetailView: View {
         resolvedAreaId = result.areaId ?? data.areaId
         matches = result.matches
         isMatching = false
+        if let resolvedAreaId { areaProgress = await model.areaProgress(resolvedAreaId) }
     }
 
     private struct AggregatedSegment: Identifiable {
@@ -685,7 +726,7 @@ struct TrackTimelineRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
 
             Spacer(minLength: 4)
@@ -708,16 +749,18 @@ struct TrackTimelineRow: View {
         let time = SkiDayDateFormatter.time(segment.startT)
         if segment.kind == .lift {
             let mins = max(1, Int(((segment.endT - segment.startT) / 60_000.0).rounded()))
-            let vert = Int(segment.vertical.rounded())
+            let vert = PisteFormat.altitude(segment.vertical)
             if let typeLabel = match?.typeLabel {
-                return "\(time) · \(typeLabel) · \(vert) m ↑ · \(mins) min"
+                return "\(time) · \(typeLabel) · \(vert) ↑ · \(mins) min"
             }
-            return "\(time) · \(vert) m ↑ · \(mins) min"
+            return "\(time) · \(vert) ↑ · \(mins) min"
         }
         let dist = TrackAnalyzer.formatDistance(segment.meters)
-        let vert = Int(segment.vertical.rounded())
-        let speed = TrackAnalyzer.formatKmh(segment.topSpeed)
-        return "\(time) · \(dist) · \(vert) m ↓ · max \(speed)"
+        let vert = PisteFormat.altitude(segment.vertical)
+        let duration = TrackAnalyzer.formatDuration((segment.endT - segment.startT) / 1000)
+        let average = Int((SkiDayInsights.averageSpeed(segment) * 3.6).rounded())
+        let top = TrackAnalyzer.formatKmh(segment.topSpeed)
+        return "\(time) · \(dist) · \(vert) ↓\n\(duration) · gem. \(average) · max \(top)"
     }
 }
 

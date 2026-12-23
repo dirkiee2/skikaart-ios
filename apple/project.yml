@@ -129,6 +129,8 @@ targets:
         buildPhase: resources
       - path: TestData/Skikaart-proefdag-2018-03-14.zip
         buildPhase: resources
+      - path: TestData/skidag-ischgl.json
+        buildPhase: resources
       - path: core/fixtures/golden.json
         buildPhase: resources
     dependencies:

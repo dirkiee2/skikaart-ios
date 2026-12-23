@@ -98,7 +98,7 @@ jobs:
           root = Path(sys.argv[1])
           for test in json.loads((root / "manifest.json").read_text()):
               for item in test.get("attachments", []):
-                  for name in ("skikaart-voorbeeld", "skikaart-widgets"):
+                  for name in ("skikaart-voorbeeld", "skikaart-widgets", "skikaart-statistieken"):
                       if item.get("suggestedHumanReadableName", "").startswith(name):
                           shutil.copyfile(root / item["exportedFileName"], name + ".png")
           PY
@@ -109,6 +109,7 @@ jobs:
           path: |
             skikaart-voorbeeld.png
             skikaart-widgets.png
+            skikaart-statistieken.png
           if-no-files-found: ignore
           retention-days: 7
       - name: SwiftUI-app bouwen voor simulator

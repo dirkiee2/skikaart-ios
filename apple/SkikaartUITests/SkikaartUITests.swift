@@ -749,4 +749,37 @@ extension SkikaartUITests {
         tapWhenReady(app.buttons["track.stopButton"], in: app, timeout: 10)
         XCTAssertTrue(app.buttons["track.startButton"].waitForExistence(timeout: 10), "Stoppen vanuit de pauze lukte niet")
     }
+
+    // MARK: - 19. Skidag: records en extra statistieken van een voorbeelddag
+
+    @MainActor
+    func test19_skiDayStatistics() {
+        let app = launchApp(start: "skidag")
+        let record = app.buttons["track.record.bestDay"]
+        reveal(record, in: app, name: "records")
+        capture("28-records", app: app)
+        record.tap()
+
+        func element(_ id: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(identifier: id).firstMatch
+        }
+        // Deze dag heeft alle records, dus het blok staat ook in het dagoverzicht.
+        for (id, name) in [
+            ("dayDetail.elevationChart", "29-hoogtegrafiek"),
+            ("dayDetail.timeSplit", "30-tijdverdeling"),
+            ("dayDetail.colorShares", "31-pistekleuren"),
+            ("dayDetail.best.fastest", "32-beste-afdalingen"),
+            ("dayDetail.areaProgress", "33-vergelijking-en-gebied"),
+        ] {
+            // Kleine stukken scrollen, anders schiet een blok tussen twee vegen door uit beeld.
+            for _ in 0..<12 where !(element(id).exists && element(id).isHittable) {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.7))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.4)),
+                           withVelocity: .slow, thenHoldForDuration: 0.2)
+            }
+            let visible = element(id).waitForExistence(timeout: 10) && element(id).isHittable
+            capture(visible ? name : "ontbreekt-" + name, app: app)
+            XCTAssertTrue(visible, "Niet zichtbaar: " + name)
+        }
+    }
 }

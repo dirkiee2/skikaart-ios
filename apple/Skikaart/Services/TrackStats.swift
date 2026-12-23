@@ -102,13 +102,14 @@ public struct DayStats: Sendable, Equatable {
 public struct TrackDaySummary: Sendable, Equatable, Identifiable {
     public var id: String { date }
     public let date: String
-    public let areaId: String?
+    public private(set) var areaId: String?
     public let locationName: String?
     public let source: String?
     public let pointCount: Int
     public let runCount: Int
     public let liftCount: Int
     public let skiMeters: Double
+    public let longestRunMeters: Double
     public let totalMeters: Double
     public let vertical: Double
     public let topSpeed: Double
@@ -136,6 +137,7 @@ public struct TrackDaySummary: Sendable, Equatable, Identifiable {
         self.runCount = stats.runs.count
         self.liftCount = stats.lifts.count
         self.skiMeters = stats.skiMeters
+        self.longestRunMeters = stats.runs.map(\.meters).max() ?? 0
         self.totalMeters = stats.totalMeters
         self.vertical = stats.vertical
         self.topSpeed = stats.effectiveTopSpeed
@@ -147,57 +149,9 @@ public struct TrackDaySummary: Sendable, Equatable, Identifiable {
 
     /// Retourneert een kopie met bijgewerkte `areaId` zonder de berekende dagstatistieken te verliezen.
     public func withAreaId(_ newAreaId: String) -> TrackDaySummary {
-        TrackDaySummary(
-            date: date,
-            areaId: newAreaId,
-            locationName: locationName,
-            source: source,
-            pointCount: pointCount,
-            runCount: runCount,
-            liftCount: liftCount,
-            skiMeters: skiMeters,
-            totalMeters: totalMeters,
-            vertical: vertical,
-            topSpeed: topSpeed,
-            maxAlt: maxAlt,
-            durationSeconds: durationSeconds,
-            startT: startT,
-            endT: endT
-        )
-    }
-
-    private init(
-        date: String,
-        areaId: String?,
-        locationName: String?,
-        source: String?,
-        pointCount: Int,
-        runCount: Int,
-        liftCount: Int,
-        skiMeters: Double,
-        totalMeters: Double,
-        vertical: Double,
-        topSpeed: Double,
-        maxAlt: Double?,
-        durationSeconds: Double,
-        startT: Double?,
-        endT: Double?
-    ) {
-        self.date = date
-        self.areaId = areaId
-        self.locationName = locationName
-        self.source = source
-        self.pointCount = pointCount
-        self.runCount = runCount
-        self.liftCount = liftCount
-        self.skiMeters = skiMeters
-        self.totalMeters = totalMeters
-        self.vertical = vertical
-        self.topSpeed = topSpeed
-        self.maxAlt = maxAlt
-        self.durationSeconds = durationSeconds
-        self.startT = startT
-        self.endT = endT
+        var copy = self
+        copy.areaId = newAreaId
+        return copy
     }
 }
 

@@ -277,6 +277,11 @@ public actor SkiCore {
         try invokeJSON("matchTrackSegmentsWithAreaData", [areaDataJSON, convention.rawValue, try encodeJSON(segments)])
     }
 
+    /// Sleutels van de pistes in de lijst van een gebied (raakt de geladen gebiedsstatus niet).
+    public func runKeys(areaDataJSON: String, shapeJSON: String?) throws -> [String] {
+        try invokeJSON("runKeysWithAreaData", [areaDataJSON, shapeJSON ?? NSNull()])
+    }
+
     public func liftsGeoJSON() throws -> String {
         try invokeString("liftsGeoJSON", [])
     }
