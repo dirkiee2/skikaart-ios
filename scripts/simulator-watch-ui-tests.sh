@@ -10,9 +10,18 @@ choices = [d for rt, rows in devices.items() if "watchOS" in rt for d in rows if
 if not choices: sys.exit("Geen Apple Watch-simulator van 46 mm")
 print(choices[-1]["udid"])
 ')
+xcodebuild build-for-testing -project apple/Skikaart.xcodeproj -scheme SkikaartWatch \
+  -destination "platform=watchOS Simulator,id=$device" -derivedDataPath build-watch > "$OUT/xcodebuild-build.log" 2>&1 || {
+    grep -E "error:|\*\* " "$OUT/xcodebuild-build.log" | tail -n 40; exit 1; }
 xcrun simctl bootstatus "$device" -b
+# De eerste start op een verse simulator duurt lang. Doe die los van de test, met een beeld als bewijs.
+xcrun simctl install "$device" build-watch/Build/Products/Debug-watchsimulator/SkikaartWatch.app
+xcrun simctl launch "$device" nl.skikaart.app.watchkitapp -AppleLocale nl_NL -AppleLanguages '(nl)' -skiStoreSample skidag
+sleep 20
+xcrun simctl io "$device" screenshot "$OUT/screenshots/00-los-gestart.png" || true
+xcrun simctl terminate "$device" nl.skikaart.app.watchkitapp || echo "De Watch-app draaide niet meer"
 status=0
-xcodebuild test -project apple/Skikaart.xcodeproj -scheme SkikaartWatch \
+xcodebuild test-without-building -project apple/Skikaart.xcodeproj -scheme SkikaartWatch \
   -destination "platform=watchOS Simulator,id=$device" \
   -resultBundlePath "$OUT/Watch.xcresult" -derivedDataPath build-watch > "$OUT/xcodebuild-watch.log" 2>&1 || status=$?
 grep -E "error:|Test Case|Executed|\*\* " "$OUT/xcodebuild-watch.log" | tail -n 40 || true
@@ -31,5 +40,6 @@ if manifest.exists():
                 shutil.copyfile(out / "raw" / item["exportedFileName"], out / "screenshots" / name)
 PY
 fi
+find ~/Library/Logs/DiagnosticReports -name "SkikaartWatch*" -exec cp {} "$OUT/" \; 2>/dev/null || true
 rm -rf "$OUT/raw" "$OUT/Watch.xcresult"
 exit "$status"

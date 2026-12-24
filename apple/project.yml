@@ -192,6 +192,8 @@ schemes:
       config: Debug
     test:
       config: Debug
+      # Met een debugger duurt het starten op de Watch-simulator te lang.
+      debugEnabled: false
       targets:
         - name: SkikaartWatchUITests
   Skikaart:
