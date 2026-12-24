@@ -3,20 +3,29 @@
 set -euo pipefail
 OUT="${1:-watch-test-results}"
 mkdir -p "$OUT/screenshots"
-device=$(xcrun simctl list devices available -j | python3 -c '
-import sys, json
-devices = json.load(sys.stdin)["devices"]
-choices = [d for rt, rows in devices.items() if "watchOS" in rt for d in rows if "46mm" in d["name"]]
-if not choices: sys.exit("Geen Apple Watch-simulator van 46 mm")
-print(choices[-1]["udid"])
+# Een eigen Watch zonder gekoppelde iPhone. Anders start er een tweede simulator mee en wordt de computer te traag.
+device=$(xcrun simctl list -j | python3 -c '
+import json, subprocess, sys
+data = json.load(sys.stdin)
+kind = [d for d in data["devicetypes"] if d["name"].startswith("Apple Watch") and "46mm" in d["name"]][-1]
+runtimes = [r for r in data["runtimes"] if r["isAvailable"] and r["name"].startswith("watchOS")
+            and any(t["identifier"] == kind["identifier"] for t in r["supportedDeviceTypes"])]
+runtime = max(runtimes, key=lambda r: [int(x) for x in r["version"].split(".")])
+print(subprocess.check_output(["xcrun", "simctl", "create", "Skikaart-test", kind["identifier"], runtime["identifier"]], text=True).strip())
 ')
+trap 'xcrun simctl delete "$device" || true' EXIT
+echo "Watch-simulator $device"
+xcrun simctl boot "$device"
 xcodebuild build-for-testing -project apple/Skikaart.xcodeproj -scheme SkikaartWatch \
   -destination "platform=watchOS Simulator,id=$device" -derivedDataPath build-watch > "$OUT/xcodebuild-build.log" 2>&1 || {
     grep -E "error:|\*\* " "$OUT/xcodebuild-build.log" | tail -n 40; exit 1; }
 xcrun simctl bootstatus "$device" -b
 # De eerste start op een verse simulator duurt lang. Doe die los van de test, met een beeld als bewijs.
 xcrun simctl install "$device" build-watch/Build/Products/Debug-watchsimulator/SkikaartWatch.app
-xcrun simctl launch "$device" nl.skikaart.app.watchkitapp -AppleLocale nl_NL -AppleLanguages '(nl)' -skiStoreSample skidag
+for attempt in 1 2 3; do
+  xcrun simctl launch "$device" nl.skikaart.app.watchkitapp -AppleLocale nl_NL -AppleLanguages '(nl)' -skiStoreSample skidag && break
+  echo "Starten mislukt, poging $attempt"; sleep 15
+done
 sleep 20
 xcrun simctl io "$device" screenshot "$OUT/screenshots/00-los-gestart.png" || true
 xcrun simctl terminate "$device" nl.skikaart.app.watchkitapp || echo "De Watch-app draaide niet meer"

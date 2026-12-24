@@ -21,7 +21,8 @@ final class SkikaartWatchUITests: XCTestCase {
     @MainActor
     func test01_workoutMeasuresHeartRateAndIsSaved() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        // Met de bundel-ID start de test de app zelf. Starten via Xcode liep op de Watch-simulator vast.
+        let app = XCUIApplication(bundleIdentifier: "nl.skikaart.app.watchkitapp")
         app.launchArguments = ["-AppleLanguages", "(nl)", "-AppleLocale", "nl_NL", "-skiStoreSample", "training"]
         app.launch()
         capture("01-start")
