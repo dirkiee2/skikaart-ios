@@ -812,7 +812,8 @@ extension SkikaartUITests {
     private func allowHealth(in app: XCUIApplication, shot: String) {
         // Het toestemmingsscherm is van iOS en volgt de taal van de simulator.
         let all = app.cells["UIA.Health.AuthSheet.AllCategoryButton"]
-        let sheet = all.waitForExistence(timeout: 30)
+        // Op een verse simulator moet de Gezondheid-dienst eerst nog opstarten.
+        let sheet = all.waitForExistence(timeout: 120)
         capture(shot + "-toestemming", app: app)
         if !sheet { print(app.debugDescription) }
         XCTAssertTrue(sheet, "Toestemmingsscherm van Gezondheid niet gevonden")
