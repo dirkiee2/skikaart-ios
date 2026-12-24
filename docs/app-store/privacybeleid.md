@@ -1,6 +1,6 @@
 # Privacybeleid Skikaart
 
-Geldig vanaf 20 december 2026
+Geldig vanaf 24 december 2026
 
 ## Wie zijn wij
 
@@ -36,6 +36,8 @@ Alleen leden van jouw groep zien deze gegevens. Om lid te worden heb je de actue
 
 Een snelbericht deelt geen locatie. Alleen het laatste bericht per lid is maximaal 30 minuten zichtbaar. De opruimtaak wist het daarna binnen enkele uren. Je reactie op een afspraak blijft bij die afspraak tot je de reactie intrekt, de groep verlaat of iemand de afspraak vervangt of wist.
 We gebruiken de gegevens alleen om de familiefunctie te laten werken. We verkopen ze niet en delen ze niet met anderen.
+
+Cloudflare kan bij verzoeken aan onze server technische gegevens vastleggen, zoals je IP-adres, het tijdstip en het opgevraagde adres met de groepscode. Deze logs worden maximaal 7 dagen bewaard en gebruiken we alleen om storingen en misbruik te onderzoeken.
 
 Je iPhone berekent afstanden uit locaties die al beschikbaar zijn. Met *Afstanden bijwerken* vraag je eenmalig je locatie op. Dit zet live delen niet aan. Een route naar een groepslid gebruikt diens laatste meting en is niet beschikbaar als deellink.
 
