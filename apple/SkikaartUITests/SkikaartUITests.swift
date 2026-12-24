@@ -804,16 +804,22 @@ extension SkikaartUITests {
         if !sheet { print(app.debugDescription) }
         XCTAssertTrue(sheet, "Toestemmingsscherm van Gezondheid niet gevonden")
         all.tap()
-        // De knop staat onderaan het scherm.
-        let allow = app.staticTexts.matching(NSPredicate(format: "label IN %@", ["Allow", "Sta toe"])).firstMatch
+        // De knop staat onderaan het scherm. iOS kan daarna nog een vervolgscherm tonen.
+        let allow = app.buttons["UIA.Health.Allow.Button"]
         for _ in 0..<4 where !(allow.exists && allow.isHittable) { app.swipeUp() }
         capture("36-gezondheid-alles-aan", app: app)
-        if !allow.isHittable { print(app.debugDescription) }
+        if !allow.exists { print(app.debugDescription) }
         XCTAssertTrue(allow.isHittable, "Knop om toe te staan niet gevonden")
         allow.tap()
+        let figures = app.descendants(matching: .any).matching(identifier: "dayDetail.health.figures").firstMatch
+        if !figures.waitForExistence(timeout: 10) {
+            capture("36b-gezondheid-vervolg", app: app)
+            print(app.debugDescription)
+            for _ in 0..<4 where allow.exists && !allow.isHittable { app.swipeUp() }
+            if allow.exists { allow.tap() }
+        }
 
         scrollSlowly(to: "dayDetail.health.chart", name: "37-hartslag", in: app)
-        let figures = app.descendants(matching: .any).matching(identifier: "dayDetail.health.figures").firstMatch
         XCTAssertTrue(figures.label.contains("kcal"), "Verbruik ontbreekt: " + figures.label)
     }
 }
