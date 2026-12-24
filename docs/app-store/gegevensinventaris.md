@@ -1,6 +1,6 @@
 # Gegevensinventaris Skikaart 2.23.0
 
-Bijgewerkt op 22 december 2026 voor iOS 2.23.0 en watchOS 26 en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/b3993bb/worker).
+Bijgewerkt op 24 december 2026 voor iOS 2.23.0 en watchOS 26 en [de familieserver](https://github.com/dirkiee2/Ski-app/tree/b3993bb/worker).
 De controles hieronder gaan over het gedrag in de broncode, de automatische tests en de privacymanifesten van de ondertekende distributiebuild.
 
 ## 1. Familiegroep (server: Cloudflare Worker + Durable Object per groep)
@@ -25,7 +25,7 @@ Alleen leden met een geldig `lid-id.token` kunnen de groep lezen of schrijven. D
 | Gebeurtenissen ("<naam> doet mee", "<naam>: verzamelen om …", "<naam> zette … op de planning") | server bij meedoen/ontmoeten/delen/plannen | `events[]` (max 30) | via `/notifications` aan de andere leden | laatste 30 gebeurtenissen, met kortere termijnen voor locatiemeldingen en vervangen afspraken | **ja** | *Naam* / *Overige gebruikersinhoud* |
 | Web-push-abonnement | alleen de web-app (`/push`); de iPhone-app gebruikt het niet | `members[].push` | niemand | tot vertrek | ja | n.v.t. voor de iOS-app |
 | Hele groep | – | alle sleutels | – | 30 dagen zonder activiteit (`GROUP_TTL_MS`), of als het laatste lid vertrekt: `deleteAll()` | ja, bij het laatste lid | – |
-| Serverlogs | `console.error` / `console.warn` bij fouten | Cloudflare Workers-logs | eigenaar | **nog te bevestigen** (Cloudflare-instelling) | – | – |
+| Serverlogs | Workers Logs van Cloudflare en `console.error` / `console.warn` bij fouten | verzoekgegevens zoals IP-adres, tijdstip en adres met groepscode, zonder inhoud van verzoeken | eigenaar | maximaal 7 dagen volgens de documentatie van Cloudflare. De stand in het dashboard is niet bekeken | nee, verloopt vanzelf | *Andere diagnostische gegevens*, *Gebruikers-ID* |
 
 ### Controle van de familiefunctie
 
@@ -89,5 +89,4 @@ Historisch. De [controle van de ondertekende IPA van build 91](https://github.co
 
 ## Nog te bevestigen
 
-- Bewaartermijn van Cloudflare-logs voor de Worker (dashboard › Workers › ski-app › Logs).
 - De praktijktest met twee iPhones, inclusief opgehaalde meldingen na een onderbreking en de zichtbare gegevens na vertrek.
