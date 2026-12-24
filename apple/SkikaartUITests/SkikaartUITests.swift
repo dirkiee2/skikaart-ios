@@ -804,19 +804,24 @@ extension SkikaartUITests {
         if !sheet { print(app.debugDescription) }
         XCTAssertTrue(sheet, "Toestemmingsscherm van Gezondheid niet gevonden")
         all.tap()
-        // De knop staat onderaan het scherm. iOS kan daarna nog een vervolgscherm tonen.
+        // De knop staat onderaan het scherm.
         let allow = app.buttons["UIA.Health.Allow.Button"]
         for _ in 0..<4 where !(allow.exists && allow.isHittable) { app.swipeUp() }
         capture("36-gezondheid-alles-aan", app: app)
         if !allow.exists { print(app.debugDescription) }
         XCTAssertTrue(allow.isHittable, "Knop om toe te staan niet gevonden")
         allow.tap()
+        // Vanaf iOS 27 kies je daarna tussen de laatste 30 dagen en alles.
+        let everything = app.staticTexts["All Recorded Data and Future Data"]
+        if everything.waitForExistence(timeout: 10) {
+            everything.tap()
+            capture("36b-gezondheid-hoeveel", app: app)
+            app.buttons["Allow"].tap()
+        }
         let figures = app.descendants(matching: .any).matching(identifier: "dayDetail.health.figures").firstMatch
-        if !figures.waitForExistence(timeout: 10) {
-            capture("36b-gezondheid-vervolg", app: app)
+        if !figures.waitForExistence(timeout: 15) {
+            capture("36c-gezondheid-vervolg", app: app)
             print(app.debugDescription)
-            for _ in 0..<4 where allow.exists && !allow.isHittable { app.swipeUp() }
-            if allow.exists { allow.tap() }
         }
 
         scrollSlowly(to: "dayDetail.health.chart", name: "37-hartslag", in: app)

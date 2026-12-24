@@ -51,6 +51,9 @@ private struct SkiDayHealthRow: View {
             case .connect:
                 Text("Zie je hartslag en verbruik bij je skidagen. Skikaart leest ze alleen en schrijft niets in Gezondheid.")
                     .font(.subheadline)
+                Text("Vraagt je iPhone hoeveel je wilt delen? Kies dan alle gegevens, anders ontbreken oudere skidagen.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Button { connect() } label: {
                     // In een lijst krijgt het icoon van een Label de accentkleur en valt het weg op de knop.
                     HStack(spacing: 6) {
@@ -118,7 +121,7 @@ struct SkiDayHealthEmpty: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Geen metingen gevonden").font(.subheadline.weight(.semibold))
-            Text("Draag je Apple Watch tijdens het skiën. Had je hem wel om? Open de Gezondheid-app, tik op je profiel en kijk bij Apps of Skikaart mag lezen.")
+            Text("Draag je Apple Watch tijdens het skiën. Had je hem wel om? Open de Gezondheid-app, tik op je profiel en kijk bij Apps of Skikaart mag lezen. Voor oudere skidagen is toegang tot alle gegevens nodig.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }

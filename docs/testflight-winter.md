@@ -155,7 +155,7 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 
 ## 2.24.0 · Hartslag en verbruik uit Apple Gezondheid
 
-1. Open bij Skidag een eerdere skidag waarop je je Apple Watch droeg. Tik onder de hoogtegrafiek op Koppel Apple Gezondheid en geef toegang tot hartslag en actieve energie.
+1. Open bij Skidag een eerdere skidag waarop je je Apple Watch droeg. Tik onder de hoogtegrafiek op Koppel Apple Gezondheid en geef toegang tot hartslag en actieve energie. Kies alle gegevens als je iPhone vraagt hoeveel je wilt delen. Met alleen de laatste 30 dagen blijven oudere skidagen leeg.
 2. Vergelijk het gemiddelde, de hoogste hartslag en het verbruik met de Gezondheid-app over dezelfde uren. Schuif over de grafiek.
 3. Kijk of de hartslag tijdens het skiën, in de lift en bij de zwaarste afdaling klopt met hoe het voelde.
 4. Start bij een volgende skidag of wandeling ook een training op je Watch. Zonder training meet hij veel minder vaak. Je hebt dan twee opnames, let dus op je batterij.
