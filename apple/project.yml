@@ -16,7 +16,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "2.23.0"
+    MARKETING_VERSION: "2.24.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     IPHONEOS_DEPLOYMENT_TARGET: "26.0"
@@ -49,6 +49,7 @@ targets:
     entitlements:
       path: Skikaart/Skikaart.entitlements
       properties:
+        com.apple.developer.healthkit: true
         com.apple.security.application-groups:
           - group.nl.skikaart.app
     settings:

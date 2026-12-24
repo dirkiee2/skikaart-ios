@@ -162,11 +162,18 @@ struct SkiDayInsightsTests {
         let others = [day("2026-12-20", runs: [1500, 1200], vertical: 900), day("2026-12-21", runs: [2600, 1800, 2000], vertical: 2100)]
         let comparison = SkiDayInsights.comparison(date: "2026-12-22", stats: stats,
                                                    summaries: Dictionary(uniqueKeysWithValues: others.map { ($0.date, $0) }))
+        let start = try #require(stats.startT), end = try #require(stats.endT)
+        let health = HealthDay(heart: stride(from: start, to: end, by: 60_000).map { t in
+            let bpm = 118 + 34 * sin((t - start) / 540_000)
+            return HeartSample(t: t, bpm: bpm, high: bpm + 4)
+        }, kilocalories: 1243)
         let column = VStack(alignment: .leading, spacing: 14) {
             ForEach(SkiRecords.all([TrackDaySummary(date: "2026-12-22", areaId: nil, stats: stats)])) {
                 SkiRecordRow(record: $0, detail: "Je beste tot nu toe")
             }
             SkiDayElevationChart(samples: samples)
+            SkiDayHealthContent(day: health, segments: stats.timelineSegments, runs: stats.runs, matches: matches)
+            SkiDayHealthEmpty()
             SkiDayTimeSection(split: SkiDayInsights.timeSplit(stats))
             SkiDayColorsSection(shares: SkiDayInsights.colorShares(runs: stats.runs, matches: matches))
             ForEach(SkiDayInsights.bestRuns(stats.runs)) { BestRunRow(run: $0, name: "Piste 24") }

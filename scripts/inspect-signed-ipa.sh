@@ -57,6 +57,15 @@ for bundle in "$APP" "$WIDGET"; do
     echo "Gevonden entitlements voor $name:"
     printf '%s\n' "$ents"
   fi
+  # Zonder dit recht mislukt elke vraag aan Apple Gezondheid. Alleen de app heeft het nodig.
+  if [ "$bundle" = "$APP" ]; then
+    if printf '%s' "$ents" | tr -d ' \n\t' | grep -q '<key>com.apple.developer.healthkit</key><true/>'; then
+      echo "Toegang tot Apple Gezondheid aanwezig in $name."
+    else
+      fail=1
+      echo "::error::$name mist entitlement com.apple.developer.healthkit"
+    fi
+  fi
   if [ -f "$bundle/PrivacyInfo.xcprivacy" ]; then manifest="ja"; else manifest="**nee**"; fail=1; echo "::error::$name mist PrivacyInfo.xcprivacy"; fi
   echo "| $name | $group | $manifest |" >> "$SUMMARY"
 done

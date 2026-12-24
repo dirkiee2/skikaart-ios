@@ -760,9 +760,6 @@ extension SkikaartUITests {
         capture("28-records", app: app)
         record.tap()
 
-        func element(_ id: String) -> XCUIElement {
-            app.descendants(matching: .any).matching(identifier: id).firstMatch
-        }
         // Deze dag heeft alle records, dus het blok staat ook in het dagoverzicht.
         for (id, name) in [
             ("dayDetail.elevationChart", "29-hoogtegrafiek"),
@@ -771,15 +768,51 @@ extension SkikaartUITests {
             ("dayDetail.best.fastest", "32-beste-afdalingen"),
             ("dayDetail.areaProgress", "33-vergelijking-en-gebied"),
         ] {
-            // Kleine stukken scrollen, anders schiet een blok tussen twee vegen door uit beeld.
-            for _ in 0..<12 where !(element(id).exists && element(id).isHittable) {
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.7))
-                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.4)),
-                           withVelocity: .slow, thenHoldForDuration: 0.2)
-            }
-            let visible = element(id).waitForExistence(timeout: 10) && element(id).isHittable
-            capture(visible ? name : "ontbreekt-" + name, app: app)
-            XCTAssertTrue(visible, "Niet zichtbaar: " + name)
+            scrollSlowly(to: id, name: name, in: app)
         }
+    }
+
+    /// Scrolt in kleine stukken, anders schiet een blok tussen twee vegen door uit beeld.
+    @MainActor
+    @discardableResult
+    private func scrollSlowly(to id: String, name: String, in app: XCUIApplication) -> XCUIElement {
+        let element = app.descendants(matching: .any).matching(identifier: id).firstMatch
+        for _ in 0..<12 where !(element.exists && element.isHittable) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.4)),
+                       withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        let visible = element.waitForExistence(timeout: 10) && element.isHittable
+        capture(visible ? name : "ontbreekt-" + name, app: app)
+        XCTAssertTrue(visible, "Niet zichtbaar: " + name)
+        return element
+    }
+
+    /// Vraagt echte toegang aan Apple Gezondheid in de simulator, zet er fictieve metingen in en leest die terug.
+    @MainActor
+    func test20_appleHealth() {
+        let app = launchApp(start: "skidag", extraArguments: ["-gezondheidProef", "YES"])
+        let record = app.buttons["track.record.bestDay"]
+        reveal(record, in: app, name: "records")
+        record.tap()
+        scrollSlowly(to: "dayDetail.health.connect", name: "34-gezondheid-koppelen", in: app).tap()
+
+        // Het toestemmingsscherm is van iOS en volgt de taal van de simulator.
+        func systemElement(_ labels: [String]) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", labels)).firstMatch
+        }
+        let all = systemElement(["Turn On All", "Zet alles aan", "Schakel alles in", "Alles inschakelen"])
+        let allow = systemElement(["Allow", "Sta toe"])
+        let sheet = all.waitForExistence(timeout: 30)
+        capture("35-gezondheid-toestemming", app: app)
+        if !sheet { print(app.debugDescription) }
+        XCTAssertTrue(sheet, "Toestemmingsscherm van Gezondheid niet gevonden")
+        all.tap()
+        XCTAssertTrue(allow.waitForExistence(timeout: 5))
+        allow.tap()
+
+        scrollSlowly(to: "dayDetail.health.chart", name: "36-hartslag", in: app)
+        let figures = app.descendants(matching: .any).matching(identifier: "dayDetail.health.figures").firstMatch
+        XCTAssertTrue(figures.label.contains("kcal"), "Verbruik ontbreekt: " + figures.label)
     }
 }

@@ -80,6 +80,7 @@ struct SkiDayDetailView: View {
                 statsSection(data: data)
                 SkiDayRecordsSection(records: SkiRecords.held(on: date, days: model.track.daySummaries.values))
                 SkiDayElevationSection(stats: data.stats)
+                SkiDayHealthSection(stats: data.stats, matches: effectiveMatches)
                 SkiDayTimeSection(split: SkiDayInsights.timeSplit(data.stats))
                 SkiDayColorsSection(shares: SkiDayInsights.colorShares(runs: data.stats.runs, matches: effectiveMatches))
                 bestRunsSection(data: data)

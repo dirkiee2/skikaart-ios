@@ -53,9 +53,15 @@ Staat de skidag op pauze, dan bewaart en verstuurt de app geen posities. De iPho
 
 De geschatte aankomsttijd, afstanden en controle op nabijheid worden op de iPhone berekend. De melding binnen 200 m vereist toestemming per afspraak en toestemming voor iOS-meldingen. Tijdens een achtergrondopname vraagt de app hiervoor hoogstens eenmaal per minuut extra de groepsstatus op. Een melding met naam kan in het Berichtencentrum blijven staan.
 
+## Apple Gezondheid (alleen testversie 2.24.0)
+
+Na toestemming leest de iPhone de hartslag en actieve calorieën tussen de eerste en laatste GPS-meting van een geopende skidag. De cijfers staan alleen in het werkgeheugen. Ze komen niet in het dagbestand, een reservekopie, de deelkaart, de widget, de Live Activity, de Watch of de familiegroep. De app schrijft niets in Gezondheid. In een ontwikkelbuild vult de schermtest de simulator met fictieve metingen.
+
+Vóór een openbare versie: privacybeleid, reviewnotities en de vragen over gezondheid bij Apple bijwerken.
+
 ## Apple Watch en FIT
 
-De Watch ontvangt via WatchConnectivity de opnamestatus, deelvoorkeur en dagcijfers van de iPhone. Het laatste overzicht kan ook zonder verbinding op het horloge staan, met het tijdstip van de update. De afspraak van vandaag (ID, naam, tijd en toezegging) gaat alleen mee bij een rechtstreeks antwoord. Directe antwoorden kunnen ook namen van groepsleden, meetmomenten, afstanden, windrichtingen en een tijdelijke groepsidentificatie bevatten. Die informatie staat alleen in het werkgeheugen van de Watch-app. De Watch stuurt de keuze voor deelname of een snelbericht terug via de iPhone. Geen coördinaten of toegangstokens in de berichten. Geen HealthKit.
+De Watch ontvangt via WatchConnectivity de opnamestatus, deelvoorkeur en dagcijfers van de iPhone. Het laatste overzicht kan ook zonder verbinding op het horloge staan, met het tijdstip van de update. De afspraak van vandaag (ID, naam, tijd en toezegging) gaat alleen mee bij een rechtstreeks antwoord. Directe antwoorden kunnen ook namen van groepsleden, meetmomenten, afstanden, windrichtingen en een tijdelijke groepsidentificatie bevatten. Die informatie staat alleen in het werkgeheugen van de Watch-app. De Watch stuurt de keuze voor deelname of een snelbericht terug via de iPhone. Geen coördinaten of toegangstokens in de berichten. De Watch-app gebruikt geen HealthKit.
 
 De lokale FIT-lezer verwerkt onder meer tijdstempels en de tijdzone van de activiteit voor de datum. De opgeslagen punten bevatten tijd, positie, hoogte, snelheid en nauwkeurigheid. De app koppelt niet met Garmin Connect en vraagt geen Garmin-inloggegevens.
 

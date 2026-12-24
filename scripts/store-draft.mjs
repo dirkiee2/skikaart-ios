@@ -4,8 +4,10 @@ import { strict as assert } from 'node:assert';
 
 export function fields() {
   const md = readFileSync('docs/app-store/metadata.md', 'utf8');
-  const version = readFileSync('apple/project.yml', 'utf8').match(/MARKETING_VERSION: "([\d.]+)"/)[1];
-  assert.ok(md.startsWith('# App Store-metadata Skikaart ' + version + '\n'));
+  const appVersion = readFileSync('apple/project.yml', 'utf8').match(/MARKETING_VERSION: "([\d.]+)"/)[1];
+  // De winkelversie staat in de winkeltekst. Een interne testversie mag daarop voorlopen, nooit achterlopen.
+  const version = md.match(/^# App Store-metadata Skikaart ([\d.]+)\n/)[1];
+  assert.ok(appVersion.localeCompare(version, 'en', {numeric:true}) >= 0, 'App loopt achter op de winkelversie');
   const sections = [...md.matchAll(/```\n([\s\S]*?)\n```/g)].map(m => m[1]);
   assert.equal(sections.length, 4);
   const [promotionalText, description, keywords, notes] = sections;

@@ -152,3 +152,12 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 7. Deel je locatie live met een tweede iPhone. Tijdens de pauze mag je positie daar niet veranderen. Stop daarna de skidag vanuit de pauze en bekijk het dagoverzicht.
 8. Open bij Skidag een eerdere skidag. Bekijk de hoogtegrafiek, je tijd, de pistekleuren, je beste afdalingen en hoeveel pistes je in het gebied hebt geskied. Schuif over de grafiek. Bij drie of meer skidagen in een seizoen zie je ook de vergelijking.
 9. Bekijk bovenaan je persoonlijke records en tik er een aan. Verbreek je tijdens een opname een record, dan krijg je na de afdaling één melding.
+
+## 2.24.0 · Hartslag en verbruik uit Apple Gezondheid
+
+1. Open bij Skidag een eerdere skidag waarop je je Apple Watch droeg. Tik onder de hoogtegrafiek op Koppel Apple Gezondheid en geef toegang tot hartslag en actieve energie.
+2. Vergelijk het gemiddelde, de hoogste hartslag en het verbruik met de Gezondheid-app over dezelfde uren. Schuif over de grafiek.
+3. Kijk of de hartslag tijdens het skiën, in de lift en bij de zwaarste afdaling klopt met hoe het voelde.
+4. Start bij een volgende skidag of wandeling ook een training op je Watch. Zonder training meet hij veel minder vaak. Je hebt dan twee opnames, let dus op je batterij.
+5. Zet de toegang uit in de Gezondheid-app en open de dag opnieuw. Je ziet dan dat er geen metingen zijn gevonden. Zet de toegang daarna weer aan.
+6. Deel je skidag. Op de afbeelding staan geen hartslag en geen calorieën.
