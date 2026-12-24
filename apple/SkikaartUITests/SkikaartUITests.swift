@@ -798,20 +798,21 @@ extension SkikaartUITests {
         scrollSlowly(to: "dayDetail.health.connect", name: "34-gezondheid-koppelen", in: app).tap()
 
         // Het toestemmingsscherm is van iOS en volgt de taal van de simulator.
-        func systemElement(_ labels: [String]) -> XCUIElement {
-            app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", labels)).firstMatch
-        }
-        let all = systemElement(["Turn On All", "Zet alles aan", "Schakel alles in", "Alles inschakelen"])
-        let allow = systemElement(["Allow", "Sta toe"])
+        let all = app.cells["UIA.Health.AuthSheet.AllCategoryButton"]
         let sheet = all.waitForExistence(timeout: 30)
         capture("35-gezondheid-toestemming", app: app)
         if !sheet { print(app.debugDescription) }
         XCTAssertTrue(sheet, "Toestemmingsscherm van Gezondheid niet gevonden")
         all.tap()
-        XCTAssertTrue(allow.waitForExistence(timeout: 5))
+        // De knop staat onderaan het scherm.
+        let allow = app.staticTexts.matching(NSPredicate(format: "label IN %@", ["Allow", "Sta toe"])).firstMatch
+        for _ in 0..<4 where !(allow.exists && allow.isHittable) { app.swipeUp() }
+        capture("36-gezondheid-alles-aan", app: app)
+        if !allow.isHittable { print(app.debugDescription) }
+        XCTAssertTrue(allow.isHittable, "Knop om toe te staan niet gevonden")
         allow.tap()
 
-        scrollSlowly(to: "dayDetail.health.chart", name: "36-hartslag", in: app)
+        scrollSlowly(to: "dayDetail.health.chart", name: "37-hartslag", in: app)
         let figures = app.descendants(matching: .any).matching(identifier: "dayDetail.health.figures").firstMatch
         XCTAssertTrue(figures.label.contains("kcal"), "Verbruik ontbreekt: " + figures.label)
     }

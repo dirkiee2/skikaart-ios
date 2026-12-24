@@ -51,7 +51,14 @@ private struct SkiDayHealthRow: View {
             case .connect:
                 Text("Zie je hartslag en verbruik bij je skidagen. Skikaart leest ze alleen en schrijft niets in Gezondheid.")
                     .font(.subheadline)
-                Button("Koppel Apple Gezondheid", systemImage: "heart.fill") { connect() }
+                Button { connect() } label: {
+                    // In een lijst krijgt het icoon van een Label de accentkleur en valt het weg op de knop.
+                    HStack(spacing: 6) {
+                        Image(systemName: "heart.fill")
+                        Text("Koppel Apple Gezondheid")
+                    }
+                    .frame(maxWidth: .infinity)
+                }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .disabled(isConnecting)
