@@ -78,7 +78,9 @@ final class SkikaartWatchUITests: XCTestCase {
             let off = system.switches.allElementsBoundByIndex.first { $0.isHittable && ($0.value as? String) == "0" }
             let all = system.descendants(matching: .any).matching(everything).allElementsBoundByIndex
                 .first { $0.isHittable && !chosen.contains($0.label) }
-            let button = system.buttons.matching(NSPredicate(format: "label IN %@ AND enabled == true", words))
+            // Onderaan staat geen knop maar een rij met tekst.
+            let button = system.descendants(matching: .any)
+                .matching(NSPredicate(format: "label IN %@ AND enabled == true", words))
                 .allElementsBoundByIndex.last { $0.isHittable }
             if let all {
                 chosen.insert(all.label)
@@ -87,6 +89,8 @@ final class SkikaartWatchUITests: XCTestCase {
                 off.tap()
             } else if let button {
                 button.tap()
+                // Het volgende scherm heeft dezelfde schakelaar opnieuw, nu voor lezen.
+                chosen = []
             } else {
                 system.swipeUp()
             }
