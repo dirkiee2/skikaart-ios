@@ -100,6 +100,7 @@ private struct SkiDayFace: View {
     @State private var confirmation: WatchRequest.Action?
     @State private var now = Date()
     @State private var choosing: WatchSkiDay.Group?
+    @State private var stoppingWorkout = false
     @State private var lastMeetingID: String?
     @State private var receivedFirstReply = false
     #if targetEnvironment(simulator)
@@ -117,7 +118,7 @@ private struct SkiDayFace: View {
                         .foregroundStyle(.cyan)
                     Text("Open Skikaart op je iPhone. Je iPhone neemt het spoor op.")
                     WorkoutPulse(workout: workout, now: now)
-                    WorkoutControls(workout: workout, day: nil)
+                    WorkoutControls(workout: workout, day: nil) { stoppingWorkout = true }
                 }
                 if let issue = phone.exchange.issue {
                     Text(issue).font(.footnote).foregroundStyle(.orange)
@@ -165,7 +166,7 @@ private struct SkiDayFace: View {
             while !Task.isCancelled {
                 now = Date()
                 do { try await Task.sleep(for: .seconds(10)) } catch { return }
-                if confirmation == nil, choosing == nil { phone.send(.refresh) }
+                if confirmation == nil, choosing == nil, !stoppingWorkout { phone.send(.refresh) }
             }
         }
         .confirmationDialog("Snelbericht", isPresented: Binding(
@@ -182,6 +183,12 @@ private struct SkiDayFace: View {
             Button("Annuleer", role: .cancel) {}
         } message: { _ in
             Text("Deel 30 minuten een bericht zonder locatie.")
+        }
+        .confirmationDialog("Training stoppen", isPresented: $stoppingWorkout) {
+            Button("Stop training", role: .destructive) { workout.stopOnly() }
+            Button("Annuleer", role: .cancel) {}
+        } message: {
+            Text("Je iPhone blijft je skidag opnemen.")
         }
         .confirmationDialog("Skidag op iPhone", isPresented: Binding(
             get: { confirmation != nil },
@@ -268,7 +275,7 @@ private struct SkiDayFace: View {
                     .tint(.blue)
                     .disabled(phone.exchange.pending)
             }
-            WorkoutControls(workout: workout, day: day)
+            WorkoutControls(workout: workout, day: day) { stoppingWorkout = true }
             if let group = day.visibleGroup(at: now), group.canSend {
                 Button {
                     choosing = group
@@ -302,7 +309,7 @@ private struct SkiDayFace: View {
             }
         } else {
             Text("Controleer de opname op je iPhone.").font(.footnote)
-            WorkoutControls(workout: workout, day: day)
+            WorkoutControls(workout: workout, day: day) { stoppingWorkout = true }
         }
     }
 

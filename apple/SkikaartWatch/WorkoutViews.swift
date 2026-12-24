@@ -24,14 +24,15 @@ struct WorkoutPulse: View {
 struct WorkoutControls: View {
     let workout: SkiWorkout
     let day: WatchSkiDay?
-    @State private var stopping = false
+    /// Het scherm eromheen vraagt om bevestiging. Aan deze knop bleef dat venster staan, omdat de knop bij het stoppen verdwijnt.
+    let stop: () -> Void
 
     var body: some View {
         Group {
             if workout.saving {
                 Text("Training bewaren…").font(.footnote)
             } else if workout.running != nil {
-                Button("Stop alleen training") { stopping = true }
+                Button("Stop alleen training", action: stop)
                     .accessibilityIdentifier("watch.workout.stop")
             } else if let day, day.workout == true, day.started != nil, day.paused == nil,
                       Calendar.current.isDateInToday(day.sent) {
@@ -48,12 +49,6 @@ struct WorkoutControls: View {
                 Text(notice).font(.footnote).foregroundStyle(.secondary)
                     .accessibilityIdentifier("watch.workout.notice")
             }
-        }
-        .confirmationDialog("Training stoppen", isPresented: $stopping) {
-            Button("Stop training", role: .destructive) { workout.stopOnly() }
-            Button("Annuleer", role: .cancel) {}
-        } message: {
-            Text("Je iPhone blijft je skidag opnemen.")
         }
     }
 }

@@ -52,13 +52,14 @@ final class SkikaartWatchUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 10), "Bevestiging ontbreekt")
         capture("06-stoppen")
         confirm.tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 10), "Het bevestigingsvenster blijft staan")
         let saved = app.staticTexts["Training bewaard in Gezondheid."]
         if !saved.waitForExistence(timeout: 30) { print(app.debugDescription) }
         capture("07-bewaard")
         XCTAssertTrue(saved.exists, "Training is niet bewaard")
         // De gestopte training start niet vanzelf opnieuw.
         XCTAssertFalse(pulse.exists)
-        XCTAssertTrue(find("watch.workout.start", in: app).exists, "Opnieuw starten ontbreekt")
+        XCTAssertTrue(find("watch.workout.start", in: app).isHittable, "Opnieuw starten is niet bereikbaar")
         capture("08-opnieuw")
     }
 
