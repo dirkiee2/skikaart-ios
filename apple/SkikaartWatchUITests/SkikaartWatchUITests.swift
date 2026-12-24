@@ -62,19 +62,34 @@ final class SkikaartWatchUITests: XCTestCase {
         capture("08-opnieuw")
     }
 
-    /// Het toestemmingsscherm is van watchOS. De namen verschillen per versie, dus elke stap komt in het logboek.
+    /// Het toestemmingsscherm is van watchOS en hoort bij het beginscherm, niet bij de app.
+    /// De stappen verschillen per versie, dus elke stap komt in het logboek.
     @MainActor
     private func allowHealth(in app: XCUIApplication) {
-        let words = ["Review", "Bekijk", "Controleer", "All Requested Data", "Alle gevraagde gegevens", "Turn On All", "Zet alles aan",
-                     "Next", "Volgende", "Continue", "Ga door", "Done", "Gereed", "Allow", "Sta toe"]
+        let system = XCUIApplication(bundleIdentifier: "com.apple.Carousel")
+        let words = ["Review", "Next", "Continue", "Done", "Allow", "Bekijk", "Controleer", "Volgende", "Ga door", "Gereed", "Sta toe"]
+        let everything = NSPredicate(format: "label BEGINSWITH 'All ' OR label BEGINSWITH 'Alle ' OR label BEGINSWITH 'Select All'")
+        var chosen: Set<String> = []
         Thread.sleep(forTimeInterval: 4)
-        for step in 1...14 {
+        for step in 1...20 {
             if app.descendants(matching: .any).matching(identifier: "watch.workout.pulse").firstMatch.exists { return }
-            capture("03-gezondheid-\(step)")
-            print("GEZONDHEID STAP \(step)\n" + app.debugDescription)
-            let choices = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@ AND enabled == true", words))
-            let visible = choices.allElementsBoundByIndex.last { $0.isHittable }
-            if let visible { visible.tap() } else { app.swipeUp() }
+            capture(String(format: "03-gezondheid-%02d", step))
+            print("GEZONDHEID STAP \(step)\n" + system.debugDescription)
+            let off = system.switches.allElementsBoundByIndex.first { $0.isHittable && ($0.value as? String) == "0" }
+            let all = system.descendants(matching: .any).matching(everything).allElementsBoundByIndex
+                .first { $0.isHittable && !chosen.contains($0.label) }
+            let button = system.buttons.matching(NSPredicate(format: "label IN %@ AND enabled == true", words))
+                .allElementsBoundByIndex.last { $0.isHittable }
+            if let all {
+                chosen.insert(all.label)
+                all.tap()
+            } else if let off {
+                off.tap()
+            } else if let button {
+                button.tap()
+            } else {
+                system.swipeUp()
+            }
             Thread.sleep(forTimeInterval: 2)
         }
     }
