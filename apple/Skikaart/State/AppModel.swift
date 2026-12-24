@@ -203,7 +203,7 @@ public final class AppModel {
     public let dem = DEMStore()
     public let offline = OfflineStore()
     public let track = TrackRecorder()
-    private let watchLink = WatchLink()
+    let watchLink = WatchLink()
     private let pauseReminder = PauseReminder()
     private let recordNotifier = RecordNotifier()
     /// Pistes per gebied, zodat de voortgang bij een skidag het gebiedsbestand maar één keer leest.
@@ -2012,6 +2012,7 @@ public final class AppModel {
         if outcome == .started {
             pauseReminder.cancel()
             watchLink.publish(force: true)
+            watchLink.startWorkout()
             showTrackOnMap = true
             viewingTrackDate = TrackAnalyzer.todayDateString()
             syncTrackOverlay()

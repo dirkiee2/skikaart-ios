@@ -29,6 +29,13 @@ test "$(plutil -extract CFBundleIdentifier raw "$WATCH/Info.plist")" = nl.skikaa
 test "$(plutil -extract CFBundleShortVersionString raw "$WATCH/Info.plist")" = "$VERSION"
 test "$(plutil -extract CFBundleVersion raw "$WATCH/Info.plist")" = "$BUILD"
 codesign --verify "$WATCH"
+# Zonder deze twee kan de Watch geen training starten of met het scherm uit blijven meten.
+if ! codesign -d --entitlements - --xml "$WATCH" 2>/dev/null | tr -d ' \n\t' | grep -q '<key>com.apple.developer.healthkit</key><true/>'; then
+  echo "::error::SkikaartWatch.app mist entitlement com.apple.developer.healthkit"
+  exit 1
+fi
+test "$(plutil -extract WKBackgroundModes.0 raw "$WATCH/Info.plist")" = workout-processing
+echo "Toegang tot Apple Gezondheid en trainingsmodus aanwezig in SkikaartWatch.app."
 echo "Ondertekende Watch-app $VERSION ($BUILD) en koppeling met iPhone aanwezig."
 
 fail=0

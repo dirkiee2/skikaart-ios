@@ -73,7 +73,7 @@
 	<key>NSHealthShareUsageDescription</key>
 	<string>Skikaart leest je hartslag en actieve calorieën om ze bij je skidag te tonen. De app bewaart en deelt ze niet.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Skikaart schrijft geen gegevens in Apple Gezondheid.</string>
+	<string>Skikaart bewaart je skitraining in Apple Gezondheid als je Training op je Watch aanzet.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Skikaart toont je plek en neemt je skidag op als je die start, ook bij vergrendeld scherm. Je familie ziet je positie alleen als je die deelt.</string>
 	<key>NSSupportsLiveActivities</key>

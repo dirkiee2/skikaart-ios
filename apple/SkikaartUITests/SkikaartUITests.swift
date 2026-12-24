@@ -797,27 +797,7 @@ extension SkikaartUITests {
         record.tap()
         scrollSlowly(to: "dayDetail.health.connect", name: "34-gezondheid-koppelen", in: app).tap()
 
-        // Het toestemmingsscherm is van iOS en volgt de taal van de simulator.
-        let all = app.cells["UIA.Health.AuthSheet.AllCategoryButton"]
-        let sheet = all.waitForExistence(timeout: 30)
-        capture("35-gezondheid-toestemming", app: app)
-        if !sheet { print(app.debugDescription) }
-        XCTAssertTrue(sheet, "Toestemmingsscherm van Gezondheid niet gevonden")
-        all.tap()
-        // De knop staat onderaan het scherm.
-        let allow = app.buttons["UIA.Health.Allow.Button"]
-        for _ in 0..<4 where !(allow.exists && allow.isHittable) { app.swipeUp() }
-        capture("36-gezondheid-alles-aan", app: app)
-        if !allow.exists { print(app.debugDescription) }
-        XCTAssertTrue(allow.isHittable, "Knop om toe te staan niet gevonden")
-        allow.tap()
-        // Vanaf iOS 27 kies je daarna tussen de laatste 30 dagen en alles.
-        let everything = app.staticTexts["All Recorded Data and Future Data"]
-        if everything.waitForExistence(timeout: 10) {
-            everything.tap()
-            capture("36b-gezondheid-hoeveel", app: app)
-            app.buttons["Allow"].tap()
-        }
+        allowHealth(in: app, shot: "35-gezondheid")
         let figures = app.descendants(matching: .any).matching(identifier: "dayDetail.health.figures").firstMatch
         if !figures.waitForExistence(timeout: 15) {
             capture("36c-gezondheid-vervolg", app: app)
@@ -826,5 +806,46 @@ extension SkikaartUITests {
 
         scrollSlowly(to: "dayDetail.health.chart", name: "37-hartslag", in: app)
         XCTAssertTrue(figures.label.contains("kcal"), "Verbruik ontbreekt: " + figures.label)
+    }
+
+    @MainActor
+    private func allowHealth(in app: XCUIApplication, shot: String) {
+        // Het toestemmingsscherm is van iOS en volgt de taal van de simulator.
+        let all = app.cells["UIA.Health.AuthSheet.AllCategoryButton"]
+        let sheet = all.waitForExistence(timeout: 30)
+        capture(shot + "-toestemming", app: app)
+        if !sheet { print(app.debugDescription) }
+        XCTAssertTrue(sheet, "Toestemmingsscherm van Gezondheid niet gevonden")
+        all.tap()
+        // De knop staat onderaan het scherm.
+        let allow = app.buttons["UIA.Health.Allow.Button"]
+        for _ in 0..<4 where !(allow.exists && allow.isHittable) { app.swipeUp() }
+        capture(shot + "-alles-aan", app: app)
+        if !allow.exists { print(app.debugDescription) }
+        XCTAssertTrue(allow.isHittable, "Knop om toe te staan niet gevonden")
+        allow.tap()
+        // Vanaf iOS 27 kies je daarna tussen de laatste 30 dagen en alles.
+        let everything = app.staticTexts["All Recorded Data and Future Data"]
+        if everything.waitForExistence(timeout: 10) {
+            everything.tap()
+            capture(shot + "-hoeveel", app: app)
+            app.buttons["Allow"].tap()
+        }
+    }
+
+    /// Zonder echte Watch kan de training niet starten. De schakelaar en de toestemming zijn wel te testen.
+    @MainActor
+    func test21_watchWorkoutSwitch() {
+        let app = launchApp(start: "skidag", extraArguments: ["-watchProef", "YES"])
+        let row = app.switches["track.watchWorkout"].firstMatch
+        reveal(row, in: app, name: "training op Watch")
+        capture("38-watch-training-uit", app: app)
+        let control = row.switches.firstMatch
+        (control.exists ? control : row).tap()
+        allowHealth(in: app, shot: "39-watch-training")
+        let on = expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: row)
+        let result = XCTWaiter().wait(for: [on], timeout: 20)
+        capture("40-watch-training-aan", app: app)
+        XCTAssertEqual(result, .completed, "Schakelaar gaat niet aan: \(String(describing: row.value))")
     }
 }

@@ -19,7 +19,7 @@ struct HealthDay: Equatable, Sendable {
     var isEmpty: Bool { heart.isEmpty && kilocalories == nil }
 }
 
-/// Leest hartslag en actief verbruik uit Apple Gezondheid. De app schrijft er niets naartoe.
+/// Leest hartslag en actief verbruik uit Apple Gezondheid. Alleen de Watch-app schrijft, en alleen je skitraining.
 enum AppleHealth {
     private static let store = HKHealthStore()
     private static var heartRate: HKQuantityType { HKQuantityType(.heartRate) }
@@ -45,6 +45,21 @@ enum AppleHealth {
 
     static func requestPermission() async throws {
         try await store.requestAuthorization(toShare: shareTypes, read: readTypes)
+    }
+
+    static func requestWorkoutPermission() async throws {
+        try await store.requestAuthorization(toShare: shareTypes.union([HKObjectType.workoutType()]), read: readTypes)
+    }
+
+    static var maySaveWorkouts: Bool {
+        store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized
+    }
+
+    static func startWatchWorkout() async throws {
+        let configuration = HKWorkoutConfiguration()
+        configuration.activityType = .downhillSkiing
+        configuration.locationType = .outdoor
+        try await store.startWatchApp(toHandle: configuration)
     }
 
     static func load(from start: Date, to end: Date) async throws -> HealthDay {

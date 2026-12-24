@@ -49,7 +49,7 @@ private struct SkiDayHealthRow: View {
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, minHeight: 60)
             case .connect:
-                Text("Zie je hartslag en verbruik bij je skidagen. Skikaart leest ze alleen en schrijft niets in Gezondheid.")
+                Text("Zie je hartslag en verbruik bij je skidagen.")
                     .font(.subheadline)
                 Text("Vraagt je iPhone hoeveel je wilt delen? Kies dan alle gegevens, anders ontbreken oudere skidagen.")
                     .font(.caption)
@@ -121,7 +121,7 @@ struct SkiDayHealthEmpty: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Geen metingen gevonden").font(.subheadline.weight(.semibold))
-            Text("Draag je Apple Watch tijdens het skiën. Had je hem wel om? Open de Gezondheid-app, tik op je profiel en kijk bij Apps of Skikaart mag lezen. Voor oudere skidagen is toegang tot alle gegevens nodig.")
+            Text("Draag je Apple Watch tijdens het skiën en zet bij Skidag Training op je Watch aan. Had je hem wel om? Open de Gezondheid-app, tik op je profiel en kijk bij Apps of Skikaart mag lezen. Voor oudere skidagen is toegang tot alle gegevens nodig.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }

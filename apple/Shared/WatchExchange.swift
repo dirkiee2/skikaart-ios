@@ -23,6 +23,8 @@ final class WatchExchange {
     private(set) var pending = false
     private(set) var issue: String?
     private(set) var connected = false
+    /// Loopt ook door als het scherm uit is en SwiftUI niets bijwerkt.
+    @ObservationIgnored var onDay: ((WatchSkiDay) -> Void)?
 
     func readContext(_ data: Data) {
         guard var snapshot = try? JSONDecoder().decode(WatchSkiDay.self, from: data),
@@ -36,6 +38,7 @@ final class WatchExchange {
             if snapshot.meeting != nil { snapshot.distanceToMeeting = day?.distanceToMeeting }
         }
         day = snapshot
+        onDay?(snapshot)
     }
 
     func offline() {
@@ -75,6 +78,7 @@ final class WatchExchange {
             if snapshot.sent >= (self.day?.sent ?? .distantPast) {
                 self.lastDirectReply = snapshot.sent
                 self.day = snapshot
+                self.onDay?(snapshot)
             }
             self.issue = snapshot.message
         }

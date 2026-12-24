@@ -1,13 +1,39 @@
+import HealthKit
 import SwiftUI
 import WatchConnectivity
 import WatchKit
 
 @main
 struct SkikaartWatchApp: App {
-    @State private var phone = PhoneLink()
+    @WKApplicationDelegateAdaptor private var delegate: SkiWatchDelegate
 
     var body: some Scene {
-        WindowGroup { SkiDayFace(phone: phone).environment(\.locale, .dutch) }
+        WindowGroup {
+            SkiDayFace(phone: delegate.phone, workout: delegate.workout).environment(\.locale, .dutch)
+        }
+    }
+}
+
+/// watchOS opent de app op de achtergrond als de iPhone een training start of een training moet worden hersteld.
+@MainActor
+private final class SkiWatchDelegate: NSObject, WKApplicationDelegate {
+    let phone = PhoneLink()
+    let workout = SkiWorkout()
+
+    override init() {
+        super.init()
+        phone.exchange.onDay = { [workout] day in workout.follow(day) }
+        workout.refresh = { [phone] in phone.activate() }
+    }
+
+    func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
+        workout.launched()
+        phone.activate()
+    }
+
+    func handleActiveWorkoutRecovery() {
+        workout.recover()
+        phone.activate()
     }
 }
 
@@ -44,6 +70,10 @@ private final class PhoneLink: NSObject, WCSessionDelegate {
         Task { @MainActor [weak self] in self?.readContext() }
     }
 
+    nonisolated func session(_ session: WCSession, didReceiveMessageData messageData: Data) {
+        Task { @MainActor [weak self] in self?.exchange.readContext(messageData) }
+    }
+
     private func readContext() {
         if let data = WCSession.default.receivedApplicationContext["skiDay"] as? Data {
             exchange.readContext(data)
@@ -65,12 +95,16 @@ private final class PhoneLink: NSObject, WCSessionDelegate {
 
 private struct SkiDayFace: View {
     let phone: PhoneLink
+    let workout: SkiWorkout
     @Environment(\.scenePhase) private var phase
     @State private var confirmation: WatchRequest.Action?
     @State private var now = Date()
     @State private var choosing: WatchSkiDay.Group?
     @State private var lastMeetingID: String?
     @State private var receivedFirstReply = false
+    #if targetEnvironment(simulator)
+    private static let sampleStart = Date().addingTimeInterval(-4560)
+    #endif
 
     var body: some View {
         ScrollView {
@@ -82,6 +116,8 @@ private struct SkiDayFace: View {
                         .font(.headline)
                         .foregroundStyle(.cyan)
                     Text("Open Skikaart op je iPhone. Je iPhone neemt het spoor op.")
+                    WorkoutPulse(workout: workout, now: now)
+                    WorkoutControls(workout: workout, day: nil)
                 }
                 if let issue = phone.exchange.issue {
                     Text(issue).font(.footnote).foregroundStyle(.orange)
@@ -111,13 +147,14 @@ private struct SkiDayFace: View {
             guard phase == .active else { return }
             #if targetEnvironment(simulator)
             if let sample = UserDefaults.standard.string(forKey: "skiStoreSample"),
-               ["skidag", "vandaag"].contains(sample) {
-                let active = sample == "skidag"
+               ["skidag", "vandaag", "training"].contains(sample) {
+                let active = sample != "vandaag"
                 now = Date()
-                let data = WatchSkiDay(sent: now, started: active ? now.addingTimeInterval(-4560) : nil,
+                let data = WatchSkiDay(sent: now, started: active ? Self.sampleStart : nil,
                                        lastFix: active ? now : nil, meters: active ? 8640 : 24500,
                                        descents: active ? 5 : 14, vertical: active ? 1460 : 3940,
-                                       sharing: false, speedKmh: active ? 22 : nil, altitude: active ? 1842 : nil)
+                                       sharing: false, speedKmh: active ? 22 : nil, altitude: active ? 1842 : nil,
+                                       workout: sample == "training")
                 if let encoded = try? JSONEncoder().encode(data) {
                     _ = phone.exchange.send(.refresh) { _, handlers in handlers.reply(encoded) }
                 }
@@ -204,6 +241,7 @@ private struct SkiDayFace: View {
             Label("\(day.vertical) m", systemImage: "arrow.down.right")
                 .accessibilityLabel("\(day.vertical) hoogtemeters afgedaald")
         }.font(.headline).minimumScaleFactor(0.75)
+        WorkoutPulse(workout: workout, now: now)
         if fresh && day.recentFix(at: now) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { liveNumbers(day) }.fixedSize(horizontal: true, vertical: false)
@@ -230,6 +268,7 @@ private struct SkiDayFace: View {
                     .tint(.blue)
                     .disabled(phone.exchange.pending)
             }
+            WorkoutControls(workout: workout, day: day)
             if let group = day.visibleGroup(at: now), group.canSend {
                 Button {
                     choosing = group
@@ -263,6 +302,7 @@ private struct SkiDayFace: View {
             }
         } else {
             Text("Controleer de opname op je iPhone.").font(.footnote)
+            WorkoutControls(workout: workout, day: day)
         }
     }
 

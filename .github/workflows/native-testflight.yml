@@ -181,7 +181,9 @@ jobs:
           ARCHIVE_APP="$RUNNER_TEMP/Skikaart.xcarchive/Products/Applications/Skikaart.app"
           test -f apple/SkikaartWidgetExtension/SkikaartWidgetExtension.entitlements
           test -f apple/Skikaart/Skikaart.entitlements
-          codesign -f -s "-" "$ARCHIVE_APP/Watch/SkikaartWatch.app"
+          test -f apple/SkikaartWatch/SkikaartWatch.entitlements
+          codesign --entitlements apple/SkikaartWatch/SkikaartWatch.entitlements -f -s "-" \
+            "$ARCHIVE_APP/Watch/SkikaartWatch.app"
           codesign --entitlements apple/SkikaartWidgetExtension/SkikaartWidgetExtension.entitlements -f -s "-" \
             "$ARCHIVE_APP/PlugIns/SkikaartWidgetExtension.appex"
           codesign --entitlements apple/Skikaart/Skikaart.entitlements -f -s "-" \

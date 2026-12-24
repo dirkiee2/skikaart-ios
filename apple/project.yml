@@ -16,7 +16,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "2.24.0"
+    MARKETING_VERSION: "2.25.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     IPHONEOS_DEPLOYMENT_TARGET: "26.0"
@@ -69,19 +69,28 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - path: SkikaartWatch
+        excludes:
+          - Info.plist
+          - SkikaartWatch.entitlements
       - path: Shared/WatchSkiDay.swift
+      - path: Shared/SkiWorkoutPlan.swift
       - path: Shared/DutchDistance.swift
       - path: Shared/SkiClock.swift
       - path: Shared/WatchExchange.swift
       - path: Skikaart/Resources/AppIcon.icon
         type: file
         buildPhase: resources
+    entitlements:
+      path: SkikaartWatch/SkikaartWatch.entitlements
+      properties:
+        com.apple.developer.healthkit: true
     settings:
       base:
         SDKROOT: watchos
         SUPPORTED_PLATFORMS: "watchos watchsimulator"
         TARGETED_DEVICE_FAMILY: "4"
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: SkikaartWatch/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Skikaart
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: nl.skikaart.app
         INFOPLIST_KEY_WKApplication: YES
@@ -91,6 +100,23 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_STRICT_CONCURRENCY: complete
         SKIP_INSTALL: YES
+  SkikaartWatchUITests:
+    type: bundle.ui-testing
+    platform: watchOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: SkikaartWatchUITests
+    dependencies:
+      - target: SkikaartWatch
+    settings:
+      base:
+        SDKROOT: watchos
+        SUPPORTED_PLATFORMS: "watchos watchsimulator"
+        TARGETED_DEVICE_FAMILY: "4"
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: nl.skikaart.app.watchkitapp.uitests
+        TEST_TARGET_NAME: SkikaartWatch
+        SWIFT_STRICT_CONCURRENCY: complete
   SkikaartWidgetExtension:
     type: app-extension
     platform: iOS
@@ -161,8 +187,13 @@ schemes:
     build:
       targets:
         SkikaartWatch: all
+        SkikaartWatchUITests: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - name: SkikaartWatchUITests
   Skikaart:
     build:
       targets:

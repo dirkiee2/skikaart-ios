@@ -1,5 +1,6 @@
 import UIKit
 import Foundation
+import Observation
 import WatchConnectivity
 
 /// WCSession levert zijn antwoordblok op een seriële achtergrondwachtrij. Het blok
@@ -9,16 +10,67 @@ private final class WatchReply: @unchecked Sendable {
     init(_ send: @escaping (Data) -> Void) { self.send = send }
 }
 
-@MainActor
+@MainActor @Observable
 final class WatchLink: NSObject, WCSessionDelegate {
-    private weak var app: AppModel?
-    private var lastSent: Date?
+    @ObservationIgnored private weak var app: AppModel?
+    @ObservationIgnored private var lastSent: Date?
+    /// Er is een Watch gekoppeld waarop Skikaart staat.
+    private(set) var hasWatch = false
+    private(set) var recordsWorkout = UserDefaults.standard.bool(forKey: WatchLink.workoutKey)
+    private(set) var isChangingWorkout = false
+    private(set) var workoutIssue: String?
+
+    private static let workoutKey = "skiWatchWorkout"
 
     func connect(to model: AppModel) {
         guard WCSession.isSupported() else { return }
         app = model
         WCSession.default.delegate = self
         WCSession.default.activate()
+    }
+
+    func setWorkout(_ on: Bool) async {
+        guard !isChangingWorkout else { return }
+        isChangingWorkout = true
+        defer { isChangingWorkout = false }
+        workoutIssue = nil
+        if on {
+            do {
+                try await AppleHealth.requestWorkoutPermission()
+            } catch {
+                workoutIssue = "Apple Gezondheid is nu niet te openen. Probeer het opnieuw."
+                return
+            }
+            guard AppleHealth.maySaveWorkouts else {
+                workoutIssue = "Zet Trainingen aan bij Skikaart in de Gezondheid-app en probeer het opnieuw."
+                return
+            }
+        }
+        recordsWorkout = on
+        UserDefaults.standard.set(on, forKey: Self.workoutKey)
+        publish(force: true)
+        if on, let track = app?.track, track.isRecording, !track.isPaused { startWorkout() }
+    }
+
+    /// Opent de Watch-app en laat die de training starten. De opname op de iPhone hangt hier niet van af.
+    func startWorkout() {
+        workoutIssue = nil
+        guard recordsWorkout, hasWatch else { return }
+        Task { [weak self] in
+            do {
+                try await AppleHealth.startWatchWorkout()
+            } catch {
+                self?.workoutIssue = "De training is niet gestart. Open Skikaart op je Watch."
+            }
+        }
+    }
+
+    private func checkWatch() {
+        let session = WCSession.default
+        hasWatch = session.activationState == .activated && session.isPaired && session.isWatchAppInstalled
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "watchProef") { hasWatch = true }
+        #endif
     }
 
     func publish(force: Bool = false) {
@@ -29,18 +81,27 @@ final class WatchLink: NSObject, WCSessionDelegate {
         let snapshot = app.watchDay().contextOnly
         // Alleen dagcijfers in de systeemcache. Een afspraak gaat uitsluitend via een rechtstreeks antwoord.
         do {
-            try session.updateApplicationContext(["skiDay": try JSONEncoder().encode(snapshot)])
+            let data = try JSONEncoder().encode(snapshot)
+            try session.updateApplicationContext(["skiDay": data])
+            // Tijdens een training is de Watch-app ook met het scherm uit bereikbaar. Zo stopt hij meteen mee.
+            if force, session.isReachable { session.sendMessageData(data, replyHandler: nil, errorHandler: nil) }
             lastSent = snapshot.sent
         } catch { lastSent = nil }
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
-        Task { @MainActor [weak self] in self?.publish(force: true) }
+        Task { @MainActor [weak self] in
+            self?.checkWatch()
+            self?.publish(force: true)
+        }
     }
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
     nonisolated func sessionDidDeactivate(_ session: WCSession) { session.activate() }
     nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
-        Task { @MainActor [weak self] in self?.publish(force: true) }
+        Task { @MainActor [weak self] in
+            self?.checkWatch()
+            self?.publish(force: true)
+        }
     }
     nonisolated func session(_ session: WCSession, didReceiveMessageData data: Data, replyHandler: @escaping (Data) -> Void) {
         let reply = WatchReply(replyHandler)
@@ -92,7 +153,7 @@ extension AppModel {
                            vertical: today ? Int(stats.vertical.rounded()) : 0, sharing: family.shareLocation,
                            meeting: appointment, message: message, speedKmh: speed,
                            altitude: altitude, distanceToMeeting: distance, group: group,
-                           clock: track.clockStart, paused: track.pausedAt)
+                           clock: track.clockStart, paused: track.pausedAt, workout: watchLink.recordsWorkout)
     }
 
     func handleWatchRequest(_ request: WatchRequest) async -> WatchSkiDay {

@@ -14,9 +14,13 @@ on:
         description: Alleen de basiscontroles en Swift-tests uitvoeren
         type: boolean
         default: false
+      watch_only:
+        description: Alleen de basiscontroles en de schermtests van de Watch-app uitvoeren
+        type: boolean
+        default: false
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}-${{ inputs.swift_only || false }}-${{ inputs.watch_only || false }}
   cancel-in-progress: true
 
 jobs:
@@ -39,6 +43,7 @@ jobs:
   swiftui:
     name: SwiftUI-app testen & schermafdrukken
     needs: check
+    if: ${{ !inputs.watch_only }}
     runs-on: xcode-27
     timeout-minutes: 75
     steps:
@@ -143,4 +148,33 @@ jobs:
             ui-test-results/crashes
             ui-test-results/xcodebuild-uitest.log
             ui-test-results/simulator-log.txt.gz
+          retention-days: 14
+
+  watch:
+    name: Watch-app testen
+    needs: check
+    if: ${{ !inputs.swift_only }}
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:core
+      - name: Xcode-versie & XcodeGen
+        run: |
+          bash scripts/check-xcode.sh
+          xcrun --sdk watchsimulator --show-sdk-version || xcodebuild -downloadPlatform watchOS
+          brew install xcodegen
+          cd apple && xcodegen generate
+      - name: Training starten, meten en bewaren op de Watch-simulator
+        run: bash scripts/simulator-watch-ui-tests.sh watch-test-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Watch-tests
+          path: watch-test-results
           retention-days: 14

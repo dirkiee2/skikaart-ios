@@ -161,3 +161,13 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 4. Start bij een volgende skidag of wandeling ook een training op je Watch. Zonder training meet hij veel minder vaak. Je hebt dan twee opnames, let dus op je batterij.
 5. Zet de toegang uit in de Gezondheid-app en open de dag opnieuw. Je ziet dan dat er geen metingen zijn gevonden. Zet de toegang daarna weer aan.
 6. Deel je skidag. Op de afbeelding staan geen hartslag en geen calorieën.
+
+## 2.25.0 · Skitraining op je Watch
+
+1. Zet bij Skidag Training op je Watch aan en geef toegang tot trainingen. Open daarna Skikaart één keer op je Watch en geef daar ook toegang als hij erom vraagt.
+2. Leg je pols neer en start een skidag op je iPhone. Op je Watch hoort een training te starten met je hartslag in beeld. Start de volgende keer vanaf je Watch.
+3. Pauzeer, hervat en stop de skidag. De training doet hetzelfde. Een training korter dan een minuut bewaart de app niet.
+4. Kijk na het stoppen in Conditie of de training Alpineskiën één keer is bewaard. Open daarna de skidag en controleer de hartslaggrafiek.
+5. Tik op je Watch op Stop alleen training. Je iPhone hoort gewoon door te gaan met opnemen.
+6. Herhaal dit met de energiebesparingsmodus aan. Let op je hartslag en op het batterijverbruik van je Watch.
+7. Zet de schakelaar uit en start een skidag. Er hoort dan geen training te starten.

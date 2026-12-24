@@ -76,6 +76,8 @@ struct WatchSkiDay: Codable, Equatable, Sendable {
     /// Begintijd voor de teller, zonder pauzes. `started` herkent de opname.
     var clock: Date?
     var paused: Date?
+    /// Of de Watch een training moet bijhouden zolang deze opname loopt.
+    var workout: Bool?
 
     func visibleGroup(at now: Date) -> Group? {
         guard let group, current(at: now), (-5..<180).contains(now.timeIntervalSince(group.refreshed)) else { return nil }

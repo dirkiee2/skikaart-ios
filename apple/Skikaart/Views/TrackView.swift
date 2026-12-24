@@ -143,6 +143,24 @@ struct TrackView: View {
         }
     }
 
+    @ViewBuilder private var watchWorkout: some View {
+        let link = model.watchLink
+        if link.hasWatch, AppleHealth.isAvailable {
+            Section {
+                Toggle(isOn: Binding(get: { link.recordsWorkout }, set: { on in Task { await link.setWorkout(on) } })) {
+                    Label("Training op je Watch", systemImage: "applewatch")
+                }
+                .disabled(link.isChangingWorkout)
+                .accessibilityIdentifier("track.watchWorkout")
+                if let issue = link.workoutIssue {
+                    Text(issue).font(.footnote).foregroundStyle(SkikaartColor.warn)
+                }
+            } footer: {
+                Text("Je Watch start, pauzeert en stopt een skitraining samen met je skidag. Hij meet dan vaker je hartslag en gebruikt meer batterij. De training komt in Apple Gezondheid.")
+            }
+        }
+    }
+
     var body: some View {
         List {
             // 0. Bevestigingsmelding na het importeren uit Slopes of GPX
@@ -170,6 +188,7 @@ struct TrackView: View {
             }
 
             recordingControls
+            watchWorkout
 
             // 2. Vandaag — live cijfers + direct naar kaart of volledig dagoverzicht
             Section {
