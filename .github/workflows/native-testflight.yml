@@ -10,10 +10,14 @@ on:
   workflow_dispatch:
     inputs:
       draft_mode:
-        description: Alleen het besloten Nederlandse App Store-concept bijwerken
+        description: Alleen het besloten Nederlandse App Store-concept bijwerken, of een goedgekeurde versie vrijgeven
         type: choice
-        options: [none, text, images, markets]
+        options: [none, text, images, markets, release-check, release]
         default: none
+      release_target:
+        description: Versie/build bij release-check of release, bijvoorbeeld 2.23.0/130
+        type: string
+        default: ''
       status_only:
         description: Alleen de laatste TestFlight-builds controleren, zonder upload
         type: boolean
@@ -27,7 +31,7 @@ on:
         type: string
         default: ''
 
-run-name: ${{ inputs.draft_mode == 'markets' && 'Gratis in Nederland en België voorbereiden' || inputs.draft_mode == 'images' && 'App Store-beelden voorbereiden' || inputs.draft_mode == 'text' && 'App Store-concept voorbereiden' || inputs.notes_for_build && 'TestFlight-instructies toevoegen' || inputs.crashes_for_build && 'TestFlight-crashes controleren' || inputs.status_only && 'TestFlight-status controleren' || 'Native SwiftUI naar TestFlight' }}
+run-name: ${{ inputs.draft_mode == 'release' && 'Vrijgeven in de App Store' || inputs.draft_mode == 'release-check' && 'Vrijgave controleren' || inputs.draft_mode == 'markets' && 'Gratis in Nederland en België voorbereiden' || inputs.draft_mode == 'images' && 'App Store-beelden voorbereiden' || inputs.draft_mode == 'text' && 'App Store-concept voorbereiden' || inputs.notes_for_build && 'TestFlight-instructies toevoegen' || inputs.crashes_for_build && 'TestFlight-crashes controleren' || inputs.status_only && 'TestFlight-status controleren' || 'Native SwiftUI naar TestFlight' }}
 
 concurrency:
   group: native-testflight
@@ -61,6 +65,25 @@ jobs:
       - name: Besloten concept voorbereiden
         env:
           DRAFT_MODE: ${{ inputs.draft_mode }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: node scripts/testflight-status.mjs
+
+  release:
+    if: inputs.draft_mode == 'release' || inputs.draft_mode == 'release-check'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Goedgekeurde versie controleren of vrijgeven
+        env:
+          DRAFT_MODE: ${{ inputs.draft_mode }}
+          RELEASE_TARGET: ${{ inputs.release_target || 'ontbreekt' }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}

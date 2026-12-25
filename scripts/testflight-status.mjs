@@ -31,7 +31,10 @@ async function request(resource, params, method = 'GET', data, included) {
 
 const { data: apps } = await request('apps', { 'filter[bundleId]': 'nl.skikaart.app' });
 if (apps.length !== 1) throw new Error('Skikaart niet eenduidig gevonden in App Store Connect');
-if (process.env.DRAFT_MODE) {
+if (process.env.RELEASE_TARGET) {
+  const {releaseVersion} = await import('./store-release.mjs');
+  await releaseVersion(apps[0].id, request, process.env.RELEASE_TARGET, process.env.DRAFT_MODE === 'release');
+} else if (process.env.DRAFT_MODE) {
   const {prepareDraft} = await import('./store-draft.mjs');
   await prepareDraft(apps[0].id, request, process.env.DRAFT_MODE);
 } else {
