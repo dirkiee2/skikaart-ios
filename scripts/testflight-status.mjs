@@ -19,7 +19,7 @@ async function request(resource, params, method = 'GET', data, included) {
   const response = await fetch(url, {
     method, body: data ? JSON.stringify({ data, included }) : undefined,
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + message + '.' + signature },
-    redirect: 'error', signal: AbortSignal.timeout(20000),
+    redirect: 'error', signal: AbortSignal.timeout(resource === 'appStoreVersionReleaseRequests' ? 120000 : 20000),
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
