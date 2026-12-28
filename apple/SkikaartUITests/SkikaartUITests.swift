@@ -795,9 +795,17 @@ extension SkikaartUITests {
         let record = app.buttons["track.record.bestDay"]
         reveal(record, in: app, name: "records")
         record.tap()
-        scrollSlowly(to: "dayDetail.health.connect", name: "34-gezondheid-koppelen", in: app).tap()
+        let connect = scrollSlowly(to: "dayDetail.health.connect", name: "34-gezondheid-koppelen", in: app)
+        connect.tap()
 
-        allowHealth(in: app, shot: "35-gezondheid")
+        allowHealth(in: app, shot: "35-gezondheid") {
+            let retry = app.buttons["Probeer opnieuw"].firstMatch
+            guard retry.exists else { return }
+            capture("35-gezondheid-mislukt", app: app)
+            retry.tap()
+            XCTAssertTrue(connect.waitForExistence(timeout: 10), "Koppelen kan niet opnieuw")
+            connect.tap()
+        }
         let figures = app.descendants(matching: .any).matching(identifier: "dayDetail.health.figures").firstMatch
         if !figures.waitForExistence(timeout: 15) {
             capture("36c-gezondheid-vervolg", app: app)
@@ -809,11 +817,16 @@ extension SkikaartUITests {
     }
 
     @MainActor
-    private func allowHealth(in app: XCUIApplication, shot: String) {
+    private func allowHealth(in app: XCUIApplication, shot: String, again: () -> Void = {}) {
         // Het toestemmingsscherm is van iOS en volgt de taal van de simulator.
         let all = app.cells["UIA.Health.AuthSheet.AllCategoryButton"]
-        // Op een verse simulator moet de Gezondheid-dienst eerst nog opstarten.
-        let sheet = all.waitForExistence(timeout: 120)
+        // Op een verse simulator moet de Gezondheid-dienst eerst nog opstarten. Duurt dat te lang, dan breekt iOS
+        // de aanvraag af en biedt de app aan om het opnieuw te proberen.
+        var sheet = all.waitForExistence(timeout: 40)
+        if !sheet {
+            again()
+            sheet = all.waitForExistence(timeout: 120)
+        }
         capture(shot + "-toestemming", app: app)
         if !sheet { print(app.debugDescription) }
         XCTAssertTrue(sheet, "Toestemmingsscherm van Gezondheid niet gevonden")
