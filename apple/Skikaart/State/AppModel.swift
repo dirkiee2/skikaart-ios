@@ -558,6 +558,12 @@ public final class AppModel {
         Task { await refreshSkiedRunsSource() }
     }
 
+    /// Bij terugkeer in de app en rond middernacht. Het spoor op de kaart gaat mee naar de nieuwe dag.
+    func refreshDay() async {
+        if viewingTrackData == nil, viewingTrackDate == track.liveDate { viewingTrackDate = TrackAnalyzer.todayDateString() }
+        await track.refreshDay()
+    }
+
     public func setShowTrackOnMap(_ enabled: Bool) {
         showTrackOnMap = enabled
         if enabled {
@@ -2055,7 +2061,7 @@ public final class AppModel {
         announceRecords(finished: true)
         let finalState = makeLiveActivityState(isRecording: false)
         let areaName = activeArea?.n ?? resolvedTrackAreaName()
-        let date = TrackAnalyzer.todayDateString()
+        let date = track.liveDate
         let duration = Int(track.liveStats.effectiveDurationSeconds.rounded())
         family.endPositionSession()
         track.stop()
@@ -2088,7 +2094,7 @@ public final class AppModel {
             return
         }
         if showTrackOnMap || track.isRecording {
-            if viewingTrackDate == nil || viewingTrackDate == TrackAnalyzer.todayDateString() || track.isRecording {
+            if viewingTrackDate == nil || viewingTrackDate == track.liveDate || track.isRecording {
                 syncTrackOverlay()
             }
         }
@@ -2253,7 +2259,7 @@ public final class AppModel {
             lastMatchedSignature = ""
             return
         }
-        let today = TrackAnalyzer.todayDateString()
+        let today = track.liveDate
         let targetAreaId = track.liveAreaId ?? activeArea?.id ?? ""
         let sig = "\(today)|\(targetAreaId)|\(segments.map(\.id).joined(separator: ","))|\(activeArea?.id ?? "")"
         guard sig != lastMatchedSignature else { return }
@@ -2459,7 +2465,7 @@ public final class AppModel {
 
     private func syncLiveActivityAndWidget(force: Bool) {
         let areaName = activeArea?.n ?? resolvedTrackAreaName()
-        let today = TrackAnalyzer.todayDateString()
+        let today = track.liveDate
         if track.isRecording {
             liveActivity.update(
                 areaName: areaName,
@@ -2504,7 +2510,7 @@ public final class AppModel {
             return
         }
         let activeStats = track.isRecording ? track.liveStats : track.stats
-        let matches = track.isRecording || track.selectedDate == TrackAnalyzer.todayDateString() ? trackMatches : [:]
+        let matches = track.isRecording || track.selectedDate == track.liveDate ? trackMatches : [:]
         let maxKmh = TrackSpeedGradient.scaleMaxKmh(for: activeStats)
         let geo = TrackVisualization.styledGeoJSON(
             points: activeStats.points,

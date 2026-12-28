@@ -22,7 +22,7 @@ struct SkiDayDetailView: View {
     @State private var areaProgress: (skied: Int, total: Int)?
 
     private var isToday: Bool {
-        date == TrackAnalyzer.todayDateString()
+        date == model.track.liveDate
     }
 
     private var isRecordingThisDay: Bool {

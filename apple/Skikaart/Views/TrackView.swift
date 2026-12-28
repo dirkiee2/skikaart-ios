@@ -9,7 +9,7 @@ struct TrackView: View {
     @State private var showFileImporter = false
 
     private var recorder: TrackRecorder { model.track }
-    private var today: String { TrackAnalyzer.todayDateString() }
+    private var today: String { recorder.liveDate }
     private var liveStats: DayStats { recorder.liveStats }
     private var recordedDays: [String] { recorder.recordedDays }
     private var seasons: [SkiSeasonSummary] {

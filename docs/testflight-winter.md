@@ -152,3 +152,10 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 7. Deel je locatie live met een tweede iPhone. Tijdens de pauze mag je positie daar niet veranderen. Stop daarna de skidag vanuit de pauze en bekijk het dagoverzicht.
 8. Open bij Skidag een eerdere skidag. Bekijk de hoogtegrafiek, je tijd, de pistekleuren, je beste afdalingen en hoeveel pistes je in het gebied hebt geskied. Schuif over de grafiek. Bij drie of meer skidagen in een seizoen zie je ook de vergelijking.
 9. Bekijk bovenaan je persoonlijke records en tik er een aan. Verbreek je tijdens een opname een record, dan krijg je na de afdaling één melding.
+
+## 2.23.1 · Elke ochtend een nieuwe skidag
+
+1. Laat de app 's nachts openstaan na een skidag en open hem de volgende ochtend zonder hem eerst af te sluiten. Onder Vandaag hoort niets te staan en de knop heet Start skidag.
+2. Controleer dat je skidag van gisteren onder je skidagen staat, met dezelfde cijfers als gisteravond.
+3. Start een skidag en controleer dat de cijfers bij nul beginnen, ook op je Watch en op de widget.
+4. Zet Toon GPS-spoor op de kaart aan. Op de kaart hoort alleen het spoor van vandaag te staan.

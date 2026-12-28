@@ -30,6 +30,7 @@ public enum SkiedRunFilter: String, CaseIterable, Identifiable, Sendable {
 @Observable
 public final class SkiedRunsStore {
     private static let fileName = "skied-runs.json"
+    private static let repairedName = "skied-runs-repaired"
 
     public private(set) var byArea: [String: [String: SkiedRunRecord]] = [:]
 
@@ -43,6 +44,29 @@ public final class SkiedRunsStore {
         if let saved: [String: [String: SkiedRunRecord]] = await files.readJSON(Self.fileName, as: [String: [String: SkiedRunRecord]].self) {
             byArea = saved
         }
+        // Eenmalig, zodat latere tellingen nooit worden aangepast.
+        guard await !files.exists(Self.repairedName) else { return }
+        byArea = byArea.mapValues { $0.mapValues(Self.withoutRepeatedMorning) }
+        guard (try? await files.writeJSON(byArea, to: Self.fileName)) != nil else { return }
+        try? await files.writeString("1", to: Self.repairedName)
+    }
+
+    /// Eerdere versies telden de afdalingen van gisteren opnieuw mee als de app 's nachts openstond.
+    /// Exact hetzelfde segment op dezelfde piste op een latere dag is zo'n dubbele telling.
+    private nonisolated static func withoutRepeatedMorning(_ record: SkiedRunRecord) -> SkiedRunRecord {
+        var seen: Set<Substring> = [], kept: [String] = []
+        for token in record.detectedSegmentIds.sorted() where seen.insert(token.drop { $0 != ":" }).inserted {
+            kept.append(token)
+        }
+        let removed = record.detectedSegmentIds.count - kept.count
+        guard removed > 0, let last = kept.compactMap({ $0.split(separator: ":").first }).max() else { return record }
+        var result = record
+        result.detectedSegmentIds = kept
+        result.count = max(1, record.count - removed)
+        if !record.detectedSegmentIds.filter({ !kept.contains($0) && $0.hasPrefix(record.lastDate) }).isEmpty {
+            result.lastDate = String(last)
+        }
+        return result
     }
 
     public func isSkied(areaId: String, runKey: String) -> Bool {
