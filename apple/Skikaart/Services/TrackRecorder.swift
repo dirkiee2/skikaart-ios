@@ -32,7 +32,7 @@ public final class TrackRecorder: NSObject {
     public var clockStart: Date? { startedAt.map(pauseState.clockStart) }
     private var permissionRequest: CheckedContinuation<Bool, Never>?
 
-    public var selectedDate: String = TrackAnalyzer.todayDateString()
+    public var selectedDate: String = todayString()
     public private(set) var selectedDayAreaId: String?
     public private(set) var selectedDayLocationName: String?
     public private(set) var selectedDaySource: String?
@@ -74,6 +74,10 @@ public final class TrackRecorder: NSObject {
     private static let saveWarning = "Je spoor is nog niet volledig opgeslagen. Controleer de vrije opslagruimte."
 
 
+    /// Alleen tests zetten de klok op een andere dag.
+    var clock: () -> Date = { Date() }
+    private func todayString() -> String { TrackAnalyzer.todayDateString(clock()) }
+
     public init(files: FileStore = .shared) {
         self.files = files
         super.init()
@@ -90,10 +94,10 @@ public final class TrackRecorder: NSObject {
         let index = ((await files.readJSON("days-index.json", as: [String].self)) ?? []).sorted(by: >)
         days = index
 
-        let today = TrackAnalyzer.todayDateString()
+        let today = todayString()
         if let saved = await files.readJSON("tracking.json", as: TrackingStateFile.self) {
             let start = Date(timeIntervalSince1970: saved.startedAt / 1000)
-            if Calendar.current.isDateInToday(start) {
+            if Calendar.current.isDate(start, inSameDayAs: clock()) {
                 interruptedSession = saved
             } else {
                 await files.delete("tracking.json")
@@ -131,7 +135,7 @@ public final class TrackRecorder: NSObject {
 
     private func updateSummaries(for targets: [String]) async {
         for date in targets {
-            let today = TrackAnalyzer.todayDateString()
+            let today = todayString()
             if date == today && (!livePoints.isEmpty || isRecording) {
                 daySummaries[date] = TrackDaySummary(
                     date: date,
@@ -166,9 +170,15 @@ public final class TrackRecorder: NSObject {
         Task { await loadDay(date) }
     }
 
+    /// Bij terugkeer in de app en rond middernacht.
+    public func refreshDay() async {
+        guard !isRecording else { return }
+        await loadDay(selectedDate)
+    }
+
     public func loadDay(_ date: String) async {
         if !isRecording { await saveQueue?.value }
-        let today = TrackAnalyzer.todayDateString()
+        let today = todayString()
         if date == today && isRecording {
             if selectedDate == date {
                 selectedDayAreaId = liveAreaId ?? recordingAreaId
@@ -213,7 +223,7 @@ public final class TrackRecorder: NSObject {
 
     /// Laadt een volledige dag-snapshot voor het dagdetailscherm zonder een lopende opname van vandaag te verstoren.
     public func loadDaySnapshot(_ date: String) async -> TrackDayData {
-        let today = TrackAnalyzer.todayDateString()
+        let today = todayString()
         if date == today && (isRecording || !livePoints.isEmpty) {
             let areaId = liveAreaId ?? recordingAreaId
             return TrackDayData(
@@ -285,7 +295,7 @@ public final class TrackRecorder: NSObject {
         var addedDays = 0
         var mergedDays = 0
         var duplicateDays = 0
-        let today = TrackAnalyzer.todayDateString()
+        let today = todayString()
 
         for date in groupedByDate.keys.sorted() {
             guard let bundle = groupedByDate[date] else { continue }
@@ -386,7 +396,7 @@ public final class TrackRecorder: NSObject {
 
     /// Slaat een automatisch herkende `areaId` op bij een opgenomen dag (voor gebiedsnaam in de daglijst).
     public func persistAreaId(_ areaId: String, for date: String) {
-        if date == TrackAnalyzer.todayDateString() {
+        if date == todayString() {
             if recordingAreaId == nil { recordingAreaId = areaId }
             if liveAreaId == nil { liveAreaId = areaId }
         }
@@ -408,7 +418,7 @@ public final class TrackRecorder: NSObject {
 
     /// Verwijdert een opgeslagen skidag (handig om bijv. een testrondje op te ruimen).
     public func deleteDay(_ date: String) async {
-        let today = TrackAnalyzer.todayDateString()
+        let today = todayString()
         guard !(isRecording && date == today), !isStarting, !isDeleting, !isImporting else { return }
         isDeleting = true
         defer { isDeleting = false }
@@ -464,7 +474,7 @@ public final class TrackRecorder: NSObject {
         }
 
         await saveQueue?.value
-        let today = TrackAnalyzer.todayDateString()
+        let today = todayString()
         do { try await files.prepareRecording(date: today) }
         catch {
             startAlertMessage = "De eerdere opname kon niet worden geopend. Het bestand is behouden. Controleer de vrije opslagruimte."
@@ -548,7 +558,7 @@ public final class TrackRecorder: NSObject {
 
     /// Een vergeten opname of pauze loopt niet door in de volgende dag.
     private func stopIfDayPassed() -> Bool {
-        guard let startedAt, !Calendar.current.isDateInToday(startedAt) else { return false }
+        guard let startedAt, !Calendar.current.isDate(startedAt, inSameDayAs: clock()) else { return false }
         startAlertMessage = "De skidag is afgelopen. Start een nieuwe opname voor vandaag."
         if let onForcedStop { onForcedStop() } else { stop() }
         return true
@@ -614,7 +624,7 @@ public final class TrackRecorder: NSObject {
     /// Alle dagen met opgeslagen punten (nieuwste eerst), inclusief vandaag zodra er punten zijn.
     public var recordedDays: [String] {
         var set = Set(days)
-        let today = TrackAnalyzer.todayDateString()
+        let today = todayString()
         if !livePoints.isEmpty {
             set.insert(today)
         }
@@ -715,7 +725,7 @@ public final class TrackRecorder: NSObject {
 
     private func recomputeStats() {
         stats = TrackAnalyzer.analyzeDay(points)
-        if selectedDate == TrackAnalyzer.todayDateString() {
+        if selectedDate == todayString() {
             livePoints = points
             liveStats = stats
             liveAreaId = selectedDayAreaId ?? recordingAreaId
