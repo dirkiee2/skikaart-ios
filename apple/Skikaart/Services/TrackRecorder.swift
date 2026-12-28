@@ -32,7 +32,7 @@ public final class TrackRecorder: NSObject {
     public var clockStart: Date? { startedAt.map(pauseState.clockStart) }
     private var permissionRequest: CheckedContinuation<Bool, Never>?
 
-    public var selectedDate: String = todayString()
+    public var selectedDate: String = TrackAnalyzer.todayDateString()
     public private(set) var selectedDayAreaId: String?
     public private(set) var selectedDayLocationName: String?
     public private(set) var selectedDaySource: String?
