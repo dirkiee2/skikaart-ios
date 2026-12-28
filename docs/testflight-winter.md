@@ -171,3 +171,10 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 5. Tik op je Watch op Stop alleen training. Je iPhone hoort gewoon door te gaan met opnemen.
 6. Herhaal dit met de energiebesparingsmodus aan. Let op je hartslag en op het batterijverbruik van je Watch.
 7. Zet de schakelaar uit en start een skidag. Er hoort dan geen training te starten.
+
+## 2.25.1 · Elke ochtend een nieuwe skidag
+
+1. Laat de app 's nachts openstaan na een skidag en open hem de volgende ochtend zonder hem eerst af te sluiten. Onder Vandaag hoort niets te staan en de knop heet Start skidag.
+2. Controleer dat je skidag van gisteren onder je skidagen staat, met dezelfde cijfers als gisteravond.
+3. Start een skidag en controleer dat de cijfers bij nul beginnen, ook op je Watch en op de widget.
+4. Zet Toon GPS-spoor op de kaart aan. Op de kaart hoort alleen het spoor van vandaag te staan.
