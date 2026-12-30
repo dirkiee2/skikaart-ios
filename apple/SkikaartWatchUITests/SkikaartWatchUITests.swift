@@ -118,6 +118,7 @@ final class SkikaartWatchUITests: XCTestCase {
     private func launch(_ sample: String) -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: "nl.skikaart.app.watchkitapp")
         app.launchArguments = ["-AppleLanguages", "(nl)", "-AppleLocale", "nl_NL", "-skiStoreSample", sample]
+        if ProcessInfo.processInfo.environment["SKI_RACE"] == "1" { app.launchArguments += ["-skiRace", "YES"] }
         app.launch()
         return app
     }

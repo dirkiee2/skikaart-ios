@@ -156,6 +156,10 @@ jobs:
     if: ${{ !inputs.swift_only }}
     runs-on: xcode-27
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        proef: [vroeg-a, vroeg-b, wacht-a, wacht-b]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -171,10 +175,10 @@ jobs:
           brew install xcodegen
           cd apple && xcodegen generate
       - name: Training starten, meten en bewaren op de Watch-simulator
-        run: bash scripts/simulator-watch-ui-tests.sh watch-test-results
+        run: bash scripts/proef.sh "$(cut -d- -f1 <<< "${{ matrix.proef }}")"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Watch-tests
-          path: watch-test-results
+          name: Proef-${{ matrix.proef }}
+          path: proef
           retention-days: 14

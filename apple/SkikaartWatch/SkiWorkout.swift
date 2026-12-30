@@ -1,6 +1,7 @@
 import Foundation
 import HealthKit
 import Observation
+import OSLog
 
 /// Houdt een skitraining bij zolang de iPhone een skidag opneemt. De Watch meet dan vaak de hartslag,
 /// ook met het scherm uit. De iPhone bepaalt start, pauze en stop.
@@ -30,6 +31,10 @@ final class SkiWorkout: NSObject {
     @ObservationIgnored private var closing = false
     @ObservationIgnored private var reason: String?
     @ObservationIgnored private let store = HKHealthStore()
+    @ObservationIgnored private var asking = false
+    @ObservationIgnored private var heardPulse = false
+    private nonisolated static let log = Logger(subsystem: "nl.skikaart.app", category: "PROEF")
+    private static let early = UserDefaults.standard.bool(forKey: "skiRace")
 
     private static let sessionKey = "skiWorkoutSession"
     private static let skippedKey = "skiWorkoutSkipped"
@@ -80,10 +85,25 @@ final class SkiWorkout: NSObject {
     }
 
     func askAccess() async {
+        asking = true
+        Self.log.notice("PROEF verzoek begint vroeg=\(Self.early)")
+        let poll = Task { [store] in
+            while !Task.isCancelled {
+                if store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized {
+                    Self.log.notice("PROEF status is toegestaan, verzoek loopt=\(self.asking)")
+                    if Self.early, let started = self.lastDay?.started { self.begin(started, "poll") }
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        defer { poll.cancel() }
         try? await store.requestAuthorization(
             toShare: [HKObjectType.workoutType()],
             read: [HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned)]
         )
+        asking = false
+        Self.log.notice("PROEF verzoek klaar")
         startNow()
     }
 
@@ -102,8 +122,12 @@ final class SkiWorkout: NSObject {
         if let lastDay { follow(lastDay) }
     }
 
-    private func begin(_ id: Date?) {
+    private func begin(_ id: Date?, _ source: String = "gewoon") {
         guard running == nil, !saving, HKHealthStore.isHealthDataAvailable() else { return }
+        if asking, !Self.early {
+            Self.log.notice("PROEF start uitgesteld, verzoek loopt nog")
+            return
+        }
         let access = store.authorizationStatus(for: HKObjectType.workoutType())
         needsAccess = access == .notDetermined
         guard access == .sharingAuthorized else {
@@ -116,6 +140,7 @@ final class SkiWorkout: NSObject {
         do {
             let now = Date()
             attach(try HKWorkoutSession(healthStore: store, configuration: configuration))
+            Self.log.notice("PROEF training start bron=\(source) verzoek loopt=\(self.asking)")
             running = .init(session: id, began: now)
             notice = nil
             lastRefresh = now
@@ -209,6 +234,7 @@ final class SkiWorkout: NSObject {
         totals = latest
         if let measured {
             pulse = measured.bpm
+            if !heardPulse { heardPulse = true; Self.log.notice("PROEF eerste hartslag") }
             pulseAt = measured.at
         }
         guard let running, !saving else { return }
