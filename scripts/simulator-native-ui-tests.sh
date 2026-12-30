@@ -79,10 +79,29 @@ if [ -n "$FILTER" ]; then
 fi
 
 LOG_START="$(date '+%Y-%m-%d %H:%M:%S')"
+
+# Blijft een zoekopdracht van de test hangen, leg dan vast waar de app op dat moment mee bezig is.
+watch_for_stall() {
+  local seen=0 now pid
+  while sleep 2; do
+    now=$(grep -c "(retry 1)" "$OUT_ABS/xcodebuild-uitest.log" 2>/dev/null || true)
+    if [ "${now:-0}" -gt "$seen" ]; then
+      seen=$now
+      pid=$(pgrep -f "Skikaart.app/Skikaart( |$)" | head -n 1 || true)
+      [ -n "$pid" ] || continue
+      sample "$pid" 5 -file "$OUT_ABS/vastgelopen-$seen.txt" >/dev/null 2>&1 || true
+      ps -Ao pcpu,comm -r | head -n 12 > "$OUT_ABS/vastgelopen-$seen-processen.txt" || true
+    fi
+  done
+}
+watch_for_stall &
+STALL_PID=$!
+
 set +e
 xcodebuild "${TEST_ARGS[@]}" 2>&1 | tee "$OUT_ABS/xcodebuild-uitest.log" | tail -n 120
 TEST_STATUS=${PIPESTATUS[0]}
 set -e
+kill "$STALL_PID" 2>/dev/null || true
 
 stop_video
 trap - EXIT
