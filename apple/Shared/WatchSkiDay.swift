@@ -78,6 +78,9 @@ struct WatchSkiDay: Codable, Equatable, Sendable {
     var paused: Date?
     /// Of de Watch een training moet bijhouden zolang deze opname loopt.
     var workout: Bool?
+    var topSpeedKmh: Int?
+    var run: Run?
+    var heights: Heights?
 
     func visibleGroup(at now: Date) -> Group? {
         guard let group, current(at: now), (-5..<180).contains(now.timeIntervalSince(group.refreshed)) else { return nil }

@@ -148,12 +148,16 @@ extension AppModel {
         let sample = track.isRecording && !track.isPaused && track.latestFix != nil ? track.livePoints.last : nil
         let speed = sample?.speed.flatMap { (0...54).contains($0) ? Int(($0 * 3.6).rounded()) : nil }
         let altitude = sample?.alt.flatMap { (-500...9000).contains($0) ? Int($0.rounded()) : nil }
+        let skiing = track.isRecording && !track.isPaused && SkiRecords.isSkiing(stats)
         return WatchSkiDay(sent: now, started: track.startedAt, lastFix: track.latestFix,
                            meters: today ? stats.effectiveMeters : 0, descents: today ? stats.runs.count : 0,
                            vertical: today ? Int(stats.vertical.rounded()) : 0, sharing: family.shareLocation,
                            meeting: appointment, message: message, speedKmh: speed,
                            altitude: altitude, distanceToMeeting: distance, group: group,
-                           clock: track.clockStart, paused: track.pausedAt, workout: watchLink.recordsWorkout)
+                           clock: track.clockStart, paused: track.pausedAt, workout: watchLink.recordsWorkout,
+                           topSpeedKmh: today ? Int((stats.effectiveTopSpeed * 3.6).rounded()) : nil,
+                           run: today ? WatchFigures.run(stats, skiing: skiing) : nil,
+                           heights: track.isRecording ? WatchFigures.heights(track.livePoints, now: now) : nil)
     }
 
     func handleWatchRequest(_ request: WatchRequest) async -> WatchSkiDay {

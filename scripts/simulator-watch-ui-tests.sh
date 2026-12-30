@@ -49,6 +49,30 @@ if manifest.exists():
                 shutil.copyfile(out / "raw" / item["exportedFileName"], out / "screenshots" / name)
 PY
 fi
+# Dezelfde schermen op de kleinste Watch, alleen als beeld.
+xcrun simctl shutdown "$device" || true
+small=$(xcrun simctl list -j | python3 -c '
+import json, re, subprocess, sys
+data = json.load(sys.stdin)
+runtime = max((r for r in data["runtimes"] if r["isAvailable"] and r["name"].startswith("watchOS")),
+              key=lambda r: [int(x) for x in r["version"].split(".")])
+kinds = [t for t in runtime["supportedDeviceTypes"] if re.search(r"(\d+)mm", t["name"])]
+kind = min(kinds, key=lambda t: int(re.search(r"(\d+)mm", t["name"]).group(1)))
+print("Kleinste Watch", kind["name"], file=sys.stderr)
+print(subprocess.check_output(["xcrun", "simctl", "create", "Skikaart-klein", kind["identifier"], runtime["identifier"]], text=True).strip())
+') || small=""
+if [ -n "$small" ]; then
+  xcrun simctl bootstatus "$small" -b || true
+  xcrun simctl install "$small" build-watch/Build/Products/Debug-watchsimulator/SkikaartWatch.app || true
+  pause=25
+  for page in run today heights; do
+    xcrun simctl launch --terminate-running-process "$small" nl.skikaart.app.watchkitapp \
+      -AppleLocale nl_NL -AppleLanguages '(nl)' -skiStoreSample skidag -skiStorePage "$page" || true
+    sleep "$pause"; pause=10
+    xcrun simctl io "$small" screenshot "$OUT/screenshots/40-klein-$page.png" || true
+  done
+  xcrun simctl delete "$small" || true
+fi
 find ~/Library/Logs/DiagnosticReports -name "SkikaartWatch*" -exec cp {} "$OUT/" \; 2>/dev/null || true
 rm -rf "$OUT/raw" "$OUT/Watch.xcresult"
 exit "$status"

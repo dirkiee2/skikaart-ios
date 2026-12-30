@@ -3,6 +3,7 @@ import SwiftUI
 struct WorkoutPulse: View {
     let workout: SkiWorkout
     let now: Date
+    var id = "watch.workout.pulse"
 
     var body: some View {
         if workout.running != nil {
@@ -16,7 +17,7 @@ struct WorkoutPulse: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Hartslag")
             .accessibilityValue(current ? workout.pulse.map { "\($0) per minuut" } ?? "Nog geen meting" : "Nog geen meting")
-            .accessibilityIdentifier("watch.workout.pulse")
+            .accessibilityIdentifier(id)
         }
     }
 }

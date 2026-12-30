@@ -21,10 +21,7 @@ final class SkikaartWatchUITests: XCTestCase {
     @MainActor
     func test01_workoutMeasuresHeartRateAndIsSaved() {
         continueAfterFailure = false
-        // Met de bundel-ID start de test de app zelf. Starten via Xcode liep op de Watch-simulator vast.
-        let app = XCUIApplication(bundleIdentifier: "nl.skikaart.app.watchkitapp")
-        app.launchArguments = ["-AppleLanguages", "(nl)", "-AppleLocale", "nl_NL", "-skiStoreSample", "training"]
-        app.launch()
+        let app = launch("training")
         capture("01-start")
 
         let access = find("watch.workout.access", in: app, seconds: 15)
@@ -47,6 +44,8 @@ final class SkikaartWatchUITests: XCTestCase {
         // Een training korter dan een minuut bewaart de app niet.
         let rest = 65 - Date().timeIntervalSince(began)
         if rest > 0 { Thread.sleep(forTimeInterval: rest) }
+        showControls(in: app)
+        capture("05-knoppen")
         find("watch.workout.stop", in: app).tap()
         let confirm = app.buttons["Stop training"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 10), "Bevestiging ontbreekt")
@@ -61,6 +60,76 @@ final class SkikaartWatchUITests: XCTestCase {
         XCTAssertFalse(pulse.exists)
         XCTAssertTrue(find("watch.workout.start", in: app).isHittable, "Opnieuw starten is niet bereikbaar")
         capture("08-opnieuw")
+    }
+
+    /// Draait door alle schermen en kijkt of de knoppen opzij staan.
+    @MainActor
+    func test02_pagesFollowTheCrownAndControlsAreAside() {
+        continueAfterFailure = false
+        let app = launch("training")
+        let access = app.descendants(matching: .any).matching(identifier: "watch.workout.access").firstMatch
+        if access.waitForExistence(timeout: 10) {
+            access.tap()
+            allowHealth(in: app)
+        }
+        for (index, name) in ["run", "today", "heights", "heart", "family"].enumerated() {
+            let page = app.descendants(matching: .any).matching(identifier: "watch.page." + name).firstMatch
+            _ = page.waitForExistence(timeout: 10)
+            for _ in 0..<4 where !(page.exists && page.isHittable) { app.swipeUp() }
+            XCTAssertTrue(page.exists && page.isHittable, "Scherm ontbreekt: " + name)
+            if name == "heart" {
+                let average = app.descendants(matching: .any).matching(identifier: "watch.heart.average").firstMatch
+                XCTAssertTrue(average.waitForExistence(timeout: 10), "Gemiddelde hartslag ontbreekt")
+                let measured = expectation(for: NSPredicate(format: "value MATCHES %@", "[0-9]+"), evaluatedWith: average)
+                let result = XCTWaiter().wait(for: [measured], timeout: 60)
+                XCTAssertEqual(result, .completed, "Geen gemiddelde hartslag: \(String(describing: average.value))")
+            }
+            // Wacht tot het scherm stilstaat.
+            Thread.sleep(forTimeInterval: 1.5)
+            capture("1\(index)-" + name)
+        }
+        XCTAssertFalse(app.buttons["Stop"].firstMatch.isHittable, "Stop staat tussen de cijfers")
+        showControls(in: app)
+        capture("20-knoppen")
+        XCTAssertTrue(app.buttons["Pauze"].firstMatch.isHittable, "Pauze is niet bereikbaar")
+        app.buttons["Stop"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Stop opname"].firstMatch.waitForExistence(timeout: 10), "Stoppen vraagt geen bevestiging")
+        capture("21-stop-bevestigen")
+    }
+
+    @MainActor
+    func test03_withoutRecordingTheDayOffersStart() {
+        continueAfterFailure = false
+        let app = launch("vandaag")
+        let page = app.descendants(matching: .any).matching(identifier: "watch.page.today").firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 20), "Vandaag ontbreekt")
+        capture("30-vandaag")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "watch.page.run").firstMatch.exists)
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "watch.page.controls").firstMatch.exists)
+        let start = app.buttons["Start skidag"].firstMatch
+        for _ in 0..<4 where !(start.exists && start.isHittable) { app.swipeUp() }
+        XCTAssertTrue(start.isHittable, "Start skidag is niet bereikbaar")
+        capture("31-start")
+    }
+
+    /// Met de bundel-ID start de test de app zelf. Starten via Xcode liep op de Watch-simulator vast.
+    @MainActor
+    private func launch(_ sample: String) -> XCUIApplication {
+        let app = XCUIApplication(bundleIdentifier: "nl.skikaart.app.watchkitapp")
+        app.launchArguments = ["-AppleLanguages", "(nl)", "-AppleLocale", "nl_NL", "-skiStoreSample", sample]
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    private func showControls(in app: XCUIApplication) {
+        let controls = app.descendants(matching: .any).matching(identifier: "watch.page.controls").firstMatch
+        for _ in 0..<3 where !(controls.exists && controls.isHittable) {
+            app.swipeRight()
+            Thread.sleep(forTimeInterval: 1)
+        }
+        if !(controls.exists && controls.isHittable) { print(app.debugDescription) }
+        XCTAssertTrue(controls.exists && controls.isHittable, "Knoppen niet bereikbaar")
     }
 
     /// Het toestemmingsscherm is van watchOS en hoort bij het beginscherm, niet bij de app.

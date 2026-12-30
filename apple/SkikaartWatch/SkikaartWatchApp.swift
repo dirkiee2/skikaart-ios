@@ -38,7 +38,7 @@ private final class SkiWatchDelegate: NSObject, WKApplicationDelegate {
 }
 
 @MainActor
-private final class PhoneLink: NSObject, WCSessionDelegate {
+final class PhoneLink: NSObject, WCSessionDelegate {
     let exchange = WatchExchange()
     private var activating = false
 
@@ -107,31 +107,34 @@ private struct SkiDayFace: View {
     private static let sampleStart = Date().addingTimeInterval(-4560)
     #endif
 
-    var body: some View {
+    private var waiting: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
-                if let day = phone.exchange.day, Calendar.current.isDateInToday(day.sent) {
-                    summary(day)
-                } else {
-                    Label("Skikaart", systemImage: "figure.skiing.downhill")
-                        .font(.headline)
-                        .foregroundStyle(.cyan)
-                    Text("Open Skikaart op je iPhone. Je iPhone neemt het spoor op.")
-                    WorkoutPulse(workout: workout, now: now)
-                    WorkoutControls(workout: workout, day: nil) { stoppingWorkout = true }
-                }
+                Label("Skikaart", systemImage: "figure.skiing.downhill")
+                    .font(.headline)
+                    .foregroundStyle(.cyan)
+                Text("Open Skikaart op je iPhone. Je iPhone neemt het spoor op.")
+                WorkoutPulse(workout: workout, now: now)
+                WorkoutControls(workout: workout, day: nil) { stoppingWorkout = true }
                 if let issue = phone.exchange.issue {
                     Text(issue).font(.footnote).foregroundStyle(.orange)
                 }
-                Button {
-                    phone.activate()
-                } label: {
-                    Label(!phone.exchange.pending ? "Ververs" : "Ophalen…", systemImage: "arrow.clockwise")
-                        .frame(maxWidth: .infinity)
-                }
-                .disabled(phone.exchange.pending)
+                RefreshButton(pending: phone.exchange.pending, action: phone.activate)
             }
             .padding(.horizontal, 4)
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            if let day = phone.exchange.day, Calendar.current.isDateInToday(day.sent) {
+                SkiDayPages(day: day, now: now, connected: phone.exchange.connected, pending: phone.exchange.pending,
+                            issue: phone.exchange.issue, workout: workout, send: phone.send,
+                            confirm: { confirmation = $0 }, message: { choosing = $0 },
+                            stopWorkout: { stoppingWorkout = true }, refresh: phone.activate)
+            } else {
+                waiting
+            }
         }
         .onChange(of: phone.exchange.day?.sent) { _, _ in
             now = Date()
@@ -145,19 +148,19 @@ private struct SkiDayFace: View {
             receivedFirstReply = true
         }
         .task(id: phase) {
-            guard phase == .active else { return }
+            // Met de pols omlaag blijven de cijfers staan zolang er een training loopt. Vraag ze dan minder vaak op.
+            let dimmed = phase == .inactive && workout.running != nil
+            guard phase == .active || dimmed else { return }
             #if targetEnvironment(simulator)
             if let sample = UserDefaults.standard.string(forKey: "skiStoreSample"),
                ["skidag", "vandaag", "training"].contains(sample) {
-                let active = sample != "vandaag"
-                now = Date()
-                let data = WatchSkiDay(sent: now, started: active ? Self.sampleStart : nil,
-                                       lastFix: active ? now : nil, meters: active ? 8640 : 24500,
-                                       descents: active ? 5 : 14, vertical: active ? 1460 : 3940,
-                                       sharing: false, speedKmh: active ? 22 : nil, altitude: active ? 1842 : nil,
-                                       workout: sample == "training")
-                if let encoded = try? JSONEncoder().encode(data) {
-                    _ = phone.exchange.send(.refresh) { _, handlers in handlers.reply(encoded) }
+                // Blijf sturen, anders gelden de cijfers na een minuut als oud.
+                while !Task.isCancelled {
+                    now = Date()
+                    if let encoded = try? JSONEncoder().encode(WatchSkiDay.sample(sample, start: Self.sampleStart, now: now)) {
+                        _ = phone.exchange.send(.refresh) { _, handlers in handlers.reply(encoded) }
+                    }
+                    do { try await Task.sleep(for: .seconds(20)) } catch { return }
                 }
                 return
             }
@@ -165,7 +168,7 @@ private struct SkiDayFace: View {
             phone.activate()
             while !Task.isCancelled {
                 now = Date()
-                do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                do { try await Task.sleep(for: .seconds(dimmed ? 30 : 10)) } catch { return }
                 if confirmation == nil, choosing == nil, !stoppingWorkout { phone.send(.refresh) }
             }
         }
@@ -212,147 +215,30 @@ private struct SkiDayFace: View {
             }
         }
     }
+}
 
-    @ViewBuilder private func summary(_ day: WatchSkiDay) -> some View {
-        let fresh = day.current(at: now) && phone.exchange.connected
-        if fresh, let start = day.started {
-            HStack {
-                Image(systemName: day.paused == nil ? "record.circle.fill" : "pause.circle.fill")
-                    .foregroundStyle(day.paused == nil ? .red : .orange)
-                SkiClock.timer(from: day.clock ?? start, pausedAt: day.paused).monospacedDigit()
-            }.font(.headline)
-            if day.paused != nil {
-                Text("Op pauze").font(.caption).foregroundStyle(.orange)
-            } else if let fix = day.lastFix {
-                if now.timeIntervalSince(fix) > 60 {
-                    Text("Laatste GPS om \(fix, style: .time)").font(.caption).foregroundStyle(.orange)
-                }
-            } else {
-                Text("Wacht op GPS").font(.caption).foregroundStyle(.orange)
-            }
-        } else if fresh {
-            Label("Vandaag", systemImage: "figure.skiing.downhill").foregroundStyle(.cyan)
-        } else {
-            Text("Laatst bijgewerkt om \(day.sent, style: .time)").font(.footnote).foregroundStyle(.orange)
-        }
-        Text(DutchDistance.kilometers(day.meters) + " km")
-            .font(.system(.largeTitle, design: .rounded, weight: .bold))
-            .monospacedDigit().foregroundStyle(.cyan)
-            .lineLimit(1).minimumScaleFactor(0.6)
-            .accessibilityLabel("Afstand")
-            .accessibilityValue("\(DutchDistance.kilometers(day.meters)) kilometer")
-        HStack {
-            Label("\(day.descents)", systemImage: "figure.skiing.downhill")
-                .accessibilityLabel("\(day.descents) afdalingen")
-            Spacer()
-            Label("\(day.vertical) m", systemImage: "arrow.down.right")
-                .accessibilityLabel("\(day.vertical) hoogtemeters afgedaald")
-        }.font(.headline).minimumScaleFactor(0.75)
-        WorkoutPulse(workout: workout, now: now)
-        if fresh && day.recentFix(at: now) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { liveNumbers(day) }.fixedSize(horizontal: true, vertical: false)
-                VStack(alignment: .leading) { liveNumbers(day) }
-            }
-            .font(.footnote.monospacedDigit())
-        }
-        if fresh {
-            if let started = day.started {
-                if day.paused == nil {
-                    Button("Pauze") { confirmation = .pause(session: started) }
-                        .disabled(phone.exchange.pending)
-                } else {
-                    Button("Hervat") { phone.send(.resume(session: started)) }
-                        .buttonStyle(.glassProminent)
-                        .tint(.blue)
-                        .disabled(phone.exchange.pending)
-                }
-                Button("Stop", role: .destructive) { confirmation = .stop(session: started) }
-                    .disabled(phone.exchange.pending)
-            } else {
-                Button("Start skidag") { confirmation = .start(sharing: day.sharing) }
-                    .buttonStyle(.glassProminent)
-                    .tint(.blue)
-                    .disabled(phone.exchange.pending)
-            }
-            WorkoutControls(workout: workout, day: day) { stoppingWorkout = true }
-            if let group = day.visibleGroup(at: now), group.canSend {
-                Button {
-                    choosing = group
-                } label: {
-                    Label("Snelbericht", systemImage: "bubble.left.fill")
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                }
-                .disabled(phone.exchange.pending)
-                if let kind = group.quick {
-                    Label(kind.title, systemImage: "checkmark").font(.caption).foregroundStyle(.mint)
-                }
-            }
-            if let meeting = day.visibleMeeting(at: now) {
-                Divider()
-                Label(meeting.time, systemImage: "person.2.fill").foregroundStyle(.mint)
-                Text(meeting.name).font(.headline).privacySensitive()
-                if let target = day.distanceToMeeting {
-                    Text(target.direction.isEmpty ? target.distance : "\(target.distance) · \(target.direction)")
-                        .font(.title3.bold()).foregroundStyle(.mint)
-                    Text("Hemelsbreed").font(.caption2).foregroundStyle(.secondary)
-                }
-                Text("Bijgewerkt om \(meeting.refreshed, style: .time)").font(.caption2).foregroundStyle(.secondary)
-                if let id = meeting.id {
-                    Button(meeting.coming ? "Toezegging intrekken" : "Ik kom eraan") {
-                        phone.send(.respond(meeting: id, coming: !meeting.coming))
-                    }.disabled(phone.exchange.pending)
-                }
-            }
-            if let group = day.visibleGroup(at: now), !group.members.isEmpty {
-                relatives(group)
-            }
-        } else {
-            Text("Controleer de opname op je iPhone.").font(.footnote)
-            WorkoutControls(workout: workout, day: day) { stoppingWorkout = true }
-        }
-    }
-
-    @ViewBuilder private func liveNumbers(_ day: WatchSkiDay) -> some View {
-        if let speed = day.speedKmh {
-            Text("\(speed) km/u").foregroundStyle(.cyan)
-        }
-        if let altitude = day.altitude {
-            HStack(spacing: 4) {
-                Image(systemName: "mountain.2").imageScale(.small)
-                Text("\(altitude) m").lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Hoogte \(altitude) meter")
-        }
-    }
-
-    private func relatives(_ group: WatchSkiDay.Group) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Divider()
-            Label("Familie", systemImage: "person.2.fill").font(.headline)
-            Text("Hemelsbreed").font(.caption2).foregroundStyle(.secondary)
-            ForEach(group.members.indices, id: \.self) { index in
-                let member = group.members[index]
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(member.name).font(.body.bold())
-                    if let stamp = member.measured {
-                        if member.fresh(at: now) {
-                            if let distance = member.distance {
-                                Text(distance.distance).foregroundStyle(.cyan)
-                            } else {
-                                Text("Afstand onbekend").font(.caption)
-                            }
-                            Text("Om \(stamp, style: .time)").font(.caption2).foregroundStyle(.secondary)
-                        } else {
-                            Text("Oud · \(stamp, style: .time)").font(.caption).foregroundStyle(.orange)
-                        }
-                    } else {
-                        Text("Geen positie").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-        }
-        .privacySensitive()
+#if targetEnvironment(simulator)
+private extension WatchSkiDay {
+    /// Verzonnen skidag voor schermafdrukken en tests in de simulator.
+    static func sample(_ kind: String, start: Date, now: Date) -> WatchSkiDay {
+        let active = kind != "vandaag"
+        var day = WatchSkiDay(sent: now, started: active ? start : nil, lastFix: active ? now : nil,
+                              meters: active ? 8640 : 24500, descents: active ? 5 : 14, vertical: active ? 1460 : 3940,
+                              sharing: false, speedKmh: active ? 46 : nil, altitude: active ? 1842 : nil,
+                              workout: kind == "training", topSpeedKmh: active ? 61 : 68)
+        guard active else { return day }
+        day.run = Run(number: 5, meters: 2140, vertical: 412, topSpeedKmh: 58, skiing: true)
+        // Twee keer omhoog met de lift en naar beneden, met een korte pauze ertussen.
+        let shape = [2010, 2060, 2110, 2160, 2210, 2260, 2310, 2360, 2400, 2370, 2300, 2230, 2150, 2080, 2020]
+        day.heights = Heights(end: now, values: (0..<Heights.slots).map { $0 == 44 ? 1842 : $0 == 15 ? nil : shape[$0 % shape.count] })
+        guard kind == "training" else { return day }
+        day.group = Group(session: UUID(uuidString: "7F3C7B1E-0000-4000-8000-000000000001")!, refreshed: now,
+                          members: [Member(name: "Lisa", measured: now, distance: Relative(meters: 640, direction: "NO")),
+                                    Member(name: "Tom", measured: nil, distance: nil)],
+                          quick: nil, canSend: true)
+        day.meeting = Meeting(id: "proef", name: "Filzsteinalm", time: "12:30", coming: false, refreshed: now)
+        day.distanceToMeeting = Relative(meters: 1200, direction: "ZW")
+        return day
     }
 }
+#endif

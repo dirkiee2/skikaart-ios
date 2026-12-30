@@ -73,6 +73,7 @@ targets:
           - Info.plist
           - SkikaartWatch.entitlements
       - path: Shared/WatchSkiDay.swift
+      - path: Shared/WatchPage.swift
       - path: Shared/SkiWorkoutPlan.swift
       - path: Shared/DutchDistance.swift
       - path: Shared/SkiClock.swift

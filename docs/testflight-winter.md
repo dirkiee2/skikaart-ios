@@ -178,3 +178,12 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 2. Controleer dat je skidag van gisteren onder je skidagen staat, met dezelfde cijfers als gisteravond.
 3. Start een skidag en controleer dat de cijfers bij nul beginnen, ook op je Watch en op de widget.
 4. Zet Toon GPS-spoor op de kaart aan. Op de kaart hoort alleen het spoor van vandaag te staan.
+
+## 2.26.0 · Meerdere schermen op je Watch
+
+1. Start een skidag en til je pols op. Je ziet eerst je afdaling. Draai aan de kroon voor Vandaag, Hoogte, Hartslag en Familie. Hartslag zie je alleen met Training op je Watch aan, Familie alleen in een groep.
+2. Veeg naar rechts voor de knoppen Stop en Pauze. Probeer dit ook met handschoenen aan.
+3. Kijk in de lift naar je laatste afdaling. Vergelijk afstand en hoogtemeters met je iPhone.
+4. Laat je pols zakken tijdens een training. De cijfers horen gedimd te blijven staan. Til je pols weer op en kijk of ze bijwerken.
+5. Zet je iPhone even in vliegtuigstand. Na een minuut hoort er te staan van hoe laat de cijfers zijn.
+6. Stop de skidag. Je ziet dan alleen Vandaag met de knop Start skidag.

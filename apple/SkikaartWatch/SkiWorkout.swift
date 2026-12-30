@@ -12,6 +12,14 @@ final class SkiWorkout: NSObject {
     private(set) var notice: String?
     private(set) var pulse: Int?
     private(set) var pulseAt: Date?
+    private(set) var totals = Totals()
+
+    /// Cijfers over de hele training tot nu toe.
+    struct Totals: Equatable, Sendable {
+        var average: Int?
+        var highest: Int?
+        var kilocalories: Int?
+    }
 
     /// Vraagt de iPhone om de actuele stand, zodat een gemist stopbericht niet lang blijft hangen.
     @ObservationIgnored var refresh: (() -> Void)?
@@ -192,10 +200,13 @@ final class SkiWorkout: NSObject {
         reason = nil
         pulse = nil
         pulseAt = nil
+        totals = Totals()
         UserDefaults.standard.removeObject(forKey: Self.sessionKey)
     }
 
-    private func collected(_ measured: (bpm: Int, at: Date)?) {
+    private func collected(_ measured: (bpm: Int, at: Date)?, _ latest: Totals) {
+        guard running != nil else { return }
+        totals = latest
         if let measured {
             pulse = measured.bpm
             pulseAt = measured.at
@@ -236,15 +247,21 @@ extension SkiWorkout: HKWorkoutSessionDelegate {
 extension SkiWorkout: HKLiveWorkoutBuilderDelegate {
     nonisolated func workoutBuilder(_ workoutBuilder: HKLiveWorkoutBuilder, didCollectDataOf collectedTypes: Set<HKSampleType>) {
         let type = HKQuantityType(.heartRate)
+        let beats = HKUnit.count().unitDivided(by: .minute())
+        let heart = workoutBuilder.statistics(for: type)
         var measured: (bpm: Int, at: Date)?
-        if collectedTypes.contains(type), let part = workoutBuilder.statistics(for: type), let latest = part.mostRecentQuantity() {
-            let bpm = latest.doubleValue(for: .count().unitDivided(by: .minute()))
+        if collectedTypes.contains(type), let part = heart, let latest = part.mostRecentQuantity() {
+            let bpm = latest.doubleValue(for: beats)
             if (20...260).contains(bpm) {
                 measured = (Int(bpm.rounded()), part.mostRecentQuantityDateInterval()?.end ?? Date())
             }
         }
         let result = measured
-        Task { @MainActor [weak self] in self?.collected(result) }
+        let energy = workoutBuilder.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()
+        let totals = Totals(average: heart?.averageQuantity().map { Int($0.doubleValue(for: beats).rounded()) },
+                            highest: heart?.maximumQuantity().map { Int($0.doubleValue(for: beats).rounded()) },
+                            kilocalories: energy.map { Int($0.doubleValue(for: .kilocalorie()).rounded()) })
+        Task { @MainActor [weak self] in self?.collected(result, totals) }
     }
 
     nonisolated func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
