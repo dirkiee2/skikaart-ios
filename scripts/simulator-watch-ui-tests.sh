@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Draait de schermtests van de Watch-app en bewaart de schermafdrukken.
+# Tweede argument: hoe vaak de eerste training daarna nog op een schone simulator wordt getest (standaard 0).
 set -euo pipefail
 OUT="${1:-watch-test-results}"
+EXTRA="${2:-0}"
 mkdir -p "$OUT/screenshots"
 # Een eigen Watch zonder gekoppelde iPhone. Anders start er een tweede simulator mee en wordt de computer te traag.
 device=$(xcrun simctl list -j | python3 -c '
@@ -34,6 +36,29 @@ xcodebuild test-without-building -project apple/Skikaart.xcodeproj -scheme Skika
   -destination "platform=watchOS Simulator,id=$device" \
   -resultBundlePath "$OUT/Watch.xcresult" -derivedDataPath build-watch > "$OUT/xcodebuild-watch.log" 2>&1 || status=$?
 grep -E "error:|Test Case|Executed|\*\* " "$OUT/xcodebuild-watch.log" | tail -n 40 || true
+app_log() {
+  xcrun simctl spawn "$device" log show --last 8m --style compact \
+    --predicate 'subsystem == "nl.skikaart.app" AND category == "training"' | grep "app:training" | tee -a "$OUT/training.log" || true
+}
+app_log
+for ((round = 1; round <= EXTRA; round++)); do
+  # Alleen een schone Watch vraagt opnieuw om toegang tot Gezondheid.
+  xcrun simctl shutdown "$device" || true
+  xcrun simctl erase "$device"
+  xcrun simctl boot "$device"
+  xcrun simctl bootstatus "$device" -b
+  xcrun simctl install "$device" build-watch/Build/Products/Debug-watchsimulator/SkikaartWatch.app
+  xcrun simctl launch "$device" nl.skikaart.app.watchkitapp -AppleLocale nl_NL -AppleLanguages '(nl)' -skiStoreSample skidag || true
+  sleep 20
+  xcrun simctl terminate "$device" nl.skikaart.app.watchkitapp || true
+  echo "Eerste training, ronde $round" | tee -a "$OUT/training.log"
+  xcodebuild test-without-building -project apple/Skikaart.xcodeproj -scheme SkikaartWatch \
+    -destination "platform=watchOS Simulator,id=$device" -derivedDataPath build-watch \
+    -only-testing:SkikaartWatchUITests/SkikaartWatchUITests/test01_workoutMeasuresHeartRateAndIsSaved \
+    > "$OUT/xcodebuild-training-$round.log" 2>&1 || status=$?
+  grep -E "error:|Test Case.*(passed|failed)" "$OUT/xcodebuild-training-$round.log" | tee -a "$OUT/training.log" || true
+  app_log
+done
 if [ -d "$OUT/Watch.xcresult" ]; then
   xcrun xcresulttool export attachments --path "$OUT/Watch.xcresult" --output-path "$OUT/raw" || true
   python3 - "$OUT" <<'PY'

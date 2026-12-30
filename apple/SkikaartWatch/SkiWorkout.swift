@@ -1,6 +1,7 @@
 import Foundation
 import HealthKit
 import Observation
+import OSLog
 
 /// Houdt een skitraining bij zolang de iPhone een skidag opneemt. De Watch meet dan vaak de hartslag,
 /// ook met het scherm uit. De iPhone bepaalt start, pauze en stop.
@@ -30,6 +31,8 @@ final class SkiWorkout: NSObject {
     @ObservationIgnored private var closing = false
     @ObservationIgnored private var reason: String?
     @ObservationIgnored private let store = HKHealthStore()
+    @ObservationIgnored private var silence: Task<Void, Never>?
+    @ObservationIgnored private let log = Logger(subsystem: "nl.skikaart.app", category: "training")
 
     private static let sessionKey = "skiWorkoutSession"
     private static let skippedKey = "skiWorkoutSkipped"
@@ -133,11 +136,30 @@ final class SkiWorkout: NSObject {
 
     private func attach(_ next: HKWorkoutSession) {
         let builder = next.associatedWorkoutBuilder()
-        builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: next.workoutConfiguration)
+        builder.dataSource = source(for: next)
         next.delegate = self
         builder.delegate = self
         session = next
         self.builder = builder
+        watchForSilence(next)
+    }
+
+    private func source(for session: HKWorkoutSession) -> HKLiveWorkoutDataSource {
+        HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: session.workoutConfiguration)
+    }
+
+    /// Vlak na het geven van toegang levert de bron soms niets, terwijl de Watch wel meet. Een nieuwe bron herstelt dat.
+    private func watchForSilence(_ session: HKWorkoutSession) {
+        silence?.cancel()
+        silence = Task { [weak self] in
+            for attempt in 1...3 {
+                try? await Task.sleep(for: .seconds(20))
+                guard !Task.isCancelled, let self, self.session === session, !self.saving, self.pulseAt == nil else { return }
+                guard self.running?.paused != true else { continue }
+                self.log.notice("Nog geen hartslag, nieuwe bron \(attempt)")
+                self.builder?.dataSource = self.source(for: session)
+            }
+        }
     }
 
     private func finish() {
@@ -192,6 +214,8 @@ final class SkiWorkout: NSObject {
     }
 
     private func forget() {
+        silence?.cancel()
+        silence = nil
         session = nil
         builder = nil
         running = nil
@@ -208,6 +232,7 @@ final class SkiWorkout: NSObject {
         guard running != nil else { return }
         totals = latest
         if let measured {
+            if pulseAt == nil { log.notice("Eerste hartslag") }
             pulse = measured.bpm
             pulseAt = measured.at
         }

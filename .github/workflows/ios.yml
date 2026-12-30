@@ -18,6 +18,10 @@ on:
         description: Alleen de basiscontroles en de schermtests van de Watch-app uitvoeren
         type: boolean
         default: false
+      watch_thorough:
+        description: De eerste training op de Watch twaalf keer extra testen, elke keer op een schone simulator
+        type: boolean
+        default: false
 
 concurrency:
   group: ios-${{ github.ref }}-${{ inputs.swift_only || false }}-${{ inputs.watch_only || false }}
@@ -156,7 +160,11 @@ jobs:
     needs: check
     if: ${{ !inputs.swift_only }}
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.watch_thorough && '[1, 2, 3, 4]' || '[1]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -172,10 +180,10 @@ jobs:
           brew install xcodegen
           cd apple && xcodegen generate
       - name: Training starten, meten en bewaren op de Watch-simulator
-        run: bash scripts/simulator-watch-ui-tests.sh watch-test-results
+        run: bash scripts/simulator-watch-ui-tests.sh watch-test-results "${{ inputs.watch_thorough && 3 || 0 }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Watch-tests
+          name: Watch-tests${{ matrix.part > 1 && format('-{0}', matrix.part) || '' }}
           path: watch-test-results
           retention-days: 14
