@@ -452,6 +452,43 @@ struct MountainGenUITests {
         }
         #expect(hasRunList)
     }
+
+    @Test("Een traag taalmodel laat je niet wachten: na de limiet antwoordt de app zelf")
+    func slowModelGivesWayToLocalAnswer() async {
+        let began = ContinuousClock.now
+        let late = await MountainAssistantService.answer(within: .milliseconds(100)) { _ in
+            // Reageert ook niet op afbreken.
+            await Task.detached { try? await Task.sleep(for: .seconds(5)) }.value
+            return SkiGenUICanvas(query: "laat", blocks: [])
+        }
+        #expect(late == nil)
+        #expect(ContinuousClock.now - began < .seconds(3))
+
+        let local = await MountainLocalPlanner.answer(query: "Welke rode pistes zijn er?", context: makeContext())
+        let runs = local.blocks.compactMap { block -> [RunSummary]? in
+            if case let .runList(_, _, runs, _, _) = block { return runs }
+            return nil
+        }.flatMap { $0 }
+        #expect(runs.map(\.key) == ["36"])
+    }
+
+    @Test("Een antwoord binnen de limiet blijft, en na het model telt de limiet niet meer")
+    func modelAnswerInTimeIsKept() async {
+        let quick = await MountainAssistantService.answer(within: .seconds(5)) { _ in
+            SkiGenUICanvas(query: "snel", blocks: [])
+        }
+        #expect(quick?.query == "snel")
+
+        let route = await MountainAssistantService.answer(within: .milliseconds(200)) { modelDone in
+            modelDone()
+            try? await Task.sleep(for: .milliseconds(600))
+            return SkiGenUICanvas(query: "route", blocks: [])
+        }
+        #expect(route?.query == "route")
+
+        let unavailable = await MountainAssistantService.answer(within: .seconds(5)) { _ in nil }
+        #expect(unavailable == nil)
+    }
 }
 
 /// Eenvoudige thread-veilige doos voor async test-assertions onder Swift 6 strict concurrency.

@@ -8,6 +8,32 @@ import FoundationModels
 /// - Vrije natuurlijke vragen gebruiken op iOS 26+ on-device Apple `FoundationModels` met tools en streaming,
 ///   en vallen bij ontbrekende beschikbaarheid, taal of fout geruisloos terug op `MountainLocalPlanner`.
 public enum MountainAssistantService {
+    /// Zo lang krijgt het taalmodel. Daarna antwoordt de app zelf, zodat je op de piste niet blijft wachten.
+    static let modelLimit: Duration = .seconds(8)
+
+    /// Geeft `nil` als `work` te lang duurt, en wacht dan ook niet tot het afbreken klaar is.
+    /// Roept `work` zijn argument aan, dan is het model klaar en geldt de limiet niet meer.
+    static func answer(
+        within limit: Duration,
+        _ work: @escaping @Sendable (@escaping @Sendable () -> Void) async -> SkiGenUICanvas?
+    ) async -> SkiGenUICanvas? {
+        let (results, finish) = AsyncStream.makeStream(of: SkiGenUICanvas?.self)
+        let clock = Task {
+            guard (try? await Task.sleep(for: limit)) != nil else { return }
+            finish.yield(nil)
+            finish.finish()
+        }
+        let job = Task {
+            finish.yield(await work { clock.cancel() })
+            finish.finish()
+        }
+        defer {
+            clock.cancel()
+            job.cancel()
+        }
+        for await result in results { return result }
+        return nil
+    }
 
     public static func answer(
         query: String,
@@ -34,14 +60,16 @@ public enum MountainAssistantService {
         // 2. Vrije natuurlijke vraag -> on-device Apple FoundationModels met streaming en tools (indien beschikbaar).
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
-            if let aiCanvas = await MountainFoundationModelsEngine.answerIfAvailable(
-                query: trimmed,
-                context: context,
-                routePlanner: routePlanner,
-                onPartial: onPartial
-            ) {
-                return aiCanvas
+            let aiCanvas = await answer(within: modelLimit) { modelDone in
+                await MountainFoundationModelsEngine.answerIfAvailable(
+                    query: trimmed,
+                    context: context,
+                    routePlanner: routePlanner,
+                    onPartial: onPartial,
+                    modelDone: modelDone
+                )
             }
+            if let aiCanvas { return aiCanvas }
         }
         #endif
 
@@ -215,7 +243,8 @@ enum MountainFoundationModelsEngine {
         query: String,
         context: MountainQuestionContext,
         routePlanner: MountainRoutePlanner?,
-        onPartial: (@Sendable (SkiGenUICanvas) async -> Void)?
+        onPartial: (@Sendable (SkiGenUICanvas) async -> Void)?,
+        modelDone: @Sendable () -> Void
     ) async -> SkiGenUICanvas? {
         let model = SystemLanguageModel.default
         guard case .available = model.availability else { return nil }
@@ -280,6 +309,7 @@ enum MountainFoundationModelsEngine {
             guard let finalPartial = lastPartial else { return nil }
             let headline = (finalPartial.headline ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !headline.isEmpty else { return nil }
+            modelDone()
 
             return await buildVerifiedCanvas(
                 from: finalPartial,

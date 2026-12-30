@@ -743,7 +743,14 @@ extension SkikaartUITests {
         captureScreen("26-eiland-knop")
         XCTAssertTrue(found, "Pauzeknop ontbreekt in het Dynamic Island")
         pause.tap()
-        XCTAssertTrue(springboard.buttons["Hervat skidag"].firstMatch.waitForExistence(timeout: 45), "Pauzeren in het Dynamic Island lukte niet")
+        // iOS klapt het eiland soms al in voordat de knop is bijgewerkt. Open het dan opnieuw om de knop te zien.
+        let resumeInIsland = springboard.buttons["Hervat skidag"].firstMatch
+        var paused = resumeInIsland.waitForExistence(timeout: 15)
+        for _ in 0..<2 where !paused {
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 1.2)
+            paused = resumeInIsland.waitForExistence(timeout: 15)
+        }
+        XCTAssertTrue(paused, "Pauzeren in het Dynamic Island lukte niet")
         captureScreen("27-eiland-pauze")
 
         app.activate()
