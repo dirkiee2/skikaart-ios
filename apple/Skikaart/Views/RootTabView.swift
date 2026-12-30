@@ -79,6 +79,12 @@ struct RootTabView: View {
         .onChange(of: model.family.familyGeoJSON) { _, _ in
             model.syncFamilyOverlay()
         }
+        .task {
+            // De app staat open terwijl de dag wisselt.
+            for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged).map({ _ in () }) {
+                await model.refreshDay()
+            }
+        }
         .onChange(of: scenePhase) { previous, phase in
             let active = (phase == .active)
             model.family.setSceneActive(active)
@@ -92,7 +98,7 @@ struct RootTabView: View {
             if active {
                 if !model.track.isRecording {
                     model.liveActivity.cleanupOrphanedActivitiesIfIdle()
-                    Task { await model.track.loadDay(model.track.selectedDate) }
+                    Task { await model.refreshDay() }
                 }
             }
         }

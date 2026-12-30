@@ -46,6 +46,8 @@ public final class TrackRecorder: NSObject {
 
     /// Live statistieken van vandaag (blijven actueel tijdens opnemen, ook als de gebruiker een eerdere dag bekijkt).
     public private(set) var livePoints: [TrackPoint] = []
+    /// De dag waar de live cijfers bij horen. Na middernacht is dat gisteren, tot `refreshDay` of een nieuwe opname.
+    public private(set) var liveDate = TrackAnalyzer.todayDateString()
     public private(set) var liveStats: DayStats = TrackAnalyzer.analyzeDay([])
     public private(set) var liveAreaId: String?
     public private(set) var liveLocationName: String?
@@ -74,6 +76,10 @@ public final class TrackRecorder: NSObject {
     private static let saveWarning = "Je spoor is nog niet volledig opgeslagen. Controleer de vrije opslagruimte."
 
 
+    /// Alleen tests zetten de klok op een andere dag.
+    var clock: () -> Date = { Date() }
+    private func todayString() -> String { TrackAnalyzer.todayDateString(clock()) }
+
     public init(files: FileStore = .shared) {
         self.files = files
         super.init()
@@ -90,10 +96,10 @@ public final class TrackRecorder: NSObject {
         let index = ((await files.readJSON("days-index.json", as: [String].self)) ?? []).sorted(by: >)
         days = index
 
-        let today = TrackAnalyzer.todayDateString()
+        let today = todayString()
         if let saved = await files.readJSON("tracking.json", as: TrackingStateFile.self) {
             let start = Date(timeIntervalSince1970: saved.startedAt / 1000)
-            if Calendar.current.isDateInToday(start) {
+            if Calendar.current.isDate(start, inSameDayAs: clock()) {
                 interruptedSession = saved
             } else {
                 await files.delete("tracking.json")
@@ -131,8 +137,7 @@ public final class TrackRecorder: NSObject {
 
     private func updateSummaries(for targets: [String]) async {
         for date in targets {
-            let today = TrackAnalyzer.todayDateString()
-            if date == today && (!livePoints.isEmpty || isRecording) {
+            if date == liveDate && (!livePoints.isEmpty || isRecording) {
                 daySummaries[date] = TrackDaySummary(
                     date: date,
                     areaId: liveAreaId ?? recordingAreaId,
@@ -148,7 +153,7 @@ public final class TrackRecorder: NSObject {
             let revision = dayRevision
             if let dayFile: DayFile = await files.readJSON(path, as: DayFile.self) {
                 let s = await Self.analyze(dayFile.points)
-                guard revision == dayRevision, !(isRecording && date == today) else { continue }
+                guard revision == dayRevision, !(isRecording && date == liveDate) else { continue }
                 summaryFileDates[date] = modified
                 daySummaries[date] = TrackDaySummary(
                     date: date,
@@ -166,10 +171,25 @@ public final class TrackRecorder: NSObject {
         Task { await loadDay(date) }
     }
 
+    /// Bij terugkeer in de app en rond middernacht. De app blijft 's nachts vaak in het geheugen:
+    /// begin dan met een lege dag. De vorige dag blijft bewaard bij je skidagen.
+    public func refreshDay() async {
+        _ = stopIfDayPassed()
+        guard !isRecording, !isStarting else { return }
+        let today = todayString()
+        if liveDate != today {
+            if interruptedSession != nil { discardInterruption() }
+            if selectedDate == liveDate { selectedDate = today }
+            await loadDay(today)
+            if selectedDate == today { return }
+        }
+        await loadDay(selectedDate)
+    }
+
     public func loadDay(_ date: String) async {
         if !isRecording { await saveQueue?.value }
-        let today = TrackAnalyzer.todayDateString()
-        if date == today && isRecording {
+        let today = todayString()
+        if date == liveDate && isRecording {
             if selectedDate == date {
                 selectedDayAreaId = liveAreaId ?? recordingAreaId
                 selectedDayLocationName = liveLocationName
@@ -183,7 +203,7 @@ public final class TrackRecorder: NSObject {
         let dayFile: DayFile? = await files.readJSON("days/\(date).json", as: DayFile.self)
         let loaded = dayFile?.points ?? []
         let analyzed = await Self.analyze(loaded)
-        if date == today && isRecording { return }
+        if date == liveDate && isRecording { return }
         guard revision == dayRevision else { return await loadDay(date) }
         if !loaded.isEmpty {
             daySummaries[date] = TrackDaySummary(
@@ -194,7 +214,8 @@ public final class TrackRecorder: NSObject {
                 stats: analyzed
             )
         }
-        if date == today {
+        if date == today && !isRecording {
+            liveDate = today
             livePoints = loaded
             liveStats = analyzed
             liveAreaId = dayFile?.areaId
@@ -213,8 +234,7 @@ public final class TrackRecorder: NSObject {
 
     /// Laadt een volledige dag-snapshot voor het dagdetailscherm zonder een lopende opname van vandaag te verstoren.
     public func loadDaySnapshot(_ date: String) async -> TrackDayData {
-        let today = TrackAnalyzer.todayDateString()
-        if date == today && (isRecording || !livePoints.isEmpty) {
+        if date == liveDate && (isRecording || !livePoints.isEmpty) {
             let areaId = liveAreaId ?? recordingAreaId
             return TrackDayData(
                 date: date,
@@ -285,7 +305,7 @@ public final class TrackRecorder: NSObject {
         var addedDays = 0
         var mergedDays = 0
         var duplicateDays = 0
-        let today = TrackAnalyzer.todayDateString()
+        let today = todayString()
 
         for date in groupedByDate.keys.sorted() {
             guard let bundle = groupedByDate[date] else { continue }
@@ -354,6 +374,7 @@ public final class TrackRecorder: NSObject {
             )
 
             if date == today && !isRecording {
+                liveDate = today
                 livePoints = merged.points
                 liveStats = analyzed
                 liveAreaId = resolvedAreaId
@@ -386,7 +407,7 @@ public final class TrackRecorder: NSObject {
 
     /// Slaat een automatisch herkende `areaId` op bij een opgenomen dag (voor gebiedsnaam in de daglijst).
     public func persistAreaId(_ areaId: String, for date: String) {
-        if date == TrackAnalyzer.todayDateString() {
+        if date == liveDate {
             if recordingAreaId == nil { recordingAreaId = areaId }
             if liveAreaId == nil { liveAreaId = areaId }
         }
@@ -408,8 +429,8 @@ public final class TrackRecorder: NSObject {
 
     /// Verwijdert een opgeslagen skidag (handig om bijv. een testrondje op te ruimen).
     public func deleteDay(_ date: String) async {
-        let today = TrackAnalyzer.todayDateString()
-        guard !(isRecording && date == today), !isStarting, !isDeleting, !isImporting else { return }
+        let today = todayString()
+        guard !(isRecording && date == liveDate), !isStarting, !isDeleting, !isImporting else { return }
         isDeleting = true
         defer { isDeleting = false }
 
@@ -424,7 +445,7 @@ public final class TrackRecorder: NSObject {
         dayRevision += 1
         daySummaries.removeValue(forKey: date)
         summaryFileDates.removeValue(forKey: date)
-        if date == today {
+        if date == liveDate {
             discardInterruption()
             livePoints = []
             liveStats = TrackAnalyzer.analyzeDay([])
@@ -464,7 +485,7 @@ public final class TrackRecorder: NSObject {
         }
 
         await saveQueue?.value
-        let today = TrackAnalyzer.todayDateString()
+        let today = todayString()
         do { try await files.prepareRecording(date: today) }
         catch {
             startAlertMessage = "De eerdere opname kon niet worden geopend. Het bestand is behouden. Controleer de vrije opslagruimte."
@@ -505,6 +526,7 @@ public final class TrackRecorder: NSObject {
 
     func beginRecording(areaId id: String?, now: Date) {
         cadence = TrackUpdateCadence()
+        liveDate = TrackAnalyzer.todayDateString(now)
         analyzedCount = livePoints.count
         startedAt = now
         acceptSince = now
@@ -548,7 +570,7 @@ public final class TrackRecorder: NSObject {
 
     /// Een vergeten opname of pauze loopt niet door in de volgende dag.
     private func stopIfDayPassed() -> Bool {
-        guard let startedAt, !Calendar.current.isDateInToday(startedAt) else { return false }
+        guard let startedAt, !Calendar.current.isDate(startedAt, inSameDayAs: clock()) else { return false }
         startAlertMessage = "De skidag is afgelopen. Start een nieuwe opname voor vandaag."
         if let onForcedStop { onForcedStop() } else { stop() }
         return true
@@ -611,12 +633,11 @@ public final class TrackRecorder: NSObject {
         startAlertMessage = nil
     }
 
-    /// Alle dagen met opgeslagen punten (nieuwste eerst), inclusief vandaag zodra er punten zijn.
+    /// Alle dagen met opgeslagen punten (nieuwste eerst), inclusief de lopende dag zodra er punten zijn.
     public var recordedDays: [String] {
         var set = Set(days)
-        let today = TrackAnalyzer.todayDateString()
         if !livePoints.isEmpty {
-            set.insert(today)
+            set.insert(liveDate)
         }
         return set.sorted(by: >)
     }
@@ -715,7 +736,7 @@ public final class TrackRecorder: NSObject {
 
     private func recomputeStats() {
         stats = TrackAnalyzer.analyzeDay(points)
-        if selectedDate == TrackAnalyzer.todayDateString() {
+        if selectedDate == liveDate {
             livePoints = points
             liveStats = stats
             liveAreaId = selectedDayAreaId ?? recordingAreaId

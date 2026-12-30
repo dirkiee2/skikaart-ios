@@ -1,4 +1,4 @@
-# App Store-metadata Skikaart 2.23.0
+# App Store-metadata Skikaart 2.23.1
 
 Zie de [gegevensinventaris](gegevensinventaris.md) en het [privacybeleid](privacybeleid.md).
 Controleer de contactgegevens, privacyverklaring en leeftijdsclassificatie vóór indiening in App Store Connect.
@@ -157,3 +157,9 @@ Privacy policy and support: tab "Bewaard" (Saved) > "Over de Skikaart" (About). 
 ```
 
 Controleer vóór indienen de stappen 1–5 op de definitieve TestFlight-build. Gebruik voor stap 5 ook een toestel zonder Apple Intelligence (`MountainLocalPlanner`).
+
+## Nieuw in deze versie
+
+```
+Elke ochtend begint je skidag weer bij nul, ook als je de app 's nachts open laat staan. Je skidag van gisteren vind je terug bij je skidagen. Telde de app daardoor afdalingen dubbel, dan zet hij je aantallen eenmalig recht.
+```
