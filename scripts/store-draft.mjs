@@ -2,6 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 
+// De reparatieversie volgt de indeling van de eerste uitgave.
+const winter = ['2.23.0','2.23.1'];
+
 export function fields() {
   const md = readFileSync('docs/app-store/metadata.md', 'utf8');
   const appVersion = readFileSync('apple/project.yml', 'utf8').match(/MARKETING_VERSION: "([\d.]+)"/)[1];
@@ -9,11 +12,11 @@ export function fields() {
   const version = md.match(/^# App Store-metadata Skikaart ([\d.]+)\n/)[1];
   assert.ok(appVersion.localeCompare(version, 'en', {numeric:true}) >= 0, 'App loopt achter op de winkelversie');
   const sections = [...md.matchAll(/```\n([\s\S]*?)\n```/g)].map(m => m[1]);
-  assert.equal(sections.length, 4);
-  const [promotionalText, description, keywords, notes] = sections;
+  assert.equal(sections.length, 5);
+  const [promotionalText, description, keywords, notes, whatsNew] = sections;
   const row = key => md.split('\n').find(line => line.startsWith('| ' + key + ' |')).split('|')[2].trim();
   const subtitle = row('Ondertitel');
-  for (const [s, n] of [[subtitle,30],[promotionalText,170],[description,4000],[keywords,100],[notes,4000]]) {
+  for (const [s, n] of [[subtitle,30],[promotionalText,170],[description,4000],[keywords,100],[notes,4000],[whatsNew,4000]]) {
     assert.ok(s.length > 0 && Buffer.byteLength(s) <= n, 'Controleer veldlengte ' + n);
   }
   const supportUrl = row('Support-URL');
@@ -21,12 +24,16 @@ export function fields() {
   assert.equal(supportUrl, 'https://ski-app.skikaart.workers.dev/support');
   assert.equal(privacyPolicyUrl, 'https://ski-app.skikaart.workers.dev/privacy');
   return {version, name:row('Naam'), copyright:row('Copyright'), info:{subtitle, privacyPolicyUrl},
-    listing:{promotionalText,description,keywords,supportUrl}, notes};
+    listing:{promotionalText,description,keywords,supportUrl}, notes, whatsNew};
 }
 
 export async function prepareDraft(appId, request, mode) {
   const f = fields();
   const report = (...values) => console.log('Concept ·', ...values);
+  if (mode === 'update') {
+    const {prepareUpdate} = await import('./store-update.mjs');
+    return prepareUpdate(appId, request, f);
+  }
   const read = async (path, params = {}) => (await request(path,params)).data;
   function one(rows, test) {
     const matches = rows.filter(test);
@@ -36,7 +43,7 @@ export async function prepareDraft(appId, request, mode) {
   const prefix = 'apps/' + appId + '/';
   const version = one(await read(prefix+'appStoreVersions',{'filter[platform]':'IOS'}),
     v => v.attributes.appStoreState === 'PREPARE_FOR_SUBMISSION');
-  const update222 = ['2.22.0','2.22.1','2.22.2'].includes(version.attributes.versionString) && f.version === '2.23.0';
+  const update222 = ['2.22.0','2.22.1','2.22.2'].includes(version.attributes.versionString) && winter.includes(f.version);
   assert.ok(update222 || ['1.0', f.version].includes(version.attributes.versionString),'Ander versienummer, geen wijzigingen');
   const app = one(await read(prefix+'appInfos',{include:'primaryCategory,secondaryCategory'}),
     i => i.attributes.appStoreState === 'PREPARE_FOR_SUBMISSION' || i.attributes.state === 'PREPARE_FOR_SUBMISSION');
@@ -45,7 +52,7 @@ export async function prepareDraft(appId, request, mode) {
   const loc = one(await read(vpath+'appStoreVersionLocalizations'),locale);
   const info = one(await read('appInfos/'+app.id+'/appInfoLocalizations'),locale);
   if (mode === 'markets') {
-    assert.equal(f.version,'2.23.0');
+    assert.ok(winter.includes(f.version));
     assert.equal(version.attributes.versionString,f.version);
     assert.equal(version.attributes.releaseType,'MANUAL');
     const {prepareMarkets}=await import('./store-markets.mjs');
@@ -93,7 +100,7 @@ export async function prepareDraft(appId, request, mode) {
   assert.ok(reviewInfo?.attributes?.notes?.trim(),'Reviewnotities ontbreken');
   report('Reviewnotities aanwezig. Ontbrekende velden', ['contactFirstName','contactLastName','contactEmail','contactPhone']
     .filter(key=>!reviewInfo.attributes[key]).join(', ') || 'geen');
-  if (f.version === '2.23.0') {
+  if (winter.includes(f.version)) {
     const path = 'appInfos/'+app.id+'/ageRatingDeclaration';
     const rating = await read(path);
     assert.equal(rating.type, 'ageRatingDeclarations');
