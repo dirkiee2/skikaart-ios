@@ -65,11 +65,12 @@ if [ -n "$small" ]; then
   xcrun simctl bootstatus "$small" -b || true
   xcrun simctl install "$small" build-watch/Build/Products/Debug-watchsimulator/SkikaartWatch.app || true
   pause=25
-  for page in run today heights; do
+  for shot in skidag/run skidag/today skidag/heights pauze/run vandaag/today; do
+    sample=${shot%/*} page=${shot#*/}
     xcrun simctl launch --terminate-running-process "$small" nl.skikaart.app.watchkitapp \
-      -AppleLocale nl_NL -AppleLanguages '(nl)' -skiStoreSample skidag -skiStorePage "$page" || true
+      -AppleLocale nl_NL -AppleLanguages '(nl)' -skiStoreSample "$sample" -skiStorePage "$page" || true
     sleep "$pause"; pause=10
-    xcrun simctl io "$small" screenshot "$OUT/screenshots/40-klein-$page.png" || true
+    xcrun simctl io "$small" screenshot "$OUT/screenshots/40-klein-$sample-$page.png" || true
   done
   xcrun simctl delete "$small" || true
 fi

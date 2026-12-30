@@ -93,23 +93,27 @@ struct SkiDayPages: View {
                 .font(.caption.weight(.semibold)).foregroundStyle(.cyan)
             Figure(value: DutchDistance.text(run.meters), label: "Afstand", tint: .cyan)
             Figure(value: meters(run.vertical), unit: "omlaag", label: "Hoogtemeters omlaag")
-            if skiing, !dimmed, day.recentFix(at: now), let speed = day.speedKmh {
-                Figure(value: "\(speed)", unit: "km/u", label: "Snelheid", spoken: "\(speed) kilometer per uur")
-            } else {
-                Figure(value: "\(run.topSpeedKmh)", unit: "km/u top", label: "Topsnelheid", spoken: "\(run.topSpeedKmh) kilometer per uur")
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                if skiing, !dimmed, day.recentFix(at: now), let speed = day.speedKmh {
+                    Figure(value: "\(speed)", unit: "km/u", label: "Snelheid", spoken: "\(speed) kilometer per uur")
+                } else {
+                    Figure(value: "\(run.topSpeedKmh)", unit: "km/u top", label: "Topsnelheid", spoken: "\(run.topSpeedKmh) kilometer per uur")
+                }
+                WorkoutPulse(workout: workout, now: now, compact: true)
             }
         } else {
             Text("Nog geen afdaling").font(.caption.weight(.semibold)).foregroundStyle(.cyan)
             Figure(value: DutchDistance.text(day.meters), label: "Afstand", tint: .cyan)
             if let altitude = day.altitude { Figure(value: meters(altitude), unit: "hoogte", label: "Hoogte") }
+            WorkoutPulse(workout: workout, now: now)
         }
-        WorkoutPulse(workout: workout, now: now)
     }
 
     @ViewBuilder private var today: some View {
         if day.started == nil {
             Label("Vandaag", systemImage: "figure.skiing.downhill").font(.headline).foregroundStyle(.cyan)
             if !fresh { stamp }
+            idle
         } else {
             title("Vandaag")
         }
@@ -119,10 +123,12 @@ struct SkiDayPages: View {
         if let top = day.topSpeedKmh, top > 0 {
             Figure(value: "\(top)", unit: "km/u top", label: "Topsnelheid", spoken: "\(top) kilometer per uur")
         }
-        if day.started == nil { idle }
+        if day.started == nil {
+            RefreshButton(pending: pending, action: refresh).padding(.top, 6)
+        }
     }
 
-    /// Zonder opname is er geen scherm met knoppen. Starten staat dan bij de cijfers van vandaag.
+    /// Zonder opname is er geen scherm met knoppen. Starten staat dan boven de cijfers van vandaag.
     @ViewBuilder private var idle: some View {
         VStack(spacing: 6) {
             if fresh {
@@ -134,9 +140,8 @@ struct SkiDayPages: View {
             WorkoutPulse(workout: workout, now: now)
             WorkoutControls(workout: workout, day: day, stop: stopWorkout)
             problem
-            RefreshButton(pending: pending, action: refresh)
         }
-        .padding(.top, 6)
+        .padding(.vertical, 4)
     }
 
     @ViewBuilder private var heights: some View {

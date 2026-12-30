@@ -4,6 +4,8 @@ struct WorkoutPulse: View {
     let workout: SkiWorkout
     let now: Date
     var id = "watch.workout.pulse"
+    /// Alleen het hart en het getal, voor naast een ander cijfer.
+    var compact = false
 
     var body: some View {
         if workout.running != nil {
@@ -11,9 +13,11 @@ struct WorkoutPulse: View {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Image(systemName: "heart.fill").foregroundStyle(.red)
                 Text(current ? workout.pulse.map(String.init) ?? "–" : "–")
-                    .font(.system(.title2, design: .rounded, weight: .bold)).monospacedDigit()
-                Text("per minuut").font(.caption).foregroundStyle(.secondary)
+                    .font(.system(.title2, design: .rounded, weight: .semibold)).monospacedDigit()
+                if !compact { Text("per minuut").font(.caption).foregroundStyle(.secondary) }
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Hartslag")
             .accessibilityValue(current ? workout.pulse.map { "\($0) per minuut" } ?? "Nog geen meting" : "Nog geen meting")

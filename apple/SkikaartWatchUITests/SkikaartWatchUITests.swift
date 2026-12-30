@@ -107,8 +107,9 @@ final class SkikaartWatchUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "watch.page.run").firstMatch.exists)
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "watch.page.controls").firstMatch.exists)
         let start = app.buttons["Start skidag"].firstMatch
-        for _ in 0..<4 where !(start.exists && start.isHittable) { app.swipeUp() }
-        XCTAssertTrue(start.isHittable, "Start skidag is niet bereikbaar")
+        XCTAssertTrue(start.exists && start.isHittable, "Start skidag staat niet meteen in beeld")
+        start.tap()
+        XCTAssertTrue(app.buttons["Start opname"].firstMatch.waitForExistence(timeout: 10), "Starten vraagt geen bevestiging")
         capture("31-start")
     }
 

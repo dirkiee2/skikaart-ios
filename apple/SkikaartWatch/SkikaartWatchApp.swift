@@ -153,7 +153,7 @@ private struct SkiDayFace: View {
             guard phase == .active || dimmed else { return }
             #if targetEnvironment(simulator)
             if let sample = UserDefaults.standard.string(forKey: "skiStoreSample"),
-               ["skidag", "vandaag", "training"].contains(sample) {
+               ["skidag", "vandaag", "training", "pauze"].contains(sample) {
                 // Blijf sturen, anders gelden de cijfers na een minuut als oud.
                 while !Task.isCancelled {
                     now = Date()
@@ -231,6 +231,10 @@ private extension WatchSkiDay {
         // Twee keer omhoog met de lift en naar beneden, met een korte pauze ertussen.
         let shape = [2010, 2060, 2110, 2160, 2210, 2260, 2310, 2360, 2400, 2370, 2300, 2230, 2150, 2080, 2020]
         day.heights = Heights(end: now, values: (0..<Heights.slots).map { $0 == 44 ? 1842 : $0 == 15 ? nil : shape[$0 % shape.count] })
+        if kind == "pauze" {
+            day.paused = start.addingTimeInterval(4200)
+            day.run = Run(number: 5, meters: 2140, vertical: 412, topSpeedKmh: 58, skiing: false)
+        }
         guard kind == "training" else { return day }
         day.group = Group(session: UUID(uuidString: "7F3C7B1E-0000-4000-8000-000000000001")!, refreshed: now,
                           members: [Member(name: "Lisa", measured: now, distance: Relative(meters: 640, direction: "NO")),
