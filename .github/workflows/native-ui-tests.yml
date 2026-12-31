@@ -18,7 +18,7 @@ on:
         default: light
 
 concurrency:
-  group: native-ui-tests-${{ github.ref }}-${{ inputs.appearance }}
+  group: native-ui-tests-${{ github.ref }}-${{ inputs.appearance }}-${{ inputs.test_filter }}
   cancel-in-progress: true
 
 jobs:
