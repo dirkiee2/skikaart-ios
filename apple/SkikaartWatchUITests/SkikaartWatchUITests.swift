@@ -92,6 +92,8 @@ final class SkikaartWatchUITests: XCTestCase {
         showControls(in: app)
         capture("20-knoppen")
         XCTAssertTrue(app.buttons["Pauze"].firstMatch.isHittable, "Pauze is niet bereikbaar")
+        endWorkout(in: app)
+        for _ in 0..<4 where !app.buttons["Stop"].firstMatch.isHittable { app.swipeDown() }
         app.buttons["Stop"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Stop opname"].firstMatch.waitForExistence(timeout: 10), "Stoppen vraagt geen bevestiging")
         capture("21-stop-bevestigen")
@@ -111,6 +113,18 @@ final class SkikaartWatchUITests: XCTestCase {
         start.tap()
         XCTAssertTrue(app.buttons["Start opname"].firstMatch.waitForExistence(timeout: 10), "Starten vraagt geen bevestiging")
         capture("31-start")
+    }
+
+    /// Loopt er nog een training als een volgende test de app afsluit, dan start watchOS de app zelf weer op.
+    /// Dat botst met het starten door de test.
+    @MainActor
+    private func endWorkout(in app: XCUIApplication) {
+        find("watch.workout.stop", in: app).tap()
+        let confirm = app.buttons["Stop training"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10), "Bevestiging ontbreekt")
+        confirm.tap()
+        let notice = app.descendants(matching: .any).matching(identifier: "watch.workout.notice").firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 30), "Training is niet gestopt")
     }
 
     /// Na een minuut is de voorbeeldafdaling klaar. De Watch springt dan vanzelf naar het overzicht.
@@ -138,6 +152,8 @@ final class SkikaartWatchUITests: XCTestCase {
         let pulse = app.descendants(matching: .any).matching(identifier: "watch.run.pulse").firstMatch
         XCTAssertTrue(pulse.exists, "Hartslag van de afdaling ontbreekt")
         XCTAssertNotNil(Int(pulse.value as? String ?? ""), "Geen getal: \(String(describing: pulse.value))")
+        showControls(in: app)
+        endWorkout(in: app)
     }
 
     /// Met de bundel-ID start de test de app zelf. Starten via Xcode liep op de Watch-simulator vast.
