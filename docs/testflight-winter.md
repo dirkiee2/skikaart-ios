@@ -187,3 +187,5 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 4. Laat je pols zakken tijdens een training. De cijfers horen gedimd te blijven staan. Til je pols weer op en kijk of ze bijwerken.
 5. Zet je iPhone even in vliegtuigstand. Na een minuut hoort er te staan van hoe laat de cijfers zijn.
 6. Stop de skidag. Je ziet dan alleen Vandaag met de knop Start skidag.
+7. Kijk bij je eerste training of je hartslag binnen een halve minuut verschijnt.
+8. Stel op je iPhone bij Zoeken een vrije vraag, zoals: Welke rode pistes zijn er? Je krijgt binnen ongeveer 10 seconden antwoord.
