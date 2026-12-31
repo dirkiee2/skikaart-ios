@@ -144,33 +144,37 @@ struct WatchPageTests {
         return result
     }
 
-    @Test func buzzesOncePerRun() {
+    /// Speelt berichten na en geeft terug bij welke de Watch trilt.
+    private func buzzes(_ steps: [(day: WatchSkiDay, secondsLater: Double)]) -> [Bool] {
         var signal = RunSignal()
-        #expect(!signal.rings(finished(now, skiing: true), now: now))
-        #expect(signal.rings(finished(now), now: now.addingTimeInterval(60)))
-        // De naam of een iets later einde is geen nieuwe afdaling.
-        #expect(!signal.rings(finished(now, piste: "Piste 26"), now: now.addingTimeInterval(65)))
-        #expect(!signal.rings(finished(now.addingTimeInterval(20)), now: now.addingTimeInterval(90)))
-        // Doorgeskied na een stop, en daarna de volgende afdaling.
-        let later = now.addingTimeInterval(180)
-        #expect(!signal.rings(finished(later, skiing: true), now: later))
-        #expect(signal.rings(finished(later), now: later.addingTimeInterval(60)))
-        let old = now.addingTimeInterval(1200)
-        #expect(!signal.rings(finished(old), now: old.addingTimeInterval(301)))
-        #expect(!signal.rings(finished(old), now: old.addingTimeInterval(310)))
+        return steps.map { signal.rings($0.day, now: now.addingTimeInterval($0.secondsLater)) }
+    }
+
+    @Test func buzzesOncePerRun() {
+        let later = now.addingTimeInterval(180), old = now.addingTimeInterval(1200)
+        #expect(buzzes([
+            (finished(now, skiing: true), 0),
+            (finished(now), 60),
+            // De naam of een iets later einde is geen nieuwe afdaling.
+            (finished(now, piste: "Piste 26"), 65),
+            (finished(now.addingTimeInterval(20)), 90),
+            // Doorgeskied na een stop.
+            (finished(later, skiing: true), 180),
+            (finished(later), 240),
+            // Te laat gehoord, en daarna ook niet alsnog.
+            (finished(old), 1501),
+            (finished(old), 1510),
+        ]) == [false, true, false, false, false, true, false, false])
     }
 
     @Test func openingTheAppOrAnOlderPhoneDoesNotBuzz() {
-        var signal = RunSignal()
-        #expect(!signal.rings(finished(now), now: now.addingTimeInterval(60)))
-        #expect(!signal.rings(finished(now), now: now.addingTimeInterval(70)))
+        #expect(buzzes([(finished(now), 60), (finished(now), 70)]) == [false, false])
         var older = day()
         older.run = .init(number: 6, meters: 2100, vertical: 412, topSpeedKmh: 58, skiing: false)
-        #expect(!signal.rings(older, now: now))
         #expect(older.run?.averageKmh == nil)
         var stopped = finished(now.addingTimeInterval(600))
         stopped.started = nil
-        #expect(!signal.rings(stopped, now: now.addingTimeInterval(660)))
+        #expect(buzzes([(day(), 0), (older, 10), (stopped, 660)]) == [false, false, false])
     }
 
     @Test func heartRateCountsOnlyDuringTheRun() {
