@@ -16,9 +16,13 @@ on:
           - light
           - dark
         default: light
+      part:
+        description: "Optioneel: kort label, zodat delen met een eigen test_filter naast elkaar draaien"
+        required: false
+        default: ""
 
 concurrency:
-  group: native-ui-tests-${{ github.ref }}-${{ inputs.appearance }}-${{ inputs.test_filter }}
+  group: native-ui-tests-${{ github.ref }}-${{ inputs.appearance }}-${{ inputs.part }}
   cancel-in-progress: true
 
 jobs:
