@@ -57,31 +57,20 @@ final class PauseReminder {
                 _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
             }
             guard !Task.isCancelled else { return }
-            Self.add(id: Self.ids[0], title: "Je skidag staat nog op pauze",
-                     body: "Hervat de opname als je weer gaat skiën, of stop je skidag.",
-                     trigger: UNTimeIntervalNotificationTrigger(timeInterval: 90 * 60, repeats: false))
+            LocalNotices.add(id: Self.ids[0], title: "Je skidag staat nog op pauze",
+                     body: "Hervat de opname als je weer gaat skiën, of stop je skidag.", after: 90 * 60)
         }
     }
 
     func movedAway() {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.ids[0]])
-        Self.add(id: Self.ids[1], title: "Ga je weer skiën?",
-                 body: "Je skidag staat op pauze. Hervat de opname om je afdalingen mee te tellen.", trigger: nil)
+        LocalNotices.remove([Self.ids[0]])
+        LocalNotices.add(id: Self.ids[1], title: "Ga je weer skiën?",
+                 body: "Je skidag staat op pauze. Hervat de opname om je afdalingen mee te tellen.")
     }
 
     func cancel() {
         task?.cancel()
         task = nil
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: Self.ids)
-        center.removeDeliveredNotifications(withIdentifiers: Self.ids)
-    }
-
-    private static func add(id: String, title: String, body: String, trigger: UNNotificationTrigger?) {
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = .default
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+        LocalNotices.remove(Self.ids, delivered: true)
     }
 }

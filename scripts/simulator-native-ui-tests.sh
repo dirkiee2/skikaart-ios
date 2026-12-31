@@ -42,14 +42,6 @@ xcodebuild build-for-testing \
   2>&1 | tail -n 80
 
 APP_PATH="$DERIVED/Build/Products/Debug-iphonesimulator/Skikaart.app"
-# Op een verse simulator vertaalt Metal de kaart bij de eerste starts, en staat de app soms een halve minuut stil.
-# Doe dat los van de tests. Daarna begint de app weer schoon.
-xcrun simctl install "$DEVICE" "$APP_PATH"
-for start in "" "gebied/7c2f2690d339"; do
-  xcrun simctl launch --terminate-running-process "$DEVICE" "$BUNDLE" -skikaartStart "$start" || true
-  sleep 45
-done
-xcrun simctl terminate "$DEVICE" "$BUNDLE" || true
 xcrun simctl uninstall "$DEVICE" "$BUNDLE" 2>/dev/null || true
 xcrun simctl install "$DEVICE" "$APP_PATH"
 xcrun simctl privacy "$DEVICE" grant location-always "$BUNDLE" || xcrun simctl privacy "$DEVICE" grant location "$BUNDLE" || true

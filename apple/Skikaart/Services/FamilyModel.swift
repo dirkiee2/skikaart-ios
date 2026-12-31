@@ -131,13 +131,9 @@ public final class FamilyModel {
         guard fresh.you == creds?.memberId else { return }
         let names = arrivalAlerts.arrivals(in: fresh, now: Date())
         guard !names.isEmpty else { return }
-        let content = UNMutableNotificationContent()
-        content.title = "Bij het ontmoetingspunt"
-        content.body = names.formatted(.list(type: .and).locale(.dutch)) +
+        let body = names.formatted(.list(type: .and).locale(.dutch)) +
             (names.count == 1 ? " is" : " zijn") + " binnen 200 m gezien."
-        content.sound = .default
-        let request = UNNotificationRequest(identifier: "skikaart-arrival-\(UUID())", content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request)
+        LocalNotices.add(id: "skikaart-arrival-\(UUID())", title: "Bij het ontmoetingspunt", body: body)
     }
 
     private var refreshID = UUID()
@@ -487,12 +483,7 @@ public final class FamilyModel {
         let fresh = events.filter { $0.id > lastNotifiedEventId }.suffix(3)
         for ev in fresh {
             lastNotifiedEventId = max(lastNotifiedEventId, ev.id)
-            let content = UNMutableNotificationContent()
-            content.title = "Skikaart"
-            content.body = ev.text
-            content.sound = .default
-            let req = UNNotificationRequest(identifier: "skikaart-fam-\(ev.id)", content: content, trigger: nil)
-            UNUserNotificationCenter.current().add(req)
+            LocalNotices.add(id: "skikaart-fam-\(ev.id)", title: "Skikaart", body: ev.text)
         }
     }
 

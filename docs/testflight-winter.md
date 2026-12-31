@@ -198,3 +198,4 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 4. Sta halverwege een piste een paar minuten stil en ski verder. Je Watch mag dan twee keer trillen, één keer bij de stop en één keer beneden.
 5. Zet Training op je Watch uit en ski nog een piste. Met je pols omlaag trilt je Watch dan niet, maar het overzicht staat er wel als je Skikaart opent.
 6. Voelde je de trilling door je handschoen en jas heen? Laat het weten als hij te zacht of te laat komt.
+7. Zet een skidag op pauze en hervat hem. Kijk of de meldingen nog komen en of de app vlot opent, ook na een herstart van je iPhone.

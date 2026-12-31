@@ -107,11 +107,8 @@ final class RecordNotifier {
     func announce(_ records: [SkiRecord]) {
         let fresh = claim(records)
         guard let first = fresh.first else { return }
-        let content = UNMutableNotificationContent()
-        content.title = fresh.count == 1 ? "Nieuw persoonlijk record" : "\(fresh.count) nieuwe persoonlijke records"
-        content.body = fresh.map { "\($0.kind.title)\($0.kind == .bestDay ? " op één dag" : ""): \($0.text)." }.joined(separator: " ")
-        content.sound = .default
-        UNUserNotificationCenter.current().add(
-            UNNotificationRequest(identifier: Self.prefix + first.date + "-" + first.id, content: content, trigger: nil))
+        let title = fresh.count == 1 ? "Nieuw persoonlijk record" : "\(fresh.count) nieuwe persoonlijke records"
+        let body = fresh.map { "\($0.kind.title)\($0.kind == .bestDay ? " op één dag" : ""): \($0.text)." }.joined(separator: " ")
+        LocalNotices.add(id: Self.prefix + first.date + "-" + first.id, title: title, body: body)
     }
 }
