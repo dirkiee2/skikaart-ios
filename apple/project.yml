@@ -16,7 +16,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "2.26.0"
+    MARKETING_VERSION: "2.27.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     IPHONEOS_DEPLOYMENT_TARGET: "26.0"
@@ -74,6 +74,8 @@ targets:
           - SkikaartWatch.entitlements
       - path: Shared/WatchSkiDay.swift
       - path: Shared/WatchPage.swift
+      - path: Shared/RunFinish.swift
+      - path: Shared/ColorHex.swift
       - path: Shared/SkiWorkoutPlan.swift
       - path: Shared/DutchDistance.swift
       - path: Shared/SkiClock.swift

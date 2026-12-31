@@ -14,6 +14,7 @@ final class SkiWorkout: NSObject {
     private(set) var pulse: Int?
     private(set) var pulseAt: Date?
     private(set) var totals = Totals()
+    private(set) var beats = PulseLog()
 
     /// Cijfers over de hele training tot nu toe.
     struct Totals: Equatable, Sendable {
@@ -225,6 +226,7 @@ final class SkiWorkout: NSObject {
         pulse = nil
         pulseAt = nil
         totals = Totals()
+        beats = PulseLog()
         UserDefaults.standard.removeObject(forKey: Self.sessionKey)
     }
 
@@ -235,6 +237,7 @@ final class SkiWorkout: NSObject {
             if pulseAt == nil { log.notice("Eerste hartslag") }
             pulse = measured.bpm
             pulseAt = measured.at
+            beats.add(measured.bpm, at: measured.at)
         }
         guard let running, !saving else { return }
         apply(SkiWorkoutPlan.next(day: nil, running: running, skipped: nil, now: Date()))

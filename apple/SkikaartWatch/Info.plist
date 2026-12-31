@@ -6,6 +6,10 @@
 	<string>Skikaart meet je hartslag en actieve calorieën tijdens je skitraining en toont ze op je Watch.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Skikaart bewaart je skitraining in Apple Gezondheid.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>WKBackgroundModes</key>
 	<array>
 		<string>workout-processing</string>

@@ -327,6 +327,7 @@ public final class AppModel {
     public private(set) var isMatchingTrack = false
     private var trackMatchTask: Task<Void, Never>?
     private var lastMatchedSignature = ""
+    private var finishedRunEnd = 0.0
 
     // UI-staat
     public var areaTab: AreaTab = .runs
@@ -2052,6 +2053,7 @@ public final class AppModel {
     }
 
     private func syncAfterPauseChange() {
+        noteFinishedRun()
         watchLink.publish(force: true)
         syncLiveActivityAndWidget(force: true)
     }
@@ -2087,8 +2089,22 @@ public final class AppModel {
         return (skiedRuns.skiedKeys(in: areaId).filter { keys.contains($0) }.count, keys.count)
     }
 
+    var isOnRun: Bool {
+        track.isRecording && !track.isPaused && WatchFigures.skiing(track.liveStats, now: Date())
+    }
+
+    /// Zoekt na elke afdaling één keer de piste erbij, ook met het scherm uit. Waar als er net een afdaling klaar is.
+    @discardableResult
+    func noteFinishedRun() -> Bool {
+        guard track.isRecording, !isOnRun, let run = track.liveStats.runs.last,
+              run.endT - finishedRunEnd > 60_000 else { return false }
+        finishedRunEnd = run.endT
+        scheduleTrackMatching()
+        return true
+    }
+
     private func handleTrackStatsChanged() {
-        watchLink.publish()
+        watchLink.publish(force: noteFinishedRun())
         announceRecords()
         if track.isRecording && !track.foreground {
             syncLiveActivityAndWidget(force: false)
@@ -2281,8 +2297,14 @@ public final class AppModel {
 
             let (_, dict) = await self.matchSegments(for: snapshot)
             if Task.isCancelled { return }
+            let lastRun = self.track.liveStats.runs.last?.id ?? ""
+            let known = WatchFigures.piste(self.trackMatches[lastRun])
             self.trackMatches = dict
-            self.syncLiveActivityAndWidget(force: true)
+            // Op de achtergrond telt elke gedwongen verversing van de widget mee voor het dagbudget van iOS.
+            self.syncLiveActivityAndWidget(force: self.track.foreground || !self.track.isRecording)
+            if self.track.isRecording, !self.isOnRun, WatchFigures.piste(dict[lastRun]) != known {
+                self.watchLink.publish(force: true)
+            }
         }
     }
 
@@ -2431,7 +2453,8 @@ public final class AppModel {
             if match.kind == "lift" {
                 return "\(match.name) ↑"
             }
-            return match.ref.isEmpty ? match.name : "Piste \(match.ref) · \(match.name)"
+            guard let title = PisteFormat.matched(name: match.name, ref: match.ref) else { return match.name }
+            return [match.ref, title].contains(match.name) ? title : "\(title) · \(match.name)"
         }
         return lastSeg.kind == .lift ? "In de lift ↑" : "Afdaling \(track.liveStats.runs.count)"
     }

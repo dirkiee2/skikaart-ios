@@ -189,3 +189,12 @@ De meegeleverde reserve-index en pistes en liften van Zillertal Arena komen uit 
 6. Stop de skidag. Je ziet dan alleen Vandaag met de knop Start skidag.
 7. Kijk bij je eerste training of je hartslag binnen een halve minuut verschijnt.
 8. Stel op je iPhone bij Zoeken een vrije vraag, zoals: Welke rode pistes zijn er? Je krijgt binnen ongeveer 10 seconden antwoord.
+
+## 2.27.0 · Overzicht na elke afdaling
+
+1. Zet Training op je Watch aan, start een skidag en ski een piste af met je pols omlaag. Een tot anderhalve minuut nadat je beneden bent, hoort je Watch kort te trillen.
+2. Til je pols op. Je ziet de piste met kleur, afstand, hoogtemeters, topsnelheid, gemiddelde snelheid, tijd en je gemiddelde hartslag. Vergelijk dit met Skidag op je iPhone.
+3. Houd je iPhone deze keer in je zak met het scherm uit. De naam van de piste hoort dan ook te verschijnen, soms een paar tellen na de trilling. Bij twijfel staat er Afdaling met een nummer.
+4. Sta halverwege een piste een paar minuten stil en ski verder. Je Watch mag dan twee keer trillen, één keer bij de stop en één keer beneden.
+5. Zet Training op je Watch uit en ski nog een piste. Met je pols omlaag trilt je Watch dan niet, maar het overzicht staat er wel als je Skikaart opent.
+6. Voelde je de trilling door je handschoen en jas heen? Laat het weten als hij te zacht of te laat komt.

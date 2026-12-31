@@ -1,4 +1,5 @@
 import HealthKit
+import OSLog
 import SwiftUI
 import WatchConnectivity
 import WatchKit
@@ -9,7 +10,7 @@ struct SkikaartWatchApp: App {
 
     var body: some Scene {
         WindowGroup {
-            SkiDayFace(phone: delegate.phone, workout: delegate.workout).environment(\.locale, .dutch)
+            SkiDayFace(phone: delegate.phone, workout: delegate.workout, finish: delegate.finish).environment(\.locale, .dutch)
         }
     }
 }
@@ -19,10 +20,14 @@ struct SkikaartWatchApp: App {
 private final class SkiWatchDelegate: NSObject, WKApplicationDelegate {
     let phone = PhoneLink()
     let workout = SkiWorkout()
+    let finish = RunFinish()
 
     override init() {
         super.init()
-        phone.exchange.onDay = { [workout] day in workout.follow(day) }
+        phone.exchange.onDay = { [workout, finish] day in
+            workout.follow(day)
+            finish.follow(day)
+        }
         workout.refresh = { [phone] in phone.activate() }
     }
 
@@ -34,6 +39,21 @@ private final class SkiWatchDelegate: NSObject, WKApplicationDelegate {
     func handleActiveWorkoutRecovery() {
         workout.recover()
         phone.activate()
+    }
+}
+
+/// Trilt na elke afdaling. Met de pols omlaag staat watchOS dat alleen toe tijdens een training.
+@MainActor @Observable
+final class RunFinish {
+    private(set) var count = 0
+    @ObservationIgnored private var signal = RunSignal()
+    @ObservationIgnored private let log = Logger(subsystem: "nl.skikaart.app", category: "training")
+
+    func follow(_ day: WatchSkiDay) {
+        guard signal.rings(day, now: Date()) else { return }
+        count += 1
+        log.notice("Afdaling klaar, trilling")
+        WKInterfaceDevice.current().play(.success)
     }
 }
 
@@ -96,6 +116,7 @@ final class PhoneLink: NSObject, WCSessionDelegate {
 private struct SkiDayFace: View {
     let phone: PhoneLink
     let workout: SkiWorkout
+    let finish: RunFinish
     @Environment(\.scenePhase) private var phase
     @State private var confirmation: WatchRequest.Action?
     @State private var now = Date()
@@ -129,7 +150,7 @@ private struct SkiDayFace: View {
         ZStack {
             if let day = phone.exchange.day, Calendar.current.isDateInToday(day.sent) {
                 SkiDayPages(day: day, now: now, connected: phone.exchange.connected, pending: phone.exchange.pending,
-                            issue: phone.exchange.issue, workout: workout, send: phone.send,
+                            issue: phone.exchange.issue, workout: workout, finished: finish.count, send: phone.send,
                             confirm: { confirmation = $0 }, message: { choosing = $0 },
                             stopWorkout: { stoppingWorkout = true }, refresh: phone.activate)
             } else {
@@ -153,7 +174,7 @@ private struct SkiDayFace: View {
             guard phase == .active || dimmed else { return }
             #if targetEnvironment(simulator)
             if let sample = UserDefaults.standard.string(forKey: "skiStoreSample"),
-               ["skidag", "vandaag", "training", "pauze"].contains(sample) {
+               ["skidag", "vandaag", "training", "pauze", "afdaling"].contains(sample) {
                 // Blijf sturen, anders gelden de cijfers na een minuut als oud.
                 while !Task.isCancelled {
                     now = Date()
@@ -225,7 +246,7 @@ private extension WatchSkiDay {
         var day = WatchSkiDay(sent: now, started: active ? start : nil, lastFix: active ? now : nil,
                               meters: active ? 8640 : 24500, descents: active ? 5 : 14, vertical: active ? 1460 : 3940,
                               sharing: false, speedKmh: active ? 46 : nil, altitude: active ? 1842 : nil,
-                              workout: kind == "training", topSpeedKmh: active ? 61 : 68)
+                              workout: ["training", "afdaling"].contains(kind), topSpeedKmh: active ? 61 : 68)
         guard active else { return day }
         day.run = Run(number: 5, meters: 2140, vertical: 412, topSpeedKmh: 58, skiing: true)
         // Twee keer omhoog met de lift en naar beneden, met een korte pauze ertussen.
@@ -233,7 +254,13 @@ private extension WatchSkiDay {
         day.heights = Heights(end: now, values: (0..<Heights.slots).map { $0 == 44 ? 1842 : $0 == 15 ? nil : shape[$0 % shape.count] })
         if kind == "pauze" {
             day.paused = start.addingTimeInterval(4200)
-            day.run = Run(number: 5, meters: 2140, vertical: 412, topSpeedKmh: 58, skiing: false)
+        }
+        // Bij "afdaling" is de skiër een minuut na het openen beneden.
+        let end = kind == "afdaling" ? start.addingTimeInterval(4620) : now.addingTimeInterval(-360)
+        if kind == "pauze" || kind == "afdaling" && now >= end {
+            day.run = Run(number: 5, meters: 2140, vertical: 412, topSpeedKmh: 58, skiing: false,
+                          start: end.addingTimeInterval(-252), end: end,
+                          piste: .init(title: "Piste 26", difficulty: "rood", colorHex: "#d32f2f"))
         }
         guard kind == "training" else { return day }
         day.group = Group(session: UUID(uuidString: "7F3C7B1E-0000-4000-8000-000000000001")!, refreshed: now,

@@ -26,6 +26,23 @@ extension WatchSkiDay {
         let vertical: Int
         let topSpeedKmh: Int
         let skiing: Bool
+        var start: Date?
+        var end: Date?
+        /// Pas na de afdaling, en alleen als de app hem zeker herkent.
+        var piste: Piste?
+
+        struct Piste: Codable, Equatable, Sendable {
+            let title: String
+            let difficulty: String?
+            let colorHex: String?
+        }
+
+        var seconds: TimeInterval? {
+            guard let start, let end, end > start else { return nil }
+            return end.timeIntervalSince(start)
+        }
+
+        var averageKmh: Int? { seconds.map { Int((meters / $0 * 3.6).rounded()) } }
     }
 
     /// Gemiddelde hoogte per tijdvak over het laatste halfuur, zonder plaatsen.

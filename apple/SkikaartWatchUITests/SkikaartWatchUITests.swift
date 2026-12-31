@@ -113,6 +113,33 @@ final class SkikaartWatchUITests: XCTestCase {
         capture("31-start")
     }
 
+    /// Na een minuut is de voorbeeldafdaling klaar. De Watch springt dan vanzelf naar het overzicht.
+    @MainActor
+    func test04_overviewAppearsAfterARun() {
+        continueAfterFailure = false
+        let app = launch("afdaling")
+        let access = app.descendants(matching: .any).matching(identifier: "watch.workout.access").firstMatch
+        if access.waitForExistence(timeout: 5) {
+            access.tap()
+            allowHealth(in: app)
+        }
+        let overview = app.descendants(matching: .any).matching(identifier: "watch.run.done").firstMatch
+        let today = app.descendants(matching: .any).matching(identifier: "watch.page.today").firstMatch
+        if !overview.exists {
+            for _ in 0..<3 where !(today.exists && today.isHittable) { app.swipeUp() }
+            capture("50-ander-scherm")
+        }
+        let shown = expectation(for: NSPredicate(format: "exists == true AND isHittable == true"), evaluatedWith: overview)
+        if XCTWaiter().wait(for: [shown], timeout: 100) != .completed { print(app.debugDescription) }
+        Thread.sleep(forTimeInterval: 1.5)
+        capture("51-na-afdaling")
+        XCTAssertTrue(overview.exists && overview.isHittable, "Overzicht komt niet vanzelf in beeld")
+        XCTAssertEqual(overview.label, "Laatste afdaling: Piste 26 · rood")
+        let pulse = app.descendants(matching: .any).matching(identifier: "watch.run.pulse").firstMatch
+        XCTAssertTrue(pulse.exists, "Hartslag van de afdaling ontbreekt")
+        XCTAssertNotNil(Int(pulse.value as? String ?? ""), "Geen getal: \(String(describing: pulse.value))")
+    }
+
     /// Met de bundel-ID start de test de app zelf. Starten via Xcode liep op de Watch-simulator vast.
     @MainActor
     private func launch(_ sample: String) -> XCUIApplication {

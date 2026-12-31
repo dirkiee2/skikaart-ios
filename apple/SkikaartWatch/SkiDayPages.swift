@@ -11,6 +11,8 @@ struct SkiDayPages: View {
     let pending: Bool
     let issue: String?
     let workout: SkiWorkout
+    /// Telt de afdalingen waarvoor de Watch heeft getrild.
+    let finished: Int
     let send: (WatchRequest.Action) -> Void
     let confirm: (WatchRequest.Action) -> Void
     let message: (WatchSkiDay.Group) -> Void
@@ -46,6 +48,9 @@ struct SkiDayPages: View {
         .onChange(of: day.started) { _, _ in
             side = .figures
             page = pages.first ?? .today
+        }
+        .onChange(of: finished) { _, _ in
+            if side == .figures { page = .run }
         }
         .onChange(of: pages, initial: true) { _, visible in
             if !visible.contains(page) { page = visible.first ?? .today }
@@ -87,7 +92,9 @@ struct SkiDayPages: View {
         if workout.needsAccess {
             WorkoutControls(workout: workout, day: day, stop: stopWorkout)
         }
-        if let run = day.run {
+        if let run = day.run, !run.skiing {
+            overview(run)
+        } else if let run = day.run {
             let skiing = run.skiing && fresh
             Text(verbatim: skiing ? "Afdaling \(run.number)" : "Laatste afdaling · \(run.number)")
                 .font(.caption.weight(.semibold)).foregroundStyle(.cyan)
@@ -107,6 +114,46 @@ struct SkiDayPages: View {
             if let altitude = day.altitude { Figure(value: meters(altitude), unit: "hoogte", label: "Hoogte") }
             WorkoutPulse(workout: workout, now: now)
         }
+    }
+
+    /// Wat je na een afdaling wilt weten, tot de volgende begint.
+    @ViewBuilder private func overview(_ run: WatchSkiDay.Run) -> some View {
+        let title = [run.piste?.title ?? "Afdaling \(run.number)", run.piste?.difficulty].compactMap { $0 }.joined(separator: " · ")
+        HStack(spacing: 5) {
+            if let hex = run.piste?.colorHex {
+                Circle().fill(Color(hex: hex)).stroke(.white.opacity(0.8), lineWidth: 1).frame(width: 11, height: 11)
+            }
+            Text(title).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Laatste afdaling: \(title)")
+        .accessibilityIdentifier("watch.run.done")
+        row {
+            Figure(value: DutchDistance.text(run.meters), label: "Afstand", tint: .cyan, size: .title3)
+            Figure(value: meters(run.vertical), unit: "omlaag", label: "Hoogtemeters omlaag", size: .title3)
+        }
+        row {
+            Figure(value: "\(run.topSpeedKmh)", unit: "km/u top", label: "Topsnelheid", spoken: "\(run.topSpeedKmh) kilometer per uur", size: .title3)
+            if let average = run.averageKmh {
+                Figure(value: "\(average)", unit: "gemiddeld", label: "Gemiddelde snelheid", spoken: "\(average) kilometer per uur", size: .title3)
+            }
+        }
+        if let start = run.start, let end = run.end, let seconds = run.seconds {
+            row {
+                Figure(value: SkiClock.text(seconds), unit: seconds < 3600 ? "min" : "uur", label: "Duur", size: .title3)
+                if let pulse = workout.beats.average(from: start, to: end) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Image(systemName: "heart.fill").font(.footnote).foregroundStyle(.red)
+                        Figure(value: "\(pulse)", unit: "gem.", label: "Gemiddelde hartslag tijdens de afdaling", size: .title3)
+                            .accessibilityIdentifier("watch.run.pulse")
+                    }
+                }
+            }
+        }
+    }
+
+    private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10, content: content)
     }
 
     @ViewBuilder private var today: some View {
@@ -312,10 +359,11 @@ private struct Figure: View {
     let label: String
     var tint: Color = .white
     var spoken: String?
+    var size = Font.TextStyle.title2
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text(value).font(.system(.title2, design: .rounded, weight: .semibold)).monospacedDigit().foregroundStyle(tint)
+            Text(value).font(.system(size, design: .rounded, weight: .semibold)).monospacedDigit().foregroundStyle(tint)
             if !unit.isEmpty { Text(unit).font(.caption).foregroundStyle(.secondary) }
         }
         .lineLimit(1)

@@ -9,6 +9,14 @@ public enum PisteFormat {
         return kindLabel
     }
 
+    /// Korte naam van een herkende piste. In de kaartgegevens staat het nummer soms bij de naam,
+    /// en zonder nummer is `ref` gelijk aan de naam. Leeg betekent een naamloze piste.
+    public static func matched(name: String, ref: String) -> String? {
+        guard !ref.isEmpty else { return nil }
+        let isNumber = ref.first?.isNumber == true && !ref.contains(" ")
+        return ref == name && !isNumber ? name : "Piste \(ref)"
+    }
+
     /// Onder 1000 m hele meters ("612 m"), anders kilometers met 1 decimaal ("2,1 km").
     public static func length(_ meters: Double) -> String {
         DutchDistance.text(meters)

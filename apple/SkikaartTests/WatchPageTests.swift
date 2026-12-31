@@ -47,6 +47,9 @@ struct WatchPageTests {
         var full = day()
         full.topSpeedKmh = 68
         full.run = .init(number: 6, meters: 2100, vertical: 412, topSpeedKmh: 58, skiing: true)
+        full.run?.start = now.addingTimeInterval(-252)
+        full.run?.end = now
+        full.run?.piste = .init(title: "Piste 26", difficulty: "rood", colorHex: "#d32f2f")
         full.heights = .init(end: now, values: [1800, nil, 1790])
         let received = try JSONDecoder().decode(WatchSkiDay.self, from: JSONEncoder().encode(full.contextOnly))
         #expect(received == full)
@@ -90,5 +93,95 @@ struct WatchPageTests {
         #expect((250...310).contains(run.vertical))
         #expect(run.topSpeedKmh == 36)
         #expect(run.skiing)
+        #expect(run.start == Date(timeIntervalSince1970: last.startT / 1000))
+        #expect(run.averageKmh == Int((last.meters / ((last.endT - last.startT) / 1000) * 3.6).rounded()))
+
+        // De naam komt er pas na de afdaling bij, en alleen als de herkenning zeker genoeg is.
+        #expect(WatchFigures.run(stats, skiing: true, matches: [last.id: match(last.id)])?.piste == nil)
+        #expect(WatchFigures.run(stats, skiing: false, matches: [last.id: match(last.id)])?.piste
+            == .init(title: "Piste 26", difficulty: "rood", colorHex: "#d32f2f"))
+        #expect(WatchFigures.run(stats, skiing: false, matches: [last.id: match(last.id, confidence: 0.44)])?.piste == nil)
+        #expect(WatchFigures.run(stats, skiing: false, matches: ["run-0-1": match("run-0-1")])?.piste == nil)
+        #expect(WatchFigures.piste(match(last.id, name: "Skiroute", ref: "")) == nil)
+        #expect(WatchFigures.piste(match(last.id, difficulty: "Onbekend"))?.difficulty == nil)
+        #expect(WatchFigures.piste(match(last.id, kind: "lift")) == nil)
+    }
+
+    private func match(_ id: String, kind: String = "run", name: String = "26", ref: String = "26",
+                       difficulty: String = "Rood", confidence: Double = 0.45) -> TrackSegmentMatch {
+        TrackSegmentMatch(segmentId: id, kind: kind, key: "k", name: name, ref: ref, colorHex: "#d32f2f", shape: "disc",
+                          difficultyLabel: difficulty, liftType: nil, typeLabel: nil, confidence: confidence,
+                          midpoint: [12, 47], bounds: nil)
+    }
+
+    @Test func pisteTitlesFollowTheMapData() {
+        #expect(PisteFormat.matched(name: "54", ref: "54") == "Piste 54")
+        #expect(PisteFormat.matched(name: "Piste 31a", ref: "31a") == "Piste 31a")
+        #expect(PisteFormat.matched(name: "Pardatschgrat", ref: "14") == "Piste 14")
+        #expect(PisteFormat.matched(name: "Höhenweg", ref: "Höhenweg") == "Höhenweg")
+        #expect(PisteFormat.matched(name: "10 Talabfahrt", ref: "10 Talabfahrt") == "10 Talabfahrt")
+        #expect(PisteFormat.matched(name: "Piste", ref: "") == nil)
+    }
+
+    @Test func runEndsWhenTheSkierStandsStill() throws {
+        let start = now.timeIntervalSince1970 - 300
+        let points = (0...300).map { second in
+            TrackPoint(t: (start + Double(second)) * 1000, lon: 12, lat: 47 - Double(second) * 10 / 111_320,
+                       alt: 1800 - Double(second), speed: 10, acc: 5)
+        }
+        let stats = TrackAnalyzer.analyzeDay(points)
+        #expect(stats.runs.count == 1)
+        #expect(WatchFigures.skiing(stats, now: now.addingTimeInterval(60)))
+        #expect(!WatchFigures.skiing(stats, now: now.addingTimeInterval(90)))
+        #expect(!WatchFigures.skiing(TrackAnalyzer.analyzeDay([]), now: now))
+    }
+
+    private func finished(_ end: Date, skiing: Bool = false, piste: String? = nil) -> WatchSkiDay {
+        var result = day()
+        result.run = .init(number: 5, meters: 2100, vertical: 412, topSpeedKmh: 58, skiing: skiing,
+                           start: end.addingTimeInterval(-252), end: end,
+                           piste: piste.map { .init(title: $0, difficulty: nil, colorHex: nil) })
+        return result
+    }
+
+    @Test func buzzesOncePerRun() {
+        var signal = RunSignal()
+        #expect(!signal.rings(finished(now, skiing: true), now: now))
+        #expect(signal.rings(finished(now), now: now.addingTimeInterval(60)))
+        // De naam of een iets later einde is geen nieuwe afdaling.
+        #expect(!signal.rings(finished(now, piste: "Piste 26"), now: now.addingTimeInterval(65)))
+        #expect(!signal.rings(finished(now.addingTimeInterval(20)), now: now.addingTimeInterval(90)))
+        // Doorgeskied na een stop, en daarna de volgende afdaling.
+        let later = now.addingTimeInterval(180)
+        #expect(!signal.rings(finished(later, skiing: true), now: later))
+        #expect(signal.rings(finished(later), now: later.addingTimeInterval(60)))
+        let old = now.addingTimeInterval(1200)
+        #expect(!signal.rings(finished(old), now: old.addingTimeInterval(301)))
+        #expect(!signal.rings(finished(old), now: old.addingTimeInterval(310)))
+    }
+
+    @Test func openingTheAppOrAnOlderPhoneDoesNotBuzz() {
+        var signal = RunSignal()
+        #expect(!signal.rings(finished(now), now: now.addingTimeInterval(60)))
+        #expect(!signal.rings(finished(now), now: now.addingTimeInterval(70)))
+        var older = day()
+        older.run = .init(number: 6, meters: 2100, vertical: 412, topSpeedKmh: 58, skiing: false)
+        #expect(!signal.rings(older, now: now))
+        #expect(older.run?.averageKmh == nil)
+        var stopped = finished(now.addingTimeInterval(600))
+        stopped.started = nil
+        #expect(!signal.rings(stopped, now: now.addingTimeInterval(660)))
+    }
+
+    @Test func heartRateCountsOnlyDuringTheRun() {
+        var log = PulseLog()
+        #expect(log.average(from: now, to: now.addingTimeInterval(60)) == nil)
+        for (seconds, bpm) in [(0.0, 90), (10, 120), (20, 130), (20, 200), (30, 134), (80, 80)] {
+            log.add(bpm, at: now.addingTimeInterval(seconds))
+        }
+        #expect(log.average(from: now.addingTimeInterval(5), to: now.addingTimeInterval(60)) == 128)
+        #expect(log.average(from: now.addingTimeInterval(15), to: now.addingTimeInterval(60)) == nil)
+        log.add(100, at: now.addingTimeInterval(9000))
+        #expect(log.average(from: now, to: now.addingTimeInterval(60)) == nil)
     }
 }
