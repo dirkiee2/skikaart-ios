@@ -135,7 +135,7 @@ struct SkiDayPages: View {
         row {
             Figure(value: "\(run.topSpeedKmh)", unit: "km/u top", label: "Topsnelheid", spoken: "\(run.topSpeedKmh) kilometer per uur", size: .title3)
             if let average = run.averageKmh {
-                Figure(value: "\(average)", unit: "gemiddeld", label: "Gemiddelde snelheid", spoken: "\(average) kilometer per uur", size: .title3)
+                Figure(value: "\(average)", unit: "gem.", label: "Gemiddelde snelheid", spoken: "\(average) kilometer per uur", size: .title3)
             }
         }
         if let start = run.start, let end = run.end, let seconds = run.seconds {
